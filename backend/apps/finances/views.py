@@ -691,7 +691,7 @@ class PaymentDetailView(generics.RetrieveUpdateAPIView):
 
             # Случай: ОПЛАТА ОТМЕНЕНА
             elif new_payment_date_str is None and instance_before_update.payment_date:
-                new_status = Payment.PaymentStatus.OVERDUE if instance_before_update.due_date < timezone.now().date() else Payment.PaymentStatus.PENDING
+                new_status = Payment.PaymentStatus.OVERDUE if instance_before_update.due_date < timezone.localdate() else Payment.PaymentStatus.PENDING
                 serializer.instance.status = new_status
                 log_action = f"Оплата отменена. Предыдущая дата: {instance_before_update.payment_date}."
 

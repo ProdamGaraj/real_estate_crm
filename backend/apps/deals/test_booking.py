@@ -131,7 +131,9 @@ class BookingCreationTests(BookingBase):
         # Взнос платят в валюте сделок компании, хотя прайс проекта в долларах
         self.assertEqual((fee.amount, fee.currency), (Decimal('1000000.00'), 'UZS'))
         self.assertEqual(fee.status, Payment.PaymentStatus.PENDING)
-        self.assertEqual(fee.due_date, booking.start_date.date())
+        # Срок взноса — локальная дата начала брони: `.date()` у времени
+        # с зоной вечером по Ташкенту даёт вчерашний день
+        self.assertEqual(fee.due_date, timezone.localtime(booking.start_date).date())
         self.assertEqual(fee.client_id, self.first.id)
         self.assertIsNone(fee.deal_id)
         # Долг виден в витринах ожидаемых денег

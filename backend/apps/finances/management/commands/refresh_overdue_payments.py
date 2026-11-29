@@ -33,7 +33,7 @@ class Command(BaseCommand):
             # Те же условия, что и в самом пересчёте: платежи отменённых
             # и расторгнутых сделок просроченными не становятся
             count = exclude_dead_deals(Payment.objects.all()).filter(
-                due_date__lt=timezone.now().date(),
+                due_date__lt=timezone.localdate(),
                 status=Payment.PaymentStatus.PENDING,
             ).count()
             self.stdout.write(f"Будет переведено в «Просрочен»: {count}")

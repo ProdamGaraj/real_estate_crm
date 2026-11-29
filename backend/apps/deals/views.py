@@ -289,27 +289,27 @@ class DealListView(generics.ListCreateAPIView):
             )
         price_per_sqm = round(catalog_price / area, 2)
 
-        # Сделка ведётся в валюте сделок компании, а прайс проекта может быть
-        # в другой валюте: цену пересчитываем по курсу на дату сделки и
-        # запоминаем исходную цену и курс — так расчёт можно проверить
-        deal_currency = company_base_currency(company)
+        # Сделка ведётся в валюте, выбранной у ЖК: её задаёт «Валюта прайса»
+        # проекта из списка валют, которые поддерживает компания. Так цена
+        # из прайса попадает в договор как есть — пересчитывать нечего, и
+        # сумма договора не зависит ни от какого курса.
+        #
+        # Валюта сделок компании остаётся запасным значением: у проекта,
+        # заведённого до этой настройки, она может быть не указана.
+        project = property_instance.building.project
+        deal_currency = project.price_currency or company_base_currency(company)
         catalog_currency = (
             booking.currency if booking is not None and booking.currency
-            else property_instance.building.project.price_currency
+            else project.price_currency
         ) or deal_currency
-        # Курс договора: если у проекта задан фиксированный, берём его.
-        # Заказчик оформляет бумажные договоры по своему курсу (1$ = 12 000),
-        # а курс ЦБ меняется ежедневно — цена сделки расходилась с договором
-        # на 1–2%, и у каждой сделки по-разному, смотря в какой день оформили
-        project = property_instance.building.project
-        fixed_rate = project.contract_rate if catalog_currency != deal_currency else None
-        if fixed_rate:
-            rate = Decimal(fixed_rate)
-        else:
-            try:
-                rate = cross_rate(catalog_currency, deal_currency, timezone.localdate(), company)
-            except RateUnavailable as error:
-                raise PropertyUnavailable(str(error))
+        # Курс нужен, только если цена брони зафиксирована в другой валюте,
+        # чем ведётся сделка. Берётся из настроек компании: при источнике
+        # «Ручной курс» это курс из «Настройки → Финансы → Валюты», и к ЦБ
+        # система не обращается вовсе
+        try:
+            rate = cross_rate(catalog_currency, deal_currency, timezone.localdate(), company)
+        except RateUnavailable as error:
+            raise PropertyUnavailable(str(error))
 
         deal = serializer.save(
             created_by=self.request.user,
@@ -328,8 +328,8 @@ class DealListView(generics.ListCreateAPIView):
                 user=self.request.user,
                 action=(
                     f"Цена по прайсу {catalog_price} {catalog_currency} пересчитана "
-                    f"по {'фиксированному курсу договора' if fixed_rate else 'курсу ЦБ'} "
-                    f"{stored_rate(rate).normalize():f} в {deal.initial_price} {deal_currency}."
+                    f"по курсу {stored_rate(rate).normalize():f} "
+                    f"в {deal.initial_price} {deal_currency}."
                 )
             )
 

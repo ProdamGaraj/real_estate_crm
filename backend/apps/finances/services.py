@@ -89,7 +89,7 @@ def refresh_overdue_payments(queryset=None):
     """
     payments = Payment.objects.all() if queryset is None else queryset
     return exclude_dead_deals(payments).filter(
-        due_date__lt=timezone.now().date(),
+        due_date__lt=timezone.localdate(),
         status=Payment.PaymentStatus.PENDING,
     ).update(status=Payment.PaymentStatus.OVERDUE)
 
@@ -101,7 +101,7 @@ def resolve_unpaid_status(due_date):
     Используется при создании и пересборке графика, чтобы новый срок оплаты
     сразу давал корректный статус, не дожидаясь следующего пересчёта.
     """
-    if due_date and due_date < timezone.now().date():
+    if due_date and due_date < timezone.localdate():
         return Payment.PaymentStatus.OVERDUE
     return Payment.PaymentStatus.PENDING
 

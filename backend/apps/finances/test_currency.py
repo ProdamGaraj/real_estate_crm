@@ -104,7 +104,7 @@ class RateLookupTests(TestCase):
 @NO_NETWORK
 @LOCAL_CACHE
 class MultiCurrencyDealTests(TestCase):
-    """Прайс в USD, сделки компании — в UZS; график вводится в долларах."""
+    """ЖК ведётся в сумах, график вводится в долларах и хранится в сумах."""
 
     def setUp(self):
         call_command('init_permissions', stdout=io.StringIO())
@@ -128,11 +128,15 @@ class MultiCurrencyDealTests(TestCase):
         self.api = APIClient()
         self.api.force_authenticate(self.user)
 
-        project = Project.objects.create(name='ЖК', address='А', company=self.company, price_currency='USD')
-        building = Building.objects.create(project=project, name='1', floors_count=9)
+        # Валюта сделки берётся у ЖК: прайс в сумах — и сделка в сумах.
+        # Доллар остаётся среди поддерживаемых валют компании, поэтому
+        # строки графика по-прежнему можно вводить в долларах
+        self.project = Project.objects.create(name='ЖК', address='А', company=self.company,
+                                             price_currency='UZS')
+        building = Building.objects.create(project=self.project, name='1', floors_count=9)
         self.property = Property.objects.create(
             building=building, property_type='APARTMENT', unit_number='12', floor=3,
-            area=Decimal('50.00'), price=Decimal('21000.00'),
+            area=Decimal('50.00'), price=Decimal('252000000.00'),
         )
         # С паспортом: без него первый график не переводит бронь в работу
         self.client_obj = Client.objects.create(full_name='Клиент', company=self.company, created_by=self.user,
@@ -153,21 +157,23 @@ class MultiCurrencyDealTests(TestCase):
                 'payment_type_id': self.ptype.id, 'beneficiary_account_id': self.account.id,
                 'method': 'CASHLESS', **extra}
 
-    def test_booking_converts_catalog_price_to_deal_currency(self, _):
+    def test_deal_takes_the_price_from_the_project_as_is(self, _):
+        # Валюта сделки — валюта ЖК, поэтому пересчитывать нечего
+        # и сумма договора не зависит от курса
         deal = self.book()
         self.assertEqual(deal.currency, 'UZS')
         self.assertEqual(deal.initial_price, Decimal('252000000.00'))
-        self.assertEqual(deal.catalog_price, Decimal('21000.00'))
-        self.assertEqual(deal.catalog_currency, 'USD')
-        self.assertEqual(deal.catalog_rate, Decimal('12000'))
+        self.assertEqual(deal.catalog_price, Decimal('252000000.00'))
+        self.assertEqual(deal.catalog_currency, 'UZS')
+        self.assertEqual(deal.catalog_rate, Decimal('1'))
 
-    def test_booking_without_rate_is_refused(self, _):
+    def test_deal_is_created_without_any_rate(self, _):
+        # Прайс и сделка в одной валюте: курс не нужен вовсе.
+        # Отказ при отсутствии курса проверяется там, где пересчёт
+        # ещё возможен, — apps/deals/test_deal_money_is_frozen.py
         ExchangeRate.objects.all().delete()
-        response = self.api.post('/api/deals/', {
-            'client': self.client_obj.id, 'property': self.property.id,
-        }, format='json')
-        self.assertEqual(response.status_code, 400)
-        self.assertIn('Нет курса USD', response.data['error'])
+        deal = self.book()
+        self.assertEqual(deal.initial_price, Decimal('252000000.00'))
 
     def test_schedule_entered_in_usd_is_stored_in_uzs(self, _):
         deal = self.book()
@@ -299,7 +305,10 @@ class MultiCurrencyDealTests(TestCase):
         self.company.save()
         self.assertEqual(get_rate('USD', self.today, self.company, fetch=False), Decimal('12345.67'))
 
-    def test_switch_to_manual_rates_applies_to_booking(self, _):
+    def test_switch_to_manual_rates_is_saved(self, _):
+        # Что ручной курс из настроек действительно применяется при
+        # пересчёте, проверяется в apps/deals/test_deal_money_is_frozen.py:
+        # здесь — только сама настройка
         role = self.user.profile.roles.first()
         role.permissions.add(*Permission.objects.filter(resource='EXCHANGE_RATE', action__in=['ADD', 'EDIT'],
                                                         scope='COMPANY'))
@@ -311,10 +320,11 @@ class MultiCurrencyDealTests(TestCase):
         self.assertEqual(response.data['rate_source'], 'MANUAL')
         self.assertEqual(self.api.patch('/api/finances/currency-settings/', {'rate_source': 'XYZ'},
                                         format='json').status_code, 400)
-        # Ручной курс 20-дневной давности действует, хотя у ЦБ есть сегодняшний (12 000)
-        deal = self.book()
-        self.assertEqual(deal.catalog_rate, Decimal('12500'))
-        self.assertEqual(deal.initial_price, Decimal('262500000.00'))
+        # Ручной курс 20-дневной давности действует и дальше, хотя
+        # у ЦБ есть сегодняшний (12 000)
+        from apps.finances.currency import get_rate
+        self.company.refresh_from_db()
+        self.assertEqual(get_rate('USD', self.today, self.company), Decimal('12500'))
         rates = self.api.get('/api/finances/exchange-rates/').data
         self.assertEqual((rates['rate_source'], rates['rates']['USD']['rate']), ('MANUAL', '12500.00000000'))
 

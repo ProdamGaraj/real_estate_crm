@@ -123,7 +123,7 @@ class TaskSerializer(serializers.ModelSerializer):
             return value
         # Если value это date, сравниваем с сегодняшней датой
         if isinstance(value, date) and not isinstance(value, datetime):
-            if value < timezone.now().date():
+            if value < timezone.localdate():
                 raise serializers.ValidationError("Дедлайн не может быть в прошлом")
         # Если value это datetime, сравниваем с текущим временем
         elif isinstance(value, datetime):

@@ -271,7 +271,7 @@ class DashboardAnalyticsView(APIView):
     permission_classes = [IsAuthenticated, DashboardPermission]
 
     def get(self, request, *args, **kwargs):
-        today = timezone.now().date()
+        today = timezone.localdate()
         start_of_month = today.replace(day=1)
 
         # Определяем scope дашборда — он ограничивает видимость данных

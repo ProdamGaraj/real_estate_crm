@@ -278,32 +278,16 @@ export default function ProjectDetailPage() {
                                   label={t('pages.projects.price_currency')}
                                   value={field.value ?? ''}
                                 >
-                                  {currencySettings?.available_currencies.map(c => (
+                                  {/* Только валюты, которые поддерживает компания: в этой валюте
+                                      будут вестись сделки и графики по объектам ЖК */}
+                                  {(currencySettings?.available_currencies ?? [])
+                                    .filter(c => currencySettings?.supported_currencies.includes(c.code))
+                                    .map(c => (
                                     <MenuItem key={c.code} value={c.code}>{c.code} — {c.name}</MenuItem>
                                   ))}
                                 </Select>
                                 <FormHelperText>{t('pages.projects.price_currency_hint')}</FormHelperText>
                               </FormControl>
-                            )}
-                          />
-                        </Grid>
-                        <Grid size={{ xs: 12, md: 6 }}>
-                          {/* Курс ЦБ меняется каждый день, а бумажные договоры
-                              считаются по своему фиксированному курсу: без него
-                              цена сделки расходилась с договором на 1–2% */}
-                          <Controller
-                            name="contract_rate"
-                            control={control}
-                            render={({ field }) => (
-                              <TextField
-                                {...field}
-                                value={field.value ?? ''}
-                                onChange={(e) => field.onChange(e.target.value === '' ? null : e.target.value)}
-                                type="number"
-                                fullWidth
-                                label={t('pages.projects.contract_rate')}
-                                helperText={t('pages.projects.contract_rate_hint')}
-                              />
                             )}
                           />
                         </Grid>

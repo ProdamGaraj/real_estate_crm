@@ -107,7 +107,11 @@ export default function ProjectForm({ onSuccess }: ProjectFormProps) {
                 label={t('pages.projects.price_currency')}
                 value={field.value || currencySettings?.deal_currency || ''}
               >
-                {currencySettings?.available_currencies.map(c => (
+                {/* Только валюты, которые поддерживает компания: в этой валюте
+                                      будут вестись сделки и графики по объектам ЖК */}
+                                  {(currencySettings?.available_currencies ?? [])
+                                    .filter(c => currencySettings?.supported_currencies.includes(c.code))
+                                    .map(c => (
                   <MenuItem key={c.code} value={c.code}>{c.code} — {c.name}</MenuItem>
                 ))}
               </Select>

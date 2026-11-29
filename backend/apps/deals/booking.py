@@ -101,7 +101,10 @@ def create_fee_payment(booking, actor=None):
         # Повторная активация той же брони взнос не удваивает
         return booking.payments.first()
 
-    due_date = (booking.start_date or timezone.now()).date()
+    # Локальная дата, а не UTC: вечером по Ташкенту `.date()` у времени
+    # с зоной давала вчерашний день, и свежий взнос сразу становился
+    # «Просрочен»
+    due_date = timezone.localtime(booking.start_date or timezone.now()).date()
     return Payment.objects.create(
         company=booking.company,
         booking=booking,
