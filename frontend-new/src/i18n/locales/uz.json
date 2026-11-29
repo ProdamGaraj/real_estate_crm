@@ -540,7 +540,9 @@
         "address": "Manzil"
       },
       "price_currency": "Prays valyutasi",
-      "price_currency_hint": "Obyektlar narxlari shu valyutada. Valyutani o'zgartirish narxlarni qayta hisoblamaydi — prays bilan birga o'zgartiring."
+      "price_currency_hint": "Obyektlar narxlari shu valyutada. Valyutani o'zgartirish narxlarni qayta hisoblamaydi — prays bilan birga o'zgartiring.",
+      "contract_rate": "Shartnomalar uchun qat'iy kurs",
+      "contract_rate_hint": "Shartnoma bo'yicha prays valyutasining bir birligi necha so'mga teng — masalan 12000. Bo'sh bo'lsa, narx bitim sanasidagi Markaziy bank kursi bo'yicha hisoblanadi va turli kunlarda rasmiylashtirilgan bitimlarda summalar har xil chiqadi."
     },
     "buildings": {
       "title": "Bino tafsilotlari",

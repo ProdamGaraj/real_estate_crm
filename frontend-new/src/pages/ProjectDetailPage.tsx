@@ -287,6 +287,26 @@ export default function ProjectDetailPage() {
                             )}
                           />
                         </Grid>
+                        <Grid size={{ xs: 12, md: 6 }}>
+                          {/* Курс ЦБ меняется каждый день, а бумажные договоры
+                              считаются по своему фиксированному курсу: без него
+                              цена сделки расходилась с договором на 1–2% */}
+                          <Controller
+                            name="contract_rate"
+                            control={control}
+                            render={({ field }) => (
+                              <TextField
+                                {...field}
+                                value={field.value ?? ''}
+                                onChange={(e) => field.onChange(e.target.value === '' ? null : e.target.value)}
+                                type="number"
+                                fullWidth
+                                label={t('pages.projects.contract_rate')}
+                                helperText={t('pages.projects.contract_rate_hint')}
+                              />
+                            )}
+                          />
+                        </Grid>
                         {isSystemAdmin && (
                           <Grid size={{ xs: 12, md: 6 }}>
                             <Controller

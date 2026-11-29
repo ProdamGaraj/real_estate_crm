@@ -297,10 +297,19 @@ class DealListView(generics.ListCreateAPIView):
             booking.currency if booking is not None and booking.currency
             else property_instance.building.project.price_currency
         ) or deal_currency
-        try:
-            rate = cross_rate(catalog_currency, deal_currency, timezone.localdate(), company)
-        except RateUnavailable as error:
-            raise PropertyUnavailable(str(error))
+        # Курс договора: если у проекта задан фиксированный, берём его.
+        # Заказчик оформляет бумажные договоры по своему курсу (1$ = 12 000),
+        # а курс ЦБ меняется ежедневно — цена сделки расходилась с договором
+        # на 1–2%, и у каждой сделки по-разному, смотря в какой день оформили
+        project = property_instance.building.project
+        fixed_rate = project.contract_rate if catalog_currency != deal_currency else None
+        if fixed_rate:
+            rate = Decimal(fixed_rate)
+        else:
+            try:
+                rate = cross_rate(catalog_currency, deal_currency, timezone.localdate(), company)
+            except RateUnavailable as error:
+                raise PropertyUnavailable(str(error))
 
         deal = serializer.save(
             created_by=self.request.user,
@@ -319,7 +328,8 @@ class DealListView(generics.ListCreateAPIView):
                 user=self.request.user,
                 action=(
                     f"Цена по прайсу {catalog_price} {catalog_currency} пересчитана "
-                    f"по курсу {stored_rate(rate).normalize():f} в {deal.initial_price} {deal_currency}."
+                    f"по {'фиксированному курсу договора' if fixed_rate else 'курсу ЦБ'} "
+                    f"{stored_rate(rate).normalize():f} в {deal.initial_price} {deal_currency}."
                 )
             )
 

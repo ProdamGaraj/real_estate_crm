@@ -29,6 +29,7 @@
 import collections
 import io
 import json
+from datetime import date
 from decimal import Decimal, InvalidOperation
 
 from django.core.management.base import BaseCommand, CommandError
@@ -154,6 +155,18 @@ class Command(BaseCommand):
                             help='Название типа платежа для новых строк графика')
         parser.add_argument('--limit', type=int, default=0,
                             help='Обработать только первые N строк файла — для пробы')
+        parser.add_argument('--reset-paid', action='store_true',
+                            help='Снять отметку «Оплачен»: задатки признаны ошибочными '
+                                 'записями, график собирается из файла с нуля')
+        parser.add_argument('--second-payment-date', default='',
+                            help='Срок второго платежа (ГГГГ-ММ-ДД). Остальные ежемесячные '
+                                 'платежи отсчитываются от него помесячно')
+        parser.add_argument('--rename', default='',
+                            help='Соответствие номеров договоров «в файле=в системе» через '
+                                 'запятую, например A-311=311')
+        parser.add_argument('--keep-paid', action='store_true',
+                            help='Не трогать платежи, по которым прошли деньги: план из файла '
+                                 'уменьшается на уже полученное, а не переписывает его')
         parser.add_argument('--force-unit', default='',
                             help='Номера договоров через запятую, для которых расхождение '
                                  'в номере помещения допустимо (опечатка в файле)')
@@ -167,6 +180,21 @@ class Command(BaseCommand):
             raise CommandError('Нужен пакет openpyxl: pip install openpyxl')
 
         self.apply = options['apply']
+        self.keep_paid = options['keep_paid']
+        self.reset_paid = options['reset_paid']
+        if self.keep_paid and self.reset_paid:
+            raise CommandError('--keep-paid и --reset-paid исключают друг друга')
+        self.second_payment_date = None
+        if options['second_payment_date']:
+            try:
+                self.second_payment_date = date.fromisoformat(options['second_payment_date'])
+            except ValueError:
+                raise CommandError('Срок второго платежа нужен в виде ГГГГ-ММ-ДД')
+        self.renames = {}
+        for pair in options['rename'].split(','):
+            if pair.strip():
+                source, _, target = pair.partition('=')
+                self.renames[source.strip()] = target.strip()
         company = self._company(options['company'])
         rows = self._read(openpyxl, options['path'], options['limit'])
         self.stdout.write(f'Строк в файле: {len(rows)}')
@@ -227,12 +255,12 @@ class Command(BaseCommand):
         if not row.is_valid:
             return self.skipped.append((row, 'в строке нет номера договора, суммы или платежей'))
 
-        matches = [
-            deal for deal in Deal.objects.select_related('property').filter(company=company)
-            if text(deal.contract_number) == row.contract_number
-        ]
+        wanted = self.renames.get(row.contract_number, row.contract_number)
+        deals = list(Deal.objects.select_related('property', 'client').filter(company=company))
+        matches = [deal for deal in deals if text(deal.contract_number) == wanted]
         if not matches:
-            return self.skipped.append((row, 'сделка с таким номером договора не найдена'))
+            return self.skipped.append(
+                (row, 'сделка с таким номером договора не найдена.' + self._hint(row, deals)))
         if len(matches) > 1:
             return self.skipped.append((row, f'номеру договора отвечают {len(matches)} сделки'))
 
@@ -243,7 +271,8 @@ class Command(BaseCommand):
                 # Отличие только в латинице: номер договора уже совпал,
                 # значит это тот же объект, записанный другой раскладкой
                 self.relettered.append((row, deal, unit))
-            elif row.contract_number in self.forced_units:
+            elif self.forced_units & {row.contract_number, wanted}:
+                # В --force-unit можно назвать номер как в файле, так и в системе
                 self.forced.append((row, deal, unit))
             else:
                 return self.skipped.append(
@@ -260,14 +289,30 @@ class Command(BaseCommand):
                 (row, 'нет ни одного платежа и не указана дата договора — не от чего считать сроки'))
 
         amounts = row.balanced_amounts(row.total)
-        # Пары «строка графика — что в неё встанет» берём по позиции:
-        # проведённый платёж может стоять не первым
-        for index, payment in enumerate(existing):
+        frozen = []
+        for payment in existing:
             if payment.booking_id:
                 # Взнос за бронь — платёж брони, а не строка плана оплаты.
                 # Переписать его суммой из файла значит испортить и бронь
                 self.booking_fees.append((deal, payment))
-                continue
+                frozen.append(payment)
+            elif self.keep_paid and payment.status in SETTLED_STATUSES:
+                frozen.append(payment)
+
+        if frozen:
+            # План из файла — это то, сколько клиент должен всего. Уже
+            # полученное вычитаем из начала плана, иначе график вышел бы
+            # за стоимость договора на сумму внесённого задатка
+            amounts, dates = self._reduce(amounts, dates,
+                                          sum(p.amount for p in frozen))
+            if amounts is None:
+                return self.skipped.append(
+                    (row, 'полученных денег больше, чем весь план оплаты из файла'))
+
+        writable = [p for p in existing if p not in frozen]
+        # Пары «строка графика — что в неё встанет» берём по позиции:
+        # проведённый платёж может стоять не первым
+        for index, payment in enumerate(writable):
             if payment.status not in SETTLED_STATUSES:
                 continue
             if index < len(amounts):
@@ -280,10 +325,60 @@ class Command(BaseCommand):
             'row': row,
             'deal': deal,
             'existing': existing,
+            'frozen': frozen,
+            'writable': writable,
             'amounts': amounts,
             'dates': dates,
             'price_changed': deal.contract_price != row.total,
         })
+
+    @staticmethod
+    def _hint(row, deals):
+        """
+        Чем мог бы оказаться ненайденный договор.
+
+        Номер договора в файле иногда записан с ошибкой, зато помещение и
+        ФИО покупателя обычно верны — по ним и ищем, чтобы не поднимать
+        базу вручную.
+        """
+        unit = fold(row.unit_number)
+        name = row.client_name.lower()
+        found = []
+        for deal in deals:
+            by_unit = deal.property_id and fold(deal.property.unit_number) == unit
+            by_name = bool(name) and deal.client_id and name == text(deal.client.full_name).lower()
+            if by_unit or by_name:
+                found.append('№%s (%s, %s)%s' % (
+                    deal.contract_number,
+                    text(deal.property.unit_number) if deal.property_id else 'без объекта',
+                    text(deal.client.full_name) if deal.client_id else 'без клиента',
+                    ' — совпало помещение' if by_unit else ' — совпало ФИО'))
+        if not found:
+            return ''
+        return ' Возможно, это: ' + '; '.join(found[:3])
+
+    @staticmethod
+    def _reduce(amounts, dates, received):
+        """
+        План за вычетом уже полученного.
+
+        Задаток гасит начало плана: первый платёж уменьшается на внесённое,
+        полностью закрытые строки уходят. Сумма оставшихся строк вместе с
+        полученным по-прежнему равна стоимости договора.
+        """
+        left = received
+        result = []
+        for amount, due_date in zip(amounts, dates):
+            if left <= 0:
+                result.append((amount, due_date))
+            elif left >= amount:
+                left -= amount
+            else:
+                result.append((amount - left, due_date))
+                left = 0
+        if not result:
+            return None, None
+        return [a for a, _ in result], [d for _, d in result]
 
     def _dates(self, row, deal, existing):
         """
@@ -298,6 +393,13 @@ class Command(BaseCommand):
             if not deal.contract_date:
                 return None
             dates = [deal.contract_date]
+
+        if self.second_payment_date and len(row.amounts) > 1:
+            # В договорах клиентов второй платёж — первый ежемесячный после
+            # взноса — назначен на одну дату для всех, дальше помесячно
+            return [dates[0]] + [add_months(self.second_payment_date, offset)
+                                 for offset in range(len(row.amounts) - 1)]
+
         anchor, offset = dates[-1], 0
         while len(dates) < len(row.amounts):
             offset += 1
@@ -352,14 +454,17 @@ class Command(BaseCommand):
                         f'{deal.contract_price} {deal.currency} по файлу заказчика.'))
 
                 defaults = self._defaults(deal, existing, payment_type)
-                writable = [p for p in existing if not p.booking_id]
+                writable = plan['writable']
                 for index, (amount, due_date) in enumerate(zip(amounts, dates)):
                     if index < len(writable):
                         payment = writable[index]
                         payment.amount = amount
                         payment.due_date = due_date
-                        if payment.status not in SETTLED_STATUSES:
+                        if self.reset_paid or payment.status not in SETTLED_STATUSES:
+                            # Задатки признаны ошибочными записями: отметка
+                            # об оплате снимается вместе с фактической датой
                             payment.status = resolve_unpaid_status(due_date)
+                            payment.payment_date = None
                         # Сумма пришла из файла в валюте сделки: прежний
                         # ввод в другой валюте к ней больше не относится
                         payment.currency = deal.currency
@@ -461,6 +566,15 @@ class Command(BaseCommand):
         if self.booking_fees:
             self.stdout.write(f'  взносов за бронь оставлено без изменений: '
                               f'{len(self.booking_fees)}')
+        if self.keep_paid:
+            kept = [p for plan in self.planned for p in plan['frozen']
+                    if p.status in SETTLED_STATUSES]
+            total = sum((p.amount for p in kept), Decimal(0))
+            self.stdout.write(self.style.SUCCESS(
+                f'  полученных платежей сохранено без изменений: {len(kept)} '
+                f'на {total:,.2f} UZS'.replace(',', ' ')))
+            self.stdout.write('  план из файла уменьшен на эту сумму — '
+                              'график по-прежнему сходится со стоимостью договора')
 
         self._report_money()
 
@@ -481,9 +595,14 @@ class Command(BaseCommand):
             self.stdout.write('')
             self.stdout.write(self.style.WARNING(
                 f'Затронуты платежи, по которым прошли деньги: {len(self.settled_touched)}'))
-            self.stdout.write(self.style.WARNING(
-                '  Отметка «Оплачен» сохраняется, а сумма берётся из файла: '
-                'в отчётах эти деньги будут считаться полученными.'))
+            if self.reset_paid:
+                self.stdout.write(self.style.SUCCESS(
+                    '  Отметка «Оплачен» снимается: эти записи признаны ошибочными, '
+                    'в отчётах они больше не считаются полученными деньгами.'))
+            else:
+                self.stdout.write(self.style.WARNING(
+                    '  Отметка «Оплачен» сохраняется, а сумма берётся из файла: '
+                    'в отчётах эти деньги будут считаться полученными.'))
             for deal, payment, amount, due_date in self.settled_touched[:30]:
                 if amount is None:
                     self.stdout.write(

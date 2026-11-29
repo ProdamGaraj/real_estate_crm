@@ -15,6 +15,11 @@ export interface Project {
   address: string;
   /** Валюта прайса: в ней заданы цены объектов проекта */
   price_currency?: string;
+  /**
+   * Фиксированный курс прайса в валюту сделок. Пусто — пересчёт по курсу
+   * ЦБ на дату сделки, из-за чего цена договора зависела от дня оформления
+   */
+  contract_rate?: string | null;
   created_at: string;
   buildings: BuildingMini[]; // <-- Добавляем это поле
   company?: number | null;

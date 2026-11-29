@@ -382,10 +382,12 @@ class ImportPaymentPlansTests(TestCase):
         self.assertEqual(fee.amount, Decimal('12000000.00'))
         self.assertEqual(fee.status, Payment.PaymentStatus.PAID)
         self.assertIn('взносов за бронь оставлено без изменений: 1', report)
-        # Сам план оплаты лёг рядом целиком
+        # Взнос за бронь входит в график сделки первой строкой, поэтому план
+        # из файла уменьшается на него: вместе они дают стоимость договора
         plan_rows = deal.payments.filter(booking__isnull=True)
-        self.assertEqual(plan_rows.count(), 19)
-        self.assertEqual(sum(p.amount for p in plan_rows), Decimal('360000000.00'))
+        self.assertEqual(sum(p.amount for p in plan_rows), Decimal('348000000.00'))
+        self.assertEqual(sum(p.amount for p in deal.payments.all()),
+                         Decimal('360000000.00'))
 
     # --- предупреждение о деньгах ----------------------------------------
 
@@ -432,3 +434,136 @@ class ImportPaymentPlansTests(TestCase):
 
         self.assertIn('отношение «цена в базе / цена в файле»', report)
         self.assertIn('0.9811 — 3 договоров', report)
+
+    # --- режим --keep-paid -----------------------------------------------
+
+    def test_keep_paid_leaves_the_deposit_and_shrinks_the_plan(self):
+        # В базе первой строкой стоит полученный задаток, а в файле первый
+        # платёж — это запланированный взнос 30%. Переписать одно другим
+        # значит объявить полученным то, чего не приходило
+        deal = self.deal('3-JB', 'Б-1,36', '360000000', [
+            ('5886475', date(2026, 10, 5), Payment.PaymentStatus.PAID),
+            ('354113525', date(2026, 11, 5), Payment.PaymentStatus.PENDING),
+        ])
+        path = self.file([plan('3-JB', 'Б-1,36', 360000000, 108000000, 14000000)])
+
+        report = self.run_import(path, '--keep-paid', '--apply')
+
+        amounts = self.amounts(deal)
+        # Задаток остался ровно таким, каким был
+        self.assertEqual(amounts[0], Decimal('5886475.00'))
+        paid = deal.payments.order_by('due_date', 'id').first()
+        self.assertEqual(paid.status, Payment.PaymentStatus.PAID)
+        self.assertEqual(paid.due_date, date(2026, 10, 5))
+        # Первый платёж плана уменьшен на полученное
+        self.assertEqual(amounts[1], Decimal('102113525.00'))
+        self.assertEqual(set(amounts[2:]), {Decimal('14000000.00')})
+        # График по-прежнему сходится со стоимостью договора
+        self.assertEqual(sum(amounts), Decimal('360000000.00'))
+        self.assertIn('полученных платежей сохранено без изменений: 1', report)
+        self.assertNotIn('Затронуты платежи, по которым прошли деньги', report)
+
+    def test_keep_paid_closes_a_fully_covered_first_payment(self):
+        deal = self.deal('5', 'А-1,01', '360000000', [
+            ('120000000', date(2026, 10, 5), Payment.PaymentStatus.PAID),
+            ('240000000', date(2026, 11, 5), Payment.PaymentStatus.PENDING),
+        ])
+        path = self.file([plan(5, 'А-1,01', 360000000, 108000000, 14000000)])
+
+        self.run_import(path, '--keep-paid', '--apply')
+
+        amounts = self.amounts(deal)
+        self.assertEqual(amounts[0], Decimal('120000000.00'))
+        # 108 000 000 закрыты целиком, из следующих 14 000 000 осталось 2 000 000
+        self.assertEqual(amounts[1], Decimal('2000000.00'))
+        self.assertEqual(sum(amounts), Decimal('360000000.00'))
+
+    def test_keep_paid_skips_a_deal_paid_beyond_the_plan(self):
+        self.deal('5', 'А-1,01', '360000000',
+                  [('400000000', date(2026, 10, 5), Payment.PaymentStatus.PAID)])
+        path = self.file([plan(5, 'А-1,01', 360000000, 108000000, 14000000)])
+
+        report = self.run_import(path, '--keep-paid', '--apply')
+
+        self.assertIn('полученных денег больше, чем весь план оплаты', report)
+
+    def test_without_keep_paid_the_file_still_wins(self):
+        deal = self.deal('3-JB', 'Б-1,36', '360000000', [
+            ('5886475', date(2026, 10, 5), Payment.PaymentStatus.PAID),
+            ('354113525', date(2026, 11, 5), Payment.PaymentStatus.PENDING),
+        ])
+        path = self.file([plan('3-JB', 'Б-1,36', 360000000, 108000000, 14000000)])
+
+        self.run_import(path, '--apply')
+
+        self.assertEqual(self.amounts(deal)[0], Decimal('108000000.00'))
+
+    # --- ответы заказчика: вариант В, даты, переименования ---------------
+
+    def test_reset_paid_clears_the_mark_and_rebuilds(self):
+        # Заказчик выбрал вариант В: задатки — ошибочные записи прежней
+        # загрузки, отметку об оплате нужно снять
+        deal = self.deal('3-JB', 'Б-1,36', '360000000', [
+            ('5886475', date(2026, 10, 5), Payment.PaymentStatus.PAID),
+            ('354113525', date(2026, 11, 5), Payment.PaymentStatus.PENDING),
+        ])
+        Payment.objects.filter(deal=deal, status=Payment.PaymentStatus.PAID).update(
+            payment_date=date(2026, 10, 5))
+        path = self.file([plan('3-JB', 'Б-1,36', 360000000, 108000000, 14000000)])
+
+        report = self.run_import(path, '--reset-paid', '--apply')
+
+        self.assertIn('Отметка «Оплачен» снимается', report)
+        self.assertEqual(deal.payments.filter(status=Payment.PaymentStatus.PAID).count(), 0)
+        self.assertEqual(deal.payments.filter(payment_date__isnull=False).count(), 0)
+        amounts = self.amounts(deal)
+        self.assertEqual(amounts[0], Decimal('108000000.00'))
+        self.assertEqual(sum(amounts), Decimal('360000000.00'))
+
+    def test_second_payment_date_applies_to_every_monthly_row(self):
+        # В договорах клиентов второй платёж назначен на 25 декабря
+        deal = self.deal('5', 'А-1,01', '360000000',
+                         [('360000000', date(2026, 10, 5), Payment.PaymentStatus.PENDING)])
+        path = self.file([plan(5, 'А-1,01', 360000000, 108000000, 14000000)])
+
+        self.run_import(path, '--second-payment-date', '2026-12-25', '--apply')
+
+        dates = self.dates(deal)
+        self.assertEqual(dates[0], date(2026, 10, 5))
+        self.assertEqual(dates[1], date(2026, 12, 25))
+        self.assertEqual(dates[2], date(2027, 1, 25))
+        self.assertEqual(dates[3], date(2027, 2, 25))
+        self.assertEqual(dates[-1], date(2028, 5, 25))
+
+    def test_single_payment_contract_keeps_its_own_date(self):
+        deal = self.deal('373', 'B-2,126', '296856000',
+                         [('296856000', date(2026, 10, 5), Payment.PaymentStatus.PENDING)])
+        path = self.file([[373, 'B-2,126', 296856000, 296856000] + [0] * 18 + ['Клиент']])
+
+        self.run_import(path, '--second-payment-date', '2026-12-25', '--apply')
+
+        self.assertEqual(self.dates(deal), [date(2026, 10, 5)])
+
+    def test_rename_maps_a_wrong_contract_number(self):
+        # В файле договор записан как A-311, в системе это договор 311
+        deal = self.deal('311', 'В-2,161', '360000000',
+                         [('360000000', date(2026, 10, 5), Payment.PaymentStatus.PENDING)])
+        path = self.file([plan('A-311', 'Г-2,233', 360000000, 108000000, 14000000)])
+
+        self.assertIn('не найдена', self.run_import(path))
+
+        report = self.run_import(path, '--rename', 'A-311=311',
+                                 '--force-unit', '311', '--apply')
+
+        self.assertIn('принято по --force-unit', report)
+        self.assertEqual(len(self.amounts(deal)), 19)
+
+    def test_unmatched_row_suggests_a_deal_by_unit_and_name(self):
+        self.deal('240', 'А-1,07', '360000000',
+                  [('360000000', date(2026, 10, 5), Payment.PaymentStatus.PENDING)])
+        path = self.file([plan('235a', 'А-1,07', 360000000, 108000000, 14000000, name='Клиент')])
+
+        report = self.run_import(path)
+
+        self.assertIn('Возможно, это: №240', report)
+        self.assertIn('совпало помещение', report)

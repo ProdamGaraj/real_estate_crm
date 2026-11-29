@@ -540,7 +540,9 @@
         "address": "Address"
       },
       "price_currency": "Price list currency",
-      "price_currency_hint": "Unit prices are set in this currency. Changing it does not convert prices — change it together with the price list."
+      "price_currency_hint": "Unit prices are set in this currency. Changing it does not convert prices — change it together with the price list.",
+      "contract_rate": "Fixed contract rate",
+      "contract_rate_hint": "How many units of the deal currency one unit of the price-list currency is worth in contracts — 12000, for example. Empty: the price is converted at the central bank rate of the deal date, so deals signed on different days get different sums."
     },
     "buildings": {
       "title": "Building Details",
