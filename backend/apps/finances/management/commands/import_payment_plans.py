@@ -210,6 +210,7 @@ class Command(BaseCommand):
         self.planned = []
         self.settled_touched = []
         self.relettered = []
+        self.renumbered = []
         self.forced = []
         self.booking_fees = []
         self.forced_units = {
@@ -258,6 +259,17 @@ class Command(BaseCommand):
         wanted = self.renames.get(row.contract_number, row.contract_number)
         deals = list(Deal.objects.select_related('property', 'client').filter(company=company))
         matches = [deal for deal in deals if text(deal.contract_number) == wanted]
+        renumbered = False
+        if not matches:
+            # Номер договора тоже бывает набран в другой раскладке: «235a»
+            # с латинской «a» против «235а» с кириллической. Принимаем такое
+            # совпадение, только если сходится и номер помещения
+            folded = [deal for deal in deals
+                      if deal.contract_number and fold(deal.contract_number) == fold(wanted)
+                      and deal.property_id
+                      and fold(deal.property.unit_number) == fold(row.unit_number)]
+            if len(folded) == 1:
+                matches, renumbered = folded, True
         if not matches:
             return self.skipped.append(
                 (row, 'сделка с таким номером договора не найдена.' + self._hint(row, deals)))
@@ -265,6 +277,8 @@ class Command(BaseCommand):
             return self.skipped.append((row, f'номеру договора отвечают {len(matches)} сделки'))
 
         deal = matches[0]
+        if renumbered:
+            self.renumbered.append((row, deal))
         unit = text(deal.property.unit_number) if deal.property_id else ''
         if unit != row.unit_number:
             if unit and fold(unit) == fold(row.unit_number):
@@ -348,8 +362,8 @@ class Command(BaseCommand):
             by_unit = deal.property_id and fold(deal.property.unit_number) == unit
             by_name = bool(name) and deal.client_id and name == text(deal.client.full_name).lower()
             if by_unit or by_name:
-                found.append('№%s (%s, %s)%s' % (
-                    deal.contract_number,
+                found.append('%s (%s, %s)%s' % (
+                    '№%s' % deal.contract_number if deal.contract_number else 'сделка без номера',
                     text(deal.property.unit_number) if deal.property_id else 'без объекта',
                     text(deal.client.full_name) if deal.client_id else 'без клиента',
                     ' — совпало помещение' if by_unit else ' — совпало ФИО'))
@@ -557,6 +571,13 @@ class Command(BaseCommand):
                                   f'в базе {unit} — тот же объект')
             if len(self.relettered) > 5:
                 self.stdout.write(f'    … ещё {len(self.relettered) - 5}')
+        if self.renumbered:
+            self.stdout.write(
+                f'  из них номер договора сопоставлен с поправкой на латиницу: '
+                f'{len(self.renumbered)}')
+            for row, deal in self.renumbered:
+                self.stdout.write(f'    в файле {row.contract_number}, '
+                                  f'в базе {deal.contract_number} — помещение совпало')
         if self.forced:
             self.stdout.write(self.style.WARNING(
                 f'  принято по --force-unit, несмотря на разные помещения: {len(self.forced)}'))

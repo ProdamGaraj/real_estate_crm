@@ -567,3 +567,43 @@ class ImportPaymentPlansTests(TestCase):
 
         self.assertIn('Возможно, это: №240', report)
         self.assertIn('совпало помещение', report)
+
+    # --- латиница в номере договора --------------------------------------
+
+    def test_latin_letter_in_the_contract_number_is_matched(self):
+        # В файле «235a» с латинской «a», в системе «235а» с кириллической
+        deal = self.deal('235а', 'А-1,07', '360000000',
+                         [('360000000', date(2026, 2, 1), Payment.PaymentStatus.PENDING)])
+        path = self.file([plan('235a', 'А-1,07', 360000000, 108000000, 14000000)])
+
+        report = self.run_import(path, '--apply')
+
+        self.assertIn('номер договора сопоставлен с поправкой на латиницу: 1', report)
+        self.assertNotIn('Пропущено строк', report)
+        self.assertEqual(len(self.amounts(deal)), 19)
+
+    def test_contract_number_is_not_folded_when_the_unit_differs(self):
+        # Поправка на раскладку допустима только вместе с совпавшим
+        # помещением: иначе похожий номер увёл бы график в чужую сделку
+        self.deal('235а', 'Б-1,99', '360000000',
+                  [('360000000', date(2026, 2, 1), Payment.PaymentStatus.PENDING)])
+        path = self.file([plan('235a', 'А-1,07', 360000000, 108000000, 14000000)])
+
+        report = self.run_import(path, '--apply')
+
+        self.assertIn('Пропущено строк: 1', report)
+
+    def test_hint_names_a_deal_without_a_contract_number_readably(self):
+        prop = Property.objects.create(
+            building=self.building, property_type='COMMERCIAL', unit_number='А-1,07',
+            floor=1, area=Decimal('40.00'), price=Decimal('360000000'))
+        Deal.objects.create(
+            company=self.company, client=self.client_obj, property=prop,
+            initial_price=Decimal('360000000'), initial_price_per_sqm=Decimal('1000000'),
+            contract_number=None, contract_date=date(2026, 1, 10))
+        path = self.file([plan('777', 'А-1,07', 360000000, 108000000, 14000000)])
+
+        report = self.run_import(path)
+
+        self.assertIn('сделка без номера', report)
+        self.assertNotIn('№None', report)
