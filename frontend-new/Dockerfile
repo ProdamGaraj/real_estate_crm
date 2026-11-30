@@ -6,10 +6,17 @@ FROM node:20-alpine AS builder
 WORKDIR /app
 
 # Копирование package.json и lock файла
-COPY package.json package-lock.json* yarn.lock* pnpm-lock.yaml* ./
+COPY package.json package-lock.json ./
 
-# Установка зависимостей
-RUN npm install --frozen-lockfile 2>/dev/null || npm install
+# Установка зависимостей ровно по lock-файлу.
+#
+# Раньше здесь был `npm install --frozen-lockfile` — такого флага у npm нет
+# (это флаг yarn), ошибка уходила в /dev/null, и запасной `npm install` мог
+# подтянуть версии новее зафиксированных. `npm ci` ставит строго то, что
+# записано в package-lock.json. Кеш npm сохраняется между сборками, поэтому
+# после правки зависимостей пакеты не качаются заново
+RUN --mount=type=cache,target=/root/.npm \
+    npm ci
 
 # Копирование исходного кода
 COPY . .

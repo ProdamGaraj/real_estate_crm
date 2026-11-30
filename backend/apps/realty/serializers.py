@@ -1,6 +1,7 @@
 from rest_framework import serializers
 from apps.common import EmployeeNameField
 from django.conf import settings
+from django.db import models
 from .models import (
     Project, Building, BuildingType, Property, Layout, Discount, DiscountLog,
     BuildingLog, ProjectImage, BuildingImage
@@ -32,6 +33,20 @@ class BuildingMiniSerializer(serializers.ModelSerializer):
     class Meta:
         model = Building
         fields = ['id', 'name']
+
+
+class ProjectMiniSerializer(serializers.ModelSerializer):
+    """
+    Проект в карточке дома: только название и ссылка.
+
+    Раньше здесь стоял ``ProjectListSerializer``, а он тянет ещё и список
+    всех домов проекта — карточке дома он не нужен, клиентская часть берёт
+    отсюда только ``name`` (тип ``ProjectMini``).
+    """
+
+    class Meta:
+        model = Project
+        fields = ['id', 'name', 'price_currency', 'deal_currency']
 
 
 class LayoutMiniSerializer(serializers.ModelSerializer):
@@ -104,7 +119,28 @@ class BuildingLogSerializer(serializers.ModelSerializer):
 
 # --- Сериализаторы Объектов (Property) ---
 
+class PropertyOccupancyListSerializer(serializers.ListSerializer):
+    """
+    Занятость всего списка объектов — несколькими запросами, а не на каждый объект.
+
+    Поля «активная сделка», «действующая бронь», «очередь броней» и «ждёт
+    возврата» считались отдельными запросами к базе для каждого объекта. В доме
+    на 900 объектов шахматка стоила около 2700 запросов: страница дома и
+    страница проекта открывались десятки секунд. Здесь те же данные берутся
+    четырьмя запросами на весь список, ответ при этом не меняется.
+    """
+
+    def to_representation(self, data):
+        items = list(data.all() if isinstance(data, models.Manager) else data)
+        self.child.load_occupancy(items)
+        return [self.child.to_representation(item) for item in items]
+
+
 class PropertyListSerializer(serializers.ModelSerializer):
+    # Статуса «Бронь» у сделки больше нет: объект держит либо живая
+    # сделка, либо отдельная бронь (см. active_booking_id)
+    ACTIVE_DEAL_STATUSES = ('IN_PROGRESS', 'CLOSED_WON')
+
     layout = LayoutMiniSerializer(read_only=True)
     active_deal_id = serializers.SerializerMethodField()
     # Действующая бронь объекта и длина очереди за ней: статус «Бронь» сам
@@ -125,46 +161,102 @@ class PropertyListSerializer(serializers.ModelSerializer):
             'pending_refund_deal_id', 'active_booking_id', 'booking_queue_length', 'booking_end_date',
             'pending_price',
         ]
+        # Занятость объектов загружается на весь список сразу
+        list_serializer_class = PropertyOccupancyListSerializer
+
+    # --- Пакетная загрузка занятости ---
+
+    def load_occupancy(self, properties):
+        """
+        Собирает занятость сразу для всех объектов списка.
+
+        Порядок выбора записей повторяет прежний поштучный: сделка — по
+        умолчанию модели (новые раньше), бронь и возврат — по убыванию id.
+        Загруженное не сбрасывается, а дополняется: сериализатор может быть
+        применён и к списку, и потом к отдельному объекту.
+        """
+        from apps.deals.models import Booking, Deal
+        from apps.finances.models import Payment
+
+        if not hasattr(self, '_loaded_ids'):
+            self._loaded_ids = set()
+            self._active_deals = {}
+            self._active_bookings = {}
+            self._queue_lengths = {}
+            self._refund_deals = {}
+
+        ids = [obj.pk for obj in properties
+               if obj.pk is not None and obj.pk not in self._loaded_ids]
+        if not ids:
+            return
+        self._loaded_ids.update(ids)
+
+        # Живая сделка объекта: «В работе» или «Успешно закрыта»
+        for property_id, deal_id in (
+            Deal.objects
+            .filter(property_id__in=ids, status__in=self.ACTIVE_DEAL_STATUSES)
+            .order_by('-created_at', '-pk')
+            .values_list('property_id', 'pk')
+        ):
+            self._active_deals.setdefault(property_id, deal_id)
+
+        # Действующая бронь: по одной на объект (ограничение в базе)
+        for property_id, booking_id, end_date in (
+            Booking.objects
+            .filter(property_id__in=ids, status=Booking.BookingStatus.ACTIVE)
+            .order_by('-pk')
+            .values_list('property_id', 'pk', 'end_date')
+        ):
+            self._active_bookings.setdefault(property_id, (booking_id, end_date))
+
+        # Длина очереди броней за объектом
+        self._queue_lengths.update(
+            Booking.objects
+            .filter(property_id__in=ids, status=Booking.BookingStatus.PENDING_QUEUE)
+            .values_list('property_id')
+            .annotate(total=models.Count('pk'))
+            .values_list('property_id', 'total')
+        )
+
+        # Расторгнутая сделка с невозвращёнными платежами — она держит объект
+        for property_id, deal_id in (
+            Deal.objects
+            .filter(property_id__in=ids, status=Deal.DealStatus.TERMINATED,
+                    payments__status=Payment.PaymentStatus.TO_BE_RETURNED)
+            .order_by('-pk')
+            .values_list('property_id', 'pk')
+        ):
+            self._refund_deals.setdefault(property_id, deal_id)
+
+    def _occupancy(self, obj):
+        """
+        Карты занятости. Для объекта, не попавшего в пакетную загрузку,
+        данные берутся на лету: сериализатор могли применить и к одному
+        объекту, минуя список.
+        """
+        if obj.pk not in getattr(self, '_loaded_ids', ()):
+            self.load_occupancy([obj])
+        return self
 
     def get_active_deal_id(self, obj):
         """
         Ищет активную сделку (не отмененную/расторгнутую/завершенную) для этого объекта
         и возвращает ее ID.
         """
-        # Статуса «Бронь» у сделки больше нет: объект держит либо живая
-        # сделка, либо отдельная бронь (см. active_booking_id)
-        active_statuses = [
-            'IN_PROGRESS',
-            'CLOSED_WON'
-        ]
-        # Используем related_name 'deals', который мы задали в модели
-        active_deal = obj.deals.filter(status__in=active_statuses).first()
-        return active_deal.id if active_deal else None
-
-    def _active_booking(self, obj):
-        if not hasattr(self, '_booking_cache'):
-            self._booking_cache = {}
-        if obj.id not in self._booking_cache:
-            from apps.deals.occupancy import active_booking
-            self._booking_cache[obj.id] = active_booking(obj)
-        return self._booking_cache[obj.id]
+        return self._occupancy(obj)._active_deals.get(obj.pk)
 
     def get_active_booking_id(self, obj):
-        booking = self._active_booking(obj)
-        return booking.id if booking else None
+        booking = self._occupancy(obj)._active_bookings.get(obj.pk)
+        return booking[0] if booking else None
 
     def get_booking_end_date(self, obj):
         """До какого числа объект занят бронью: нужно и на шахматке."""
-        booking = self._active_booking(obj)
-        return booking.end_date if booking else None
+        booking = self._occupancy(obj)._active_bookings.get(obj.pk)
+        return booking[1] if booking else None
 
     def get_booking_queue_length(self, obj):
         """Сколько броней ждёт очереди. Действующая бронь здесь не считается."""
-        from apps.deals.models import Booking
-
-        return Booking.objects.filter(
-            property=obj, status=Booking.BookingStatus.PENDING_QUEUE
-        ).count()
+        return self._occupancy(obj)._queue_lengths.get(obj.pk, 0)
 
     def get_pending_refund_deal_id(self, obj):
         """
@@ -174,9 +266,7 @@ class PropertyListSerializer(serializers.ModelSerializer):
         """
         if obj.status not in ('BOOKING', 'IN_DEAL', 'SOLD') or self.get_active_deal_id(obj):
             return None
-        from apps.deals.occupancy import pending_refund_deal
-        holder = pending_refund_deal(obj)
-        return holder.id if holder else None
+        return self._occupancy(obj)._refund_deals.get(obj.pk)
 
 
 class PropertyDetailSerializer(serializers.ModelSerializer):
@@ -329,11 +419,34 @@ class ProjectListSerializer(serializers.ModelSerializer):
 
 # --- "Составные" сериализаторы (зависят от определенных выше) ---
 
+class BuildingCardSerializer(serializers.ModelSerializer):
+    """
+    Дом без объектов: для списка домов проекта и для карточки проекта.
+
+    И список домов, и карточка проекта отдавали каждый дом целиком — вместе
+    со всеми его объектами, журналом изменений и вложенным проектом. Страница
+    проекта показывает в таблице только название и этажность, а платила за это
+    двумя запросами по ~2700 SQL каждый (дом на 900 объектов). Здесь остаются
+    только собственные поля дома: ``project`` — идентификатором, как и ждёт
+    клиентская часть (тип ``Building``).
+    """
+
+    building_type = BuildingTypeSerializer(read_only=True)
+    building_type_id = serializers.IntegerField(write_only=True, required=False, allow_null=True)
+
+    class Meta:
+        model = Building
+        fields = '__all__'
+        # project — только для чтения: дом создаётся внутри своего проекта
+        # (его подставляет view), а в ответе остаётся идентификатором
+        read_only_fields = ['project', 'created_by', 'updated_by', 'created_at', 'updated_at']
+
+
 class BuildingSerializer(serializers.ModelSerializer):
     building_type = BuildingTypeSerializer(read_only=True)
     building_type_id = serializers.IntegerField(write_only=True, required=False, allow_null=True)
     properties = PropertyListSerializer(many=True, read_only=True)
-    project = ProjectListSerializer(read_only=True)
+    project = ProjectMiniSerializer(read_only=True)
     logs = BuildingLogSerializer(many=True, read_only=True)
     gallery_images = BuildingImageSerializer(many=True, read_only=True)
 
@@ -344,7 +457,7 @@ class BuildingSerializer(serializers.ModelSerializer):
 
 
 class ProjectDetailSerializer(serializers.ModelSerializer):
-    buildings = BuildingSerializer(many=True, read_only=True)
+    buildings = BuildingCardSerializer(many=True, read_only=True)
     gallery_images = ProjectImageSerializer(many=True, read_only=True)
     company_name = serializers.CharField(source='company.name', read_only=True, allow_null=True)
 

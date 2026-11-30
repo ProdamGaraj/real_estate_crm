@@ -1,10 +1,15 @@
 # Backend Dockerfile
 FROM python:3.12-slim
 
-# Установка системных зависимостей
-RUN apt-get update && apt-get install -y \
-    gcc \
-    libpq-dev \
+# Системные зависимости.
+#
+# Раньше здесь ставились gcc и libpq-dev — под сборку psycopg2 из исходников.
+# В requirements.txt закреплён psycopg2-binary, он приходит готовым колесом
+# вместе со своей копией libpq, и остальные зависимости (lxml, pillow, numpy,
+# pandas, cryptography) тоже ставятся колёсами. Компилятор не нужен: без него
+# образ меньше примерно на 200 МБ и слой ставится быстрее.
+# gosu нужен в рантайме — через него entrypoint переключается на пользователя app.
+RUN apt-get update && apt-get install -y --no-install-recommends \
     gosu \
     && rm -rf /var/lib/apt/lists/*
 
@@ -18,15 +23,20 @@ WORKDIR /app
 COPY requirements.txt .
 
 # Установка Python зависимостей. Версия gunicorn закреплена: без неё пересборка
-# молча ставила новую мажорную версию (26 добавила управляющий сокет)
-RUN pip install --no-cache-dir -r requirements.txt "gunicorn==26.2.0"
+# молча ставила новую мажорную версию (26 добавила управляющий сокет).
+# Кеш pip сохраняется между сборками: при правке requirements.txt заново
+# скачиваются только изменившиеся пакеты
+RUN --mount=type=cache,target=/root/.cache/pip \
+    pip install -r requirements.txt "gunicorn==26.2.0"
 
-# Копирование исходного кода
-COPY . .
-
-# Создание директорий для медиа, статики и логов с правами для app
+# Каталоги для медиа, статики и логов — до копирования кода: слой не зависит
+# от исходников и не пересобирается при каждой правке
 RUN mkdir -p /app/media /app/staticfiles /app/logs \
     && chown -R app:app /app
+
+# Копирование исходного кода (загруженные файлы исключены в .dockerignore
+# и приходят монтированием каталогов)
+COPY --chown=app:app . .
 
 # Переменные окружения
 ENV PYTHONDONTWRITEBYTECODE=1

@@ -31,7 +31,7 @@ from .models import (
 from .services import apply_pending_prices_bulk, set_pending_price
 from .serializers import (
     ProjectListSerializer, ProjectDetailSerializer,
-    BuildingSerializer, BuildingTypeSerializer,  # <-- Добавьте BuildingMiniSerializer
+    BuildingSerializer, BuildingCardSerializer, BuildingTypeSerializer,  # <-- Добавьте BuildingMiniSerializer
     LayoutSerializer, PropertyDetailSerializer,
     DiscountListSerializer, DiscountDetailSerializer, ProjectImageSerializer, BuildingImageSerializer, BuildingMiniSerializer
 )
@@ -105,7 +105,9 @@ class ProjectListView(generics.ListCreateAPIView):
         """
         Фильтрация проектов по доступным компаниям пользователя.
         """
-        queryset = Project.objects.all()
+        # Компания и список домов — заранее: на странице проектов иначе
+        # по запросу на каждый проект и каждый его дом
+        queryset = Project.objects.select_related('company').prefetch_related('buildings')
         return _filter_by_company_scope(self.request.user, queryset, 'company', 'PROJECT')
     
     def get_serializer_class(self):
@@ -165,21 +167,27 @@ class ProjectImageCreateView(generics.CreateAPIView):
 class ProjectDetailView(generics.RetrieveUpdateDestroyAPIView):
     serializer_class = ProjectDetailSerializer
     permission_classes = [IsAuthenticated, ProjectPermission]
-    
+
     def get_queryset(self):
-        queryset = Project.objects.all()
+        # Дома и галерея — заранее: иначе на каждый дом уходил отдельный запрос
+        queryset = Project.objects.select_related('company').prefetch_related(
+            'buildings__building_type', 'gallery_images',
+        )
         return _filter_by_company_scope(self.request.user, queryset, 'company', 'PROJECT')
 
 
 # --- Views for Buildings ---
 class BuildingListCreateView(generics.ListCreateAPIView):
-    serializer_class = BuildingSerializer
+    # Список домов проекта — без объектов каждого дома: таблица на странице
+    # проекта показывает название и этажность, а полный сериализатор дома
+    # тянул все объекты, журнал и вложенный проект
+    serializer_class = BuildingCardSerializer
     permission_classes = [IsAuthenticated, BuildingPermission]
     filterset_class = BuildingFilter # <--- ДОБАВЛЕНО
 
     def get_queryset(self):
         project_id = self.kwargs['project_pk']
-        queryset = Building.objects.filter(project_id=project_id)
+        queryset = Building.objects.filter(project_id=project_id).select_related('building_type')
         return _filter_by_company_scope(self.request.user, queryset, 'project__company', 'BUILDING')
 
     def perform_create(self, serializer):
@@ -203,16 +211,27 @@ class BuildingDetailView(generics.RetrieveUpdateDestroyAPIView):
 
     def get_queryset(self):
         project_id = self.kwargs['project_pk']
-        queryset = Building.objects.filter(project_id=project_id)
+        # Объекты дома с планировками, журнал с авторами и галерея — заранее:
+        # шахматка дома на 900 объектов иначе делает тысячи запросов
+        queryset = (
+            Building.objects
+            .filter(project_id=project_id)
+            .select_related('project', 'building_type')
+            .prefetch_related('properties__layout', 'logs__user', 'gallery_images')
+        )
         return _filter_by_company_scope(self.request.user, queryset, 'project__company', 'BUILDING')
 
     # --- ДОБАВЬТЕ ЭТОТ МЕТОД ДЛЯ ЛОГИРОВАНИЯ ---
     def perform_update(self, serializer):
-        old_instance = self.get_object()
-        old_data = self.get_serializer(old_instance).data
+        # Журнал сравнивает только собственные поля дома. Полный сериализатор
+        # здесь разворачивал все объекты дома дважды за одно сохранение —
+        # сохранение дома на 900 объектов стоило около 5400 запросов
+        old_data = BuildingCardSerializer(
+            Building.objects.select_related('building_type').get(pk=serializer.instance.pk)
+        ).data
 
         instance = serializer.save(updated_by=self.request.user)
-        new_data = self.get_serializer(instance).data
+        new_data = BuildingCardSerializer(instance).data
 
         changes = []
         # Сравниваем старые и новые данные

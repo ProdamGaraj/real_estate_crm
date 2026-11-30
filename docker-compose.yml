@@ -50,6 +50,9 @@ services:
     build:
       context: ./backend
       dockerfile: Dockerfile
+    # Общее имя образа с планировщиком: собирается он один раз, второй сервис
+    # берёт готовые слои из кеша вместо повторной установки зависимостей
+    image: crm_backend:local
     container_name: crm_backend
     restart: unless-stopped
     # Все параметры из .env (почта, часовой пояс, лимиты, cookie, HTTPS) передаются
@@ -117,6 +120,8 @@ services:
     build:
       context: ./backend
       dockerfile: Dockerfile
+    # Тот же образ, что у backend (см. выше)
+    image: crm_backend:local
     container_name: crm_scheduler
     restart: unless-stopped
     # Все параметры из .env (почта, часовой пояс, лимиты, cookie, HTTPS) передаются
@@ -176,7 +181,10 @@ services:
     volumes:
       # Логи nginx
       - frontend_logs:/var/log/nginx
-      - ./:/app
+      # Каталог проекта сюда больше не монтируется: nginx отдаёт собранный
+      # фронтенд из /usr/share/nginx/html и в /app не заглядывал, а внутрь
+      # контейнера при этом попадал весь репозиторий — вместе с .env
+      # (SECRET_KEY, пароль базы), node_modules и загруженными файлами
     # Порт не выставлен наружу - доступ только через nginx
     expose:
       - "80"

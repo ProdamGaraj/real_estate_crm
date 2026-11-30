@@ -18,9 +18,10 @@ import {
   BottomNavigationAction,
   Paper,
   SwipeableDrawer,
+  CircularProgress,
 } from '@mui/material';
 import { Link, Outlet, useNavigate, useLocation } from 'react-router-dom';
-import { useState, useMemo } from 'react';
+import { useState, useMemo, Suspense } from 'react';
 import { useTranslation } from 'react-i18next';
 import EventIcon from '@mui/icons-material/Event';
 import ChecklistIcon from '@mui/icons-material/Checklist';
@@ -390,7 +391,20 @@ export default function RootLayout() {
         }}
       >
         <Toolbar />
-        <Outlet />
+        {/*
+          Разделы загружаются отдельными файлами (см. App.tsx): пока файл
+          раздела скачивается, на его месте показывается индикатор
+        */}
+        <Suspense
+          fallback={
+            <Box sx={{ display: 'flex', justifyContent: 'center', alignItems: 'center',
+                       flexGrow: 1, minHeight: 200 }}>
+              <CircularProgress />
+            </Box>
+          }
+        >
+          <Outlet />
+        </Suspense>
       </Box>
 
       {/* Bottom Navigation для mobile */}

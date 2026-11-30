@@ -1,33 +1,44 @@
+import { lazy } from 'react';
 import { createBrowserRouter, RouterProvider, Navigate, Outlet } from 'react-router-dom';
-import BuildingDetailPage from './pages/BuildingDetailPage';
 // Импорт макетов и страниц
 import RootLayout from './layouts/RootLayout';
 import LoginPage from './pages/auth/LoginPage';
 import PasswordResetRequestPage from './pages/auth/PasswordResetRequestPage';
 import PasswordResetConfirmPage from './pages/auth/PasswordResetConfirmPage';
-import DashboardPage from './pages/DashboardPage';
-import ClientsPage from './pages/ClientsPage';
-import ClientDetailPage from './pages/ClientDetailPage';
-import ApplicationsPage from './pages/ApplicationsPage';
-import ApplicationDetailPage from './pages/ApplicationDetailPage';
-import DealsPage from './pages/DealsPage';
-import BookingsPage from './pages/BookingsPage';
-import BookingDetailPage from './pages/BookingDetailPage';
-import ProjectsPage from './pages/ProjectsPage';
-import ProjectDetailPage from './pages/ProjectDetailPage';
-import SettingsPage from './pages/SettingsPage';
-import DealDetailPage from './pages/DealDetailPage';
-import DiscountsPage from './pages/DiscountsPage';
-import DiscountDetailPage from './pages/DiscountDetailPage';
-import MeetingsPage from './pages/MeetingsPage';
-import TasksPage from './pages/TasksPage';
-import TaskDetailPage from './pages/TaskDetailPage';
-import FinancesPage from './pages/FinancesPage';
-import PaymentDetailPage from './pages/PaymentDetailPage';
-import ReportsPage from './pages/ReportsPage';
+
+// Страницы разделов загружаются по требованию.
+//
+// Раньше здесь были обычные импорты, и сборка складывала все экраны в один
+// файл на 2,5 МБ: при входе браузер скачивал и разбирал весь CRM целиком,
+// включая таблицы, графики и календари тех разделов, куда сотрудник в этот
+// день не заходил. Теперь на каждый раздел приходится свой файл, который
+// подгружается при первом открытии. Экран входа и каркас остаются обычными
+// импортами: без них страницу всё равно не показать.
+// Ожидание загрузки показывает RootLayout (Suspense вокруг Outlet).
+const DashboardPage = lazy(() => import('./pages/DashboardPage'));
+const ClientsPage = lazy(() => import('./pages/ClientsPage'));
+const ClientDetailPage = lazy(() => import('./pages/ClientDetailPage'));
+const ApplicationsPage = lazy(() => import('./pages/ApplicationsPage'));
+const ApplicationDetailPage = lazy(() => import('./pages/ApplicationDetailPage'));
+const DealsPage = lazy(() => import('./pages/DealsPage'));
+const DealDetailPage = lazy(() => import('./pages/DealDetailPage'));
+const BookingsPage = lazy(() => import('./pages/BookingsPage'));
+const BookingDetailPage = lazy(() => import('./pages/BookingDetailPage'));
+const ProjectsPage = lazy(() => import('./pages/ProjectsPage'));
+const ProjectDetailPage = lazy(() => import('./pages/ProjectDetailPage'));
+const BuildingDetailPage = lazy(() => import('./pages/BuildingDetailPage'));
+const SettingsPage = lazy(() => import('./pages/SettingsPage'));
+const DiscountsPage = lazy(() => import('./pages/DiscountsPage'));
+const DiscountDetailPage = lazy(() => import('./pages/DiscountDetailPage'));
+const MeetingsPage = lazy(() => import('./pages/MeetingsPage'));
+const TasksPage = lazy(() => import('./pages/TasksPage'));
+const TaskDetailPage = lazy(() => import('./pages/TaskDetailPage'));
+const FinancesPage = lazy(() => import('./pages/FinancesPage'));
+const PaymentDetailPage = lazy(() => import('./pages/PaymentDetailPage'));
+const ReportsPage = lazy(() => import('./pages/ReportsPage'));
 // Permissions pages
-import CompanyDetailPage from './pages/permissions/CompanyDetailPage';
-import RoleDetailPage from './pages/permissions/RoleDetailPage';
+const CompanyDetailPage = lazy(() => import('./pages/permissions/CompanyDetailPage'));
+const RoleDetailPage = lazy(() => import('./pages/permissions/RoleDetailPage'));
 // Auth
 import ProtectedRoute from './components/ProtectedRoute';
 import PermissionRoute from './components/PermissionRoute';
