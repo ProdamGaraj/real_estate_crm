@@ -36,6 +36,8 @@ class Command(BaseCommand):
         parser.add_argument('--status', help='Только объекты в этом статусе, например BOOKING')
         parser.add_argument('--missing', action='store_true',
                             help='Показать занятые объекты БЕЗ ожидающей цены')
+        parser.add_argument('--on-release', action='store_true',
+                            help='Что будет с ценой, когда объект освободится')
         parser.add_argument('--limit', type=int, default=60,
                             help='Сколько строк печатать (по умолчанию 60)')
 
@@ -58,6 +60,8 @@ class Command(BaseCommand):
 
         if options['missing']:
             self._print_missing(objects, options['limit'])
+        elif options['on_release']:
+            self._print_on_release(waiting, options['limit'])
         else:
             self._print_waiting(waiting, options['limit'], currency)
 
@@ -127,6 +131,57 @@ class Command(BaseCommand):
         self.stdout.write(f'Станет после применения ожидающих цен:  {every_next} {currency}')
         self.stdout.write(f'Разница:                                '
                           f'{every_next - every_now:+} {currency}')
+
+    def _print_on_release(self, waiting, limit):
+        """
+        Что произойдёт с ценой, когда объект освободится.
+
+        Повторяет ветвление `resettle_property`, ничего не меняя: по
+        каждому занятому объекту с ожидающей ценой видно, применится она
+        при снятии брони или объект останется занятым.
+        """
+        from apps.deals.booking import booking_queue
+        from apps.deals.occupancy import live_deal, pending_refund_deal
+
+        self.stdout.write('')
+        self.stdout.write('=== что будет, когда объект освободится ===')
+        if not waiting:
+            self.stdout.write(self.style.WARNING('Ожидающих цен нет.'))
+            return
+
+        applies = blocked = 0
+        for prop in waiting[:limit]:
+            deal = live_deal(prop)
+            queued = booking_queue(prop).count()
+            if deal is not None:
+                verdict = self.style.WARNING(
+                    f'цена не применится: объект держит сделка №{deal.id}')
+                blocked += 1
+            elif pending_refund_deal(prop) is not None:
+                verdict = self.style.WARNING(
+                    'цена не применится: ждём возврата платежей по расторгнутой сделке')
+                blocked += 1
+            elif queued:
+                verdict = self.style.SUCCESS(
+                    f'цена применится, затем активируется следующая бронь '
+                    f'(в очереди {queued})')
+                applies += 1
+            else:
+                verdict = self.style.SUCCESS(
+                    'цена применится, объект вернётся в «Подбор»')
+                applies += 1
+            self.stdout.write(f'  {prop.unit_number:<12} {prop.status:<10} '
+                              f'{prop.price} → {prop.pending_price}')
+            self.stdout.write(f'    {verdict}')
+
+        if len(waiting) > limit:
+            self.stdout.write(f'  … и ещё {len(waiting) - limit}')
+        self.stdout.write('')
+        self.stdout.write(f'Применится при освобождении: {applies}')
+        if blocked:
+            self.stdout.write(self.style.WARNING(
+                f'Останется ждать дальше: {blocked} — объект держит сделка '
+                f'или незакрытый возврат'))
 
     def _print_missing(self, objects, limit):
         missing = [p for p in objects

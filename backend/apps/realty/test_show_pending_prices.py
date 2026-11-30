@@ -114,3 +114,95 @@ class ShowPendingPricesTests(TestCase):
 
         self.assertIn('Г-2,195', report)
         self.assertIn('Б-1,36', report)
+
+    # --- предпросмотр: применится ли цена при снятии брони ---------------
+
+    def booking(self, prop, status, client, start=None, days=5):
+        from datetime import timedelta
+
+        from django.utils import timezone
+
+        from apps.deals.models import Booking
+
+        start = start or timezone.now()
+        return Booking.objects.create(
+            company=self.company, client=client, property=prop,
+            duration_days=days, start_date=start, end_date=start + timedelta(days=days),
+            price=prop.price, currency='USD', status=status)
+
+    def make_client(self, name='Клиент'):
+        from apps.crm.models import Client
+
+        return Client.objects.create(full_name=name, company=self.company)
+
+    def test_single_booking_releases_the_unit_and_applies_the_price(self):
+        from apps.deals.models import Booking
+
+        prop = self.unit('Б-1,36', 'BOOKING', '30000', '34500')
+        self.booking(prop, Booking.BookingStatus.ACTIVE, self.make_client())
+
+        report = self.run_report('--building', str(self.building.id), '--on-release')
+
+        self.assertIn('цена применится, объект вернётся в «Подбор»', report)
+        self.assertIn('Применится при освобождении: 1', report)
+
+    def test_queue_behind_the_booking_still_applies_the_price_first(self):
+        from apps.deals.models import Booking
+
+        prop = self.unit('Б-1,36', 'BOOKING', '30000', '34500')
+        self.booking(prop, Booking.BookingStatus.ACTIVE, self.make_client('Первый'))
+        self.booking(prop, Booking.BookingStatus.PENDING_QUEUE, self.make_client('Второй'))
+
+        report = self.run_report('--building', str(self.building.id), '--on-release')
+
+        self.assertIn('цена применится, затем активируется следующая бронь', report)
+        self.assertIn('в очереди 1', report)
+        self.assertIn('Применится при освобождении: 1', report)
+
+    def test_unit_held_by_a_deal_keeps_waiting(self):
+        from decimal import Decimal
+
+        from django.utils import timezone
+
+        from apps.deals.models import Deal
+
+        prop = self.unit('Б-1,37', 'IN_DEAL', '30000', '34500')
+        deal = Deal.objects.create(
+            company=self.company, client=self.make_client(), property=prop,
+            initial_price=Decimal('30000'), initial_price_per_sqm=Decimal('1000'),
+            contract_number='Д-1', contract_date=timezone.localdate())
+
+        report = self.run_report('--building', str(self.building.id), '--on-release')
+
+        self.assertIn(f'объект держит сделка №{deal.id}', report)
+        self.assertIn('Останется ждать дальше: 1', report)
+
+    def test_preview_changes_nothing(self):
+        from apps.deals.models import Booking
+
+        prop = self.unit('Б-1,36', 'BOOKING', '30000', '34500')
+        self.booking(prop, Booking.BookingStatus.ACTIVE, self.make_client())
+
+        self.run_report('--building', str(self.building.id), '--on-release')
+
+        prop.refresh_from_db()
+        self.assertEqual(prop.price, Decimal('30000'))
+        self.assertEqual(prop.pending_price, Decimal('34500'))
+        self.assertEqual(prop.status, 'BOOKING')
+
+    def test_cancelling_the_booking_really_applies_the_price(self):
+        # Предпросмотр обещает — проверяем, что так и происходит
+        from apps.deals.booking import resettle_property
+        from apps.deals.models import Booking
+
+        prop = self.unit('Б-1,36', 'BOOKING', '30000', '34500')
+        booking = self.booking(prop, Booking.BookingStatus.ACTIVE, self.make_client())
+
+        Booking.objects.filter(pk=booking.pk).update(
+            status=Booking.BookingStatus.CANCELLED)
+        resettle_property(prop)
+
+        prop.refresh_from_db()
+        self.assertEqual(prop.price, Decimal('34500'))
+        self.assertIsNone(prop.pending_price)
+        self.assertEqual(prop.status, 'SELECTION')
