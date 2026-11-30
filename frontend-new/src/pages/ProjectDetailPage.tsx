@@ -1,6 +1,7 @@
 import { useState, useRef, useEffect } from 'react';
 import { useParams, Link as RouterLink, useNavigate } from 'react-router-dom';
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { useQuery, useMutation, useQueryClient, keepPreviousData } from '@tanstack/react-query';
+import { useDebouncedWatch } from '../hooks/useDebounce';
 import { useForm, Controller } from 'react-hook-form';
 import { useTranslation } from 'react-i18next';
 import {
@@ -74,6 +75,10 @@ export default function ProjectDetailPage() {
   const { data: buildings, isLoading: isLoadingBuildings } = useQuery({
     queryKey: ['buildings', projectId, buildingFilters],
     queryFn: () => getBuildings({ projectId: Number(projectId), filters: buildingFilters }),
+    // Смена фильтра — это новый ключ запроса и новые данные. Без этой
+    // строки список на миг становился пустым, а разделы с крутилкой
+    // во всю страницу подменялись целиком
+    placeholderData: keepPreviousData,
     enabled: !!projectId,
   });
 
@@ -96,13 +101,7 @@ export default function ProjectDetailPage() {
     }
   }, [project, reset]);
 
-  useEffect(() => {
-    const subscription = watchBuildingFilter((value) => {
-      const timer = setTimeout(() => { setBuildingFilters({ search: value.search }); }, 300);
-      return () => clearTimeout(timer);
-    });
-    return () => subscription.unsubscribe();
-  }, [watchBuildingFilter]);
+  useDebouncedWatch(watchBuildingFilter, (value) => setBuildingFilters({ search: value.search }));
 
 
   const updateProjectMutation = useMutation({

@@ -1,5 +1,6 @@
-import { useState, useEffect } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { useState } from 'react';
+import { useQuery, keepPreviousData } from '@tanstack/react-query';
+import { useDebouncedWatch } from '../../hooks/useDebounce';
 import { getDealSummary, downloadDealSummary, type DealSummaryFilters, type DealSummaryRow } from '../../api/deals';
 import { Link as RouterLink } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
@@ -49,22 +50,19 @@ export default function DealSummary() {
         }
     });
 
-    useEffect(() => {
-        const subscription = watch((value) => {
-            const timer = setTimeout(() => {
-                const cleanedFilters = Object.fromEntries(
-                    Object.entries(value).filter(([_, v]) => v !== '' && v !== null)
-                );
-                setFilters(cleanedFilters as DealSummaryFilters);
-            }, 500);
-            return () => clearTimeout(timer);
-        });
-        return () => subscription.unsubscribe();
-    }, [watch]);
+    useDebouncedWatch(watch, (value) => {
+        const cleanedFilters = Object.fromEntries(
+            Object.entries(value).filter(([_, v]) => v !== '' && v !== null)
+        );
+        setFilters(cleanedFilters as DealSummaryFilters);
+    }, 500);
 
     const { data, isLoading, isError } = useQuery({
         queryKey: ['dealSummary', filters],
         queryFn: () => getDealSummary(filters),
+        // Смена фильтра — новый ключ запроса. Без этого сводка на миг
+        // подменялась крутилкой во всю вкладку
+        placeholderData: keepPreviousData,
     });
 
     // Сделки группы по статусам. Раньше была одна колонка «Всего сделок» вместе
@@ -93,8 +91,11 @@ export default function DealSummary() {
         downloadDealSummary(filters, i18n.language);
     };
 
-    if (isLoading) return <CircularProgress />;
-    if (isError) return <Alert severity="error">{t('errors.load_summary_error')}</Alert>;
+    // Крутилка вместо содержимого — только пока показывать нечего:
+    // условие по данным, а не только по isLoading, иначе раздел снова
+    // начнёт подменяться целиком, если placeholderData выше уберут
+    if (isLoading && !data) return <CircularProgress />;
+    if (isError && !data) return <Alert severity="error">{t('errors.load_summary_error')}</Alert>;
 
     return (
         <Stack spacing={2}>

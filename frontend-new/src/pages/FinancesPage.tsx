@@ -10,7 +10,7 @@ import { useTranslation } from 'react-i18next';
 import { translatePaymentStatus } from '../utils/translations';
 import type { GridColDef, GridRowClassNameParams } from '@mui/x-data-grid';
 import LocalizedDataGrid from '../components/common/LocalizedDataGrid';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, keepPreviousData } from '@tanstack/react-query';
 import { Link as RouterLink, useLocation } from 'react-router-dom';
 import { useForm, Controller } from 'react-hook-form';
 import { getPayments, type Payment, type PaymentFilters } from '../api/finances';
@@ -123,22 +123,39 @@ export default function FinancesPage() {
     }, [location.state, reset]);
 
 
+    // Отложенное применение фильтров.
+    //
+    // Таймер хранится снаружи обработчика и сбрасывается при каждом вводе.
+    // Раньше `clearTimeout` возвращался из самого обработчика — react-hook-form
+    // такое возвращаемое значение не использует (`WatchObserver` объявлен как
+    // `=> void`), поэтому ни один таймер не отменялся: на слово из пяти букв
+    // уходило пять запросов к серверу вместо одного.
     useEffect(() => {
+        let timer: ReturnType<typeof setTimeout>;
         const subscription = watch((value) => {
-            const timer = setTimeout(() => {
+            clearTimeout(timer);
+            timer = setTimeout(() => {
                 const cleanedFilters = Object.fromEntries(
                     Object.entries(value).filter(([_, v]) => v !== '' && v !== null)
                 );
                 setFilters(cleanedFilters);
             }, 300);
-            return () => clearTimeout(timer);
         });
-        return () => subscription.unsubscribe();
+        return () => {
+            clearTimeout(timer);
+            subscription.unsubscribe();
+        };
     }, [watch]);
 
-    const { data: payments, isLoading, isError } = useQuery({
+    const { data: payments, isLoading, isFetching, isError } = useQuery({
         queryKey: ['payments', filters],
         queryFn: () => getPayments(filters),
+        // Фильтры входят в ключ запроса, поэтому их смена — это всегда новый
+        // запрос без своих данных. Без этой строки `isLoading` снова
+        // становился true, и весь раздел — заголовок, вкладки и сами поля
+        // фильтра — подменялся крутилкой: ввод прерывался на каждом символе.
+        // Теперь до прихода новых данных показываются прежние строки
+        placeholderData: keepPreviousData,
     });
 
     // Функция для условной стилизации строк
@@ -149,8 +166,11 @@ export default function FinancesPage() {
         return '';
     };
 
-    if (isLoading) return <CircularProgress />;
-    if (isError) return <Alert severity="error">{t('errors.load_payments_error')}</Alert>;
+    // Крутилка вместо раздела — только на первой загрузке, пока показывать
+    // ещё нечего. Условие по данным, а не только по isLoading: иначе раздел
+    // снова начнёт подменяться целиком, если placeholderData выше уберут
+    if (isLoading && !payments) return <CircularProgress />;
+    if (isError && !payments) return <Alert severity="error">{t('errors.load_payments_error')}</Alert>;
 
     // Цвета для подсветки просроченных строк с учётом темы
     const overdueRowBg = alpha(theme.palette.error.main, theme.palette.mode === 'dark' ? 0.2 : 0.1);
@@ -254,7 +274,10 @@ export default function FinancesPage() {
                         <LocalizedDataGrid
                             rows={payments || []}
                             columns={columns}
-                            loading={isLoading}
+                            // isFetching, а не isLoading: при смене фильтра
+                            // строки остаются на месте, а загрузка показывается
+                            // полосой самой таблицы
+                            loading={isFetching}
                             getRowClassName={getRowClassName}
                             paginationModel={{
                                 // Страница за пределами выдачи после смены фильтра

@@ -19,7 +19,8 @@ import {
   Refresh as RefreshIcon,
   FilterList as FilterListIcon,
 } from '@mui/icons-material';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, keepPreviousData } from '@tanstack/react-query';
+import { useDebouncedValue } from '../hooks/useDebounce';
 import { getTasks, getKanbanData, getTaskStats } from '../api/tasks';
 import TaskListView from '../components/tasks/TaskListView';
 import TaskKanbanView from '../components/tasks/TaskKanbanView';
@@ -77,6 +78,9 @@ const TasksPage: React.FC = () => {
   // Проверка прав
   const canView = hasAnyViewPermission(user, 'TASK');
 
+  // В запрос фильтры уходят с задержкой, на экране меняются сразу
+  const debouncedFilters = useDebouncedValue(filters);
+
   // Запросы данных
   const {
     data: tasks,
@@ -84,9 +88,11 @@ const TasksPage: React.FC = () => {
     error: tasksError,
     refetch: refetchTasks,
   } = useQuery({
-    queryKey: ['tasks', filters],
-    queryFn: () => getTasks(filters),
+    queryKey: ['tasks', debouncedFilters],
+    queryFn: () => getTasks(debouncedFilters),
     enabled: canView && tabValue === 0,
+    // Смена фильтра — новый ключ запроса: без этого список на миг пустел
+    placeholderData: keepPreviousData,
   });
 
   const {
@@ -95,9 +101,10 @@ const TasksPage: React.FC = () => {
     error: kanbanError,
     refetch: refetchKanban,
   } = useQuery({
-    queryKey: ['tasks-kanban', filters],
-    queryFn: () => getKanbanData(filters),
+    queryKey: ['tasks-kanban', debouncedFilters],
+    queryFn: () => getKanbanData(debouncedFilters),
     enabled: canView && tabValue === 1,
+    placeholderData: keepPreviousData,
   });
 
   const {

@@ -1,5 +1,6 @@
-import { useState, useEffect, useMemo } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { useState, useMemo } from 'react';
+import { useQuery, keepPreviousData } from '@tanstack/react-query';
+import { useDebouncedWatch } from '../../hooks/useDebounce';
 import { getApplicationSummary, downloadApplicationSummary, type ApplicationSummaryFilters } from '../../api/applications';
 import { Link as RouterLink } from 'react-router-dom';
 import {
@@ -46,22 +47,19 @@ export default function ApplicationSummary() {
         defaultValues: filters
     });
 
-    useEffect(() => {
-        const subscription = watch((value) => {
-            const timer = setTimeout(() => {
-                const cleanedFilters = Object.fromEntries(
-                    Object.entries(value).filter(([_, v]) => v !== '' && v !== null)
-                );
-                setFilters(cleanedFilters as ApplicationSummaryFilters);
-            }, 500);
-            return () => clearTimeout(timer);
-        });
-        return () => subscription.unsubscribe();
-    }, [watch]);
+    useDebouncedWatch(watch, (value) => {
+        const cleanedFilters = Object.fromEntries(
+            Object.entries(value).filter(([_, v]) => v !== '' && v !== null)
+        );
+        setFilters(cleanedFilters as ApplicationSummaryFilters);
+    }, 500);
 
     const { data, isLoading, isError } = useQuery({
         queryKey: ['applicationSummary', filters],
         queryFn: () => getApplicationSummary(filters),
+        // Смена фильтра — новый ключ запроса. Без этого сводка на миг
+        // подменялась крутилкой во всю вкладку
+        placeholderData: keepPreviousData,
     });
 
     const handleDownload = () => {
@@ -73,8 +71,11 @@ export default function ApplicationSummary() {
         { field: 'Total Applications', headerName: t('pages.applications.total_applications'), flex: 1 },
     ], [data, t]);
 
-    if (isLoading) return <CircularProgress />;
-    if (isError) return <Alert severity="error">{t('errors.load_summary_error')}</Alert>;
+    // Крутилка вместо содержимого — только пока показывать нечего:
+    // условие по данным, а не только по isLoading, иначе раздел снова
+    // начнёт подменяться целиком, если placeholderData выше уберут
+    if (isLoading && !data) return <CircularProgress />;
+    if (isError && !data) return <Alert severity="error">{t('errors.load_summary_error')}</Alert>;
 
     const forgotten_date = new Date();
     forgotten_date.setDate(forgotten_date.getDate() - (filters.days_since_update || 7));

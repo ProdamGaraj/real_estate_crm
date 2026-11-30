@@ -14,7 +14,8 @@ import { translateApplicationStatus, translateApplicationSource } from '../utils
 import type { GridColDef } from '@mui/x-data-grid';
 import ResponsiveDataView from '../components/common/ResponsiveDataView';
 import type { MobileCardField } from '../components/common/MobileCardList';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient, keepPreviousData } from '@tanstack/react-query';
+import { useDebouncedWatch } from '../hooks/useDebounce';
 import { getApplications } from '../api/applications';
 import type { ApplicationFilters, Application } from '../api/applications';
 import ApplicationForm from '../components/applications/ApplicationForm';
@@ -144,19 +145,15 @@ export default function ApplicationsPage() {
   }, [location.state, reset]);
 
 
-  useEffect(() => {
-    const subscription = watch((value) => {
-      const timer = setTimeout(() => {
-        setFilters(value);
-      }, 300); // Задержка в 300 мс для предотвращения частых запросов
-      return () => clearTimeout(timer);
-    });
-    return () => subscription.unsubscribe();
-  }, [watch]);
+  useDebouncedWatch(watch, (value) => setFilters(value));
 
   const { data, isLoading, isError } = useQuery({
     queryKey: ['applications', filters], // ключ запроса теперь зависит от фильтров
     queryFn: () => getApplications(filters), // передаем фильтры в API
+    // Смена фильтра — это новый ключ запроса и новые данные. Без этой
+    // строки список на миг становился пустым, а разделы с крутилкой
+    // во всю страницу подменялись целиком
+    placeholderData: keepPreviousData,
   });
 
   const handleSuccess = () => {

@@ -11,7 +11,8 @@ import type { GridColDef } from '@mui/x-data-grid';
 import ResponsiveDataView from '../components/common/ResponsiveDataView';
 import type { MobileCardField } from '../components/common/MobileCardList';
 import LocalizedDateField from '../components/common/LocalizedDateField';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient, keepPreviousData } from '@tanstack/react-query';
+import { useDebouncedWatch } from '../hooks/useDebounce';
 import { getMeetings, type Meeting, type MeetingFilters } from '../api/meetings';
 import MeetingDetailModal from '../components/meetings/MeetingDetailModal';
 import { Link as RouterLink, useLocation } from 'react-router-dom';
@@ -70,17 +71,15 @@ export default function MeetingsPage() {
         queryFn: getUsers,
     });
 
-    useEffect(() => {
-        const subscription = watch((value) => {
-            const timer = setTimeout(() => setFilters(value), 300);
-            return () => clearTimeout(timer);
-        });
-        return () => subscription.unsubscribe();
-    }, [watch]);
+    useDebouncedWatch(watch, (value) => setFilters(value));
 
     const { data, isLoading, isError } = useQuery({
         queryKey: ['meetings', filters],
         queryFn: () => getMeetings(filters),
+        // Смена фильтра — это новый ключ запроса и новые данные. Без этой
+        // строки список на миг становился пустым, а разделы с крутилкой
+        // во всю страницу подменялись целиком
+        placeholderData: keepPreviousData,
     });
 
     const sortedMeetings = [...(data || [])].sort((a, b) => {

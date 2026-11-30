@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState } from 'react';
 import {
   Box, Typography, CircularProgress, Alert, Button, Dialog, DialogTitle,
   DialogContent, Link as MuiLink, Paper, Grid, TextField, Stack,
@@ -9,7 +9,8 @@ import { useTranslation } from 'react-i18next';
 import type { GridColDef } from '@mui/x-data-grid';
 import ResponsiveDataView from '../components/common/ResponsiveDataView';
 import type { MobileCardField } from '../components/common/MobileCardList';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient, keepPreviousData } from '@tanstack/react-query';
+import { useDebouncedWatch } from '../hooks/useDebounce';
 import { Link as RouterLink, useNavigate } from 'react-router-dom';
 import { getClients } from '../api/clients';
 import type { ClientFilters, Client } from '../api/clients';
@@ -86,19 +87,15 @@ export default function ClientsPage() {
 
   const canCreate = hasPermission(user, 'ADD', 'CLIENT');
 
-  useEffect(() => {
-    const subscription = watch((value) => {
-      const timer = setTimeout(() => {
-        setFilters(value);
-      }, 300);
-      return () => clearTimeout(timer);
-    });
-    return () => subscription.unsubscribe();
-  }, [watch]);
+  useDebouncedWatch(watch, (value) => setFilters(value));
 
   const { data, isLoading, isError, error } = useQuery({
     queryKey: ['clients', filters],
     queryFn: () => getClients(filters),
+    // Смена фильтра — это новый ключ запроса и новые данные. Без этой
+    // строки список на миг становился пустым, а разделы с крутилкой
+    // во всю страницу подменялись целиком
+    placeholderData: keepPreviousData,
   });
 
   const handleSuccess = () => {

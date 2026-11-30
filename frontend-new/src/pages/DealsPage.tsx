@@ -9,7 +9,8 @@ import FilterListIcon from '@mui/icons-material/FilterList';
 import type { GridColDef } from '@mui/x-data-grid';
 import ResponsiveDataView from '../components/common/ResponsiveDataView';
 import type { MobileCardField } from '../components/common/MobileCardList';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, keepPreviousData } from '@tanstack/react-query';
+import { useDebouncedWatch } from '../hooks/useDebounce';
 import { Link as RouterLink, useLocation, useNavigate } from 'react-router-dom';
 import { useForm, Controller } from 'react-hook-form';
 import { getDeals, type DealListItem, type DealFilters } from '../api/deals';
@@ -145,22 +146,20 @@ export default function DealsPage() {
         queryFn: getUsers,
     });
 
-    useEffect(() => {
-        const subscription = watch((value) => {
-            const timer = setTimeout(() => {
-                const cleanedFilters = Object.fromEntries(
-                    Object.entries(value).filter(([_, v]) => v !== '' && v !== null)
-                );
-                setFilters(cleanedFilters);
-            }, 300);
-            return () => clearTimeout(timer);
-        });
-        return () => subscription.unsubscribe();
-    }, [watch]);
+    useDebouncedWatch(watch, (value) => {
+        const cleanedFilters = Object.fromEntries(
+            Object.entries(value).filter(([_, v]) => v !== '' && v !== null)
+        );
+        setFilters(cleanedFilters);
+    });
 
     const { data: deals, isLoading, isError } = useQuery({
         queryKey: ['deals', filters],
         queryFn: () => getDeals(filters),
+        // Смена фильтра — это новый ключ запроса и новые данные. Без этой
+        // строки список на миг становился пустым, а разделы с крутилкой
+        // во всю страницу подменялись целиком
+    placeholderData: keepPreviousData,
     });
 
     const handleDealClick = (deal: DealListItem) => {

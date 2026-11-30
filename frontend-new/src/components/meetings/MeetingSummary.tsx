@@ -1,5 +1,6 @@
-﻿import { useState, useEffect } from 'react';
-import { useQuery } from '@tanstack/react-query';
+﻿import { useState } from 'react';
+import { useQuery, keepPreviousData } from '@tanstack/react-query';
+import { useDebouncedWatch } from '../../hooks/useDebounce';
 import { Link as RouterLink } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { getMeetingSummary, downloadMeetingSummary, type MeetingSummaryFilters } from '../../api/meetings';
@@ -55,22 +56,19 @@ export default function MeetingSummary() {
         }
     });
 
-    useEffect(() => {
-        const subscription = watch((value) => {
-            const timer = setTimeout(() => {
-                const cleanedFilters = Object.fromEntries(
-                    Object.entries(value).filter(([_, v]) => v !== '' && v !== null)
-                );
-                setFilters(cleanedFilters as MeetingSummaryFilters);
-            }, 300);
-            return () => clearTimeout(timer);
-        });
-        return () => subscription.unsubscribe();
-    }, [watch]);
+    useDebouncedWatch(watch, (value) => {
+        const cleanedFilters = Object.fromEntries(
+            Object.entries(value).filter(([_, v]) => v !== '' && v !== null)
+        );
+        setFilters(cleanedFilters as MeetingSummaryFilters);
+    }, 300);
 
     const { data, isLoading, isError } = useQuery({
         queryKey: ['meetingSummary', filters],
         queryFn: () => getMeetingSummary(filters),
+        // Смена фильтра — новый ключ запроса. Без этого сводка на миг
+        // подменялась крутилкой во всю вкладку
+        placeholderData: keepPreviousData,
     });
 
     const groupBy = filters.group_by;

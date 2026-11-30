@@ -5,7 +5,8 @@ import {
   Link as MuiLink, MenuItem, Paper, Select, Stack, TextField, Tooltip, Typography,
 } from '@mui/material';
 import FilterListIcon from '@mui/icons-material/FilterList';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, keepPreviousData } from '@tanstack/react-query';
+import { useDebouncedValue } from '../hooks/useDebounce';
 import { Link as RouterLink, useNavigate } from 'react-router-dom';
 import type { GridColDef } from '@mui/x-data-grid';
 import { ResponsiveDataView } from '../components/common/ResponsiveDataView';
@@ -46,9 +47,16 @@ export default function BookingsPage() {
     queryKey: ['bookingSummary'],
     queryFn: () => getBookingSummary(),
   });
-  const { data: bookings, isLoading, isError } = useQuery({
-    queryKey: ['bookings', filters],
-    queryFn: () => getBookings(filters),
+  // Поля фильтра меняют состояние сразу, а в запрос оно уходит с задержкой:
+  // раньше каждый введённый символ в «Клиент» и «Номер договора» отправлял
+  // свой запрос, потому что onChange писал прямо в ключ запроса
+  const debouncedFilters = useDebouncedValue(filters);
+  // isFetching покрывает и первую загрузку, и подгрузку при смене фильтра
+  const { data: bookings, isFetching, isError } = useQuery({
+    queryKey: ['bookings', debouncedFilters],
+    queryFn: () => getBookings(debouncedFilters),
+    // Смена фильтра — новый ключ запроса: без этого список на миг пустел
+    placeholderData: keepPreviousData,
   });
 
   const dates = (row: BookingListItem) => {
@@ -218,7 +226,9 @@ export default function BookingsPage() {
         data={bookings || []}
         columns={columns}
         mobileFields={mobileFields}
-        isLoading={isLoading}
+        // isFetching: при смене фильтра строки остаются на месте,
+        // а загрузка показывается самой таблицей
+        isLoading={isFetching}
         error={isError ? t('errors.load_error') : undefined}
         onRowClick={(row) => navigate(`/bookings/${row.id}`)}
       />

@@ -1,9 +1,10 @@
-import { useState, useEffect } from 'react';
+import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Box, Typography, Button, Dialog, DialogTitle, DialogContent, DialogContentText, DialogActions, CircularProgress, Alert, Link as MuiLink, TextField, IconButton } from '@mui/material';
 import type { GridColDef, GridRenderCellParams } from '@mui/x-data-grid';
 import LocalizedDataGrid from '../components/common/LocalizedDataGrid';
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { useQuery, useMutation, useQueryClient, keepPreviousData } from '@tanstack/react-query';
+import { useDebouncedWatch } from '../hooks/useDebounce';
 import { Link as RouterLink } from 'react-router-dom';
 import { getProjects, deleteProject } from '../api/projects';
 import type { ProjectFilters, Project } from '../api/projects';
@@ -74,19 +75,15 @@ export default function ProjectsPage() {
   const [filters, setFilters] = useState<ProjectFilters>({});
   const { register, watch } = useForm<ProjectFilters>();
 
-  useEffect(() => {
-    const subscription = watch((value) => {
-      const timer = setTimeout(() => {
-        setFilters(value);
-      }, 300);
-      return () => clearTimeout(timer);
-    });
-    return () => subscription.unsubscribe();
-  }, [watch]);
+  useDebouncedWatch(watch, (value) => setFilters(value));
 
   const { data, isLoading, isError, error } = useQuery({
     queryKey: ['projects', filters],
     queryFn: () => getProjects(filters),
+    // Смена фильтра — это новый ключ запроса и новые данные. Без этой
+    // строки список на миг становился пустым, а разделы с крутилкой
+    // во всю страницу подменялись целиком
+    placeholderData: keepPreviousData,
   });
 
 
@@ -95,8 +92,11 @@ export default function ProjectsPage() {
     queryClient.invalidateQueries({ queryKey: ['projects'] });
   };
 
-  if (isLoading) return <CircularProgress />;
-  if (isError) return <Alert severity="error">{t('errors.load_projects_error')}: {(error as Error).message}</Alert>;
+  // Крутилка вместо содержимого — только пока показывать нечего:
+  // условие по данным, а не только по isLoading, иначе раздел снова
+  // начнёт подменяться целиком, если placeholderData выше уберут
+  if (isLoading && !data) return <CircularProgress />;
+  if (isError && !data) return <Alert severity="error">{t('errors.load_projects_error')}: {(error as Error).message}</Alert>;
 
   return (
     <Box>
