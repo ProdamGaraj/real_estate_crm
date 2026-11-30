@@ -225,3 +225,45 @@ class PaymentDetailSerializer(PaymentSerializer):
     """
     class Meta(PaymentSerializer.Meta):
         pass
+
+
+class PaymentRowSerializer(serializers.ModelSerializer):
+    """
+    Строка списка «Финансы» — только то, что показывает таблица.
+
+    Полный `PaymentSerializer` отдаёт 24 поля: вложенного клиента целиком,
+    вложенную сделку, исходную сумму ввода, счёт получателя, двух сотрудников,
+    ссылки на справочники. Таблица из них использует девять значений, а
+    остальное собиралось для каждой строки. На выдаче в 5400 платежей на это
+    уходило около 2,5 секунды — и почти всё это время считал Python, а не база
+    (запросов к базе 11, из них 37 мс).
+
+    Отдельный сериализатор нужен именно списку: `PaymentSerializer` остаётся
+    у карточки платежа, у графика в карточке сделки и у сохранения графика —
+    там нужны все поля, и их правит пользователь.
+    """
+
+    client = serializers.SerializerMethodField()
+    deal = serializers.SerializerMethodField()
+    payment_type = serializers.StringRelatedField(read_only=True)
+    # Сотрудники остаются в списке: заказчику важно видеть в нём ФИО, а не
+    # логин (см. test_payment_list_shows_employee_name_not_login). Таблица на
+    # экране их не показывает, но убирать поля из ответа нельзя
+    created_by = EmployeeNameField()
+    responsible_employee = EmployeeNameField()
+
+    class Meta:
+        model = Payment
+        fields = ['id', 'client', 'deal', 'amount', 'currency', 'due_date',
+                  'status', 'payment_type', 'created_by', 'responsible_employee']
+
+    def get_client(self, obj):
+        if obj.client_id is None:
+            return None
+        return {'id': obj.client_id, 'full_name': obj.client.full_name}
+
+    def get_deal(self, obj):
+        # status — для пометки расторгнутых договоров
+        if obj.deal_id is None:
+            return None
+        return {'id': obj.deal_id, 'status': obj.deal.status}

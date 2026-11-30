@@ -8,12 +8,12 @@ import {
 } from '@mui/material';
 import { useTranslation } from 'react-i18next';
 import { translatePaymentStatus } from '../utils/translations';
-import type { GridColDef, GridRowClassNameParams } from '@mui/x-data-grid';
+import type { GridColDef, GridRowClassNameParams, GridSortModel } from '@mui/x-data-grid';
 import LocalizedDataGrid from '../components/common/LocalizedDataGrid';
 import { useQuery, keepPreviousData } from '@tanstack/react-query';
 import { Link as RouterLink, useLocation } from 'react-router-dom';
 import { useForm, Controller } from 'react-hook-form';
-import { getPayments, type Payment, type PaymentFilters } from '../api/finances';
+import { getPayments, type Payment, type PaymentListRow, type PaymentFilters } from '../api/finances';
 import FinanceSummary from '../components/finances/FinanceSummary';
 import PaymentTotalsBar from '../components/finances/PaymentTotalsBar';
 import { LocalizedDateField } from '../components/common/LocalizedDateField';
@@ -53,7 +53,24 @@ const getStatusChipColor = (status: Payment['status']) => {
     }
 }
 
-const getColumns = (t: (key: string) => string, language: string): GridColDef<Payment>[] => [
+/**
+ * Чем сортировать на сервере столбец таблицы.
+ *
+ * Клиент и тип платежа сортируются по названию, сделка — по идентификатору.
+ * Список совпадает с ordering_fields у PaymentListView: поле не из него
+ * сервер молча проигнорирует.
+ */
+const ORDERING_FIELDS: Record<string, string> = {
+    id: 'id',
+    client: 'client__full_name',
+    deal: 'deal_id',
+    amount: 'amount',
+    due_date: 'due_date',
+    status: 'status',
+    payment_type: 'payment_type__name',
+};
+
+const getColumns = (t: (key: string) => string, language: string): GridColDef<PaymentListRow>[] => [
     {
         field: 'id',
         headerName: t('table.id'),
@@ -88,7 +105,7 @@ const getColumns = (t: (key: string) => string, language: string): GridColDef<Pa
     {
         field: 'amount', headerName: t('table.amount'), flex: 1,
         // Сумма приходит строкой «100000000.00» — показываем с разрядами и валютой
-        valueFormatter: (value: string, row: Payment) => formatMoney(value, row.currency, language),
+        valueFormatter: (value: string, row: PaymentListRow) => formatMoney(value, row.currency, language),
     },
     { field: 'due_date', headerName: t('table.due_date'), type: 'date', width: 120, valueGetter: (value) => new Date(value) },
     {
@@ -147,19 +164,34 @@ export default function FinancesPage() {
         };
     }, [watch]);
 
-    const { data: payments, isLoading, isFetching, isError } = useQuery({
-        queryKey: ['payments', filters],
-        queryFn: () => getPayments(filters),
-        // Фильтры входят в ключ запроса, поэтому их смена — это всегда новый
-        // запрос без своих данных. Без этой строки `isLoading` снова
-        // становился true, и весь раздел — заголовок, вкладки и сами поля
-        // фильтра — подменялся крутилкой: ввод прерывался на каждом символе.
-        // Теперь до прихода новых данных показываются прежние строки
+    // Сортировка считается на сервере: иначе щелчок по заголовку упорядочил
+    // бы только видимую страницу, а не все платежи выборки
+    const [sortModel, setSortModel] = useState<GridSortModel>([]);
+    const ordering = sortModel.length
+        ? `${sortModel[0].sort === 'desc' ? '-' : ''}${ORDERING_FIELDS[sortModel[0].field] ?? sortModel[0].field}`
+        : undefined;
+
+    const { data: paymentsPage, isLoading, isFetching, isError } = useQuery({
+        queryKey: ['payments', filters, page, pageSize, ordering],
+        queryFn: () => getPayments(filters, { page: page + 1, pageSize, ordering }),
+        // Фильтры, страница и сортировка входят в ключ запроса, поэтому любая
+        // их смена — это всегда новый запрос без своих данных. Без этой строки
+        // `isLoading` снова становился true, и весь раздел — заголовок, вкладки
+        // и сами поля фильтра — подменялся крутилкой: ввод прерывался на каждом
+        // символе. Теперь до прихода новых данных показываются прежние строки
         placeholderData: keepPreviousData,
     });
+    const payments = paymentsPage?.results;
+    const rowCount = paymentsPage?.count ?? 0;
+
+    // Смена фильтра меняет саму выборку: третья страница прежнего списка
+    // к ней отношения не имеет
+    useEffect(() => {
+        setPage(0);
+    }, [filters]);
 
     // Функция для условной стилизации строк
-    const getRowClassName = (params: GridRowClassNameParams<Payment>) => {
+    const getRowClassName = (params: GridRowClassNameParams<PaymentListRow>) => {
         if (params.row.status === 'OVERDUE') {
             return 'overdue-row';
         }
@@ -279,15 +311,22 @@ export default function FinancesPage() {
                             // полосой самой таблицы
                             loading={isFetching}
                             getRowClassName={getRowClassName}
-                            paginationModel={{
-                                // Страница за пределами выдачи после смены фильтра
-                                page: Math.min(page, Math.max(0, Math.ceil((payments?.length || 0) / pageSize) - 1)),
-                                pageSize,
+                            // Страницы и сортировка — на сервере: таблица
+                            // получает полсотни строк вместо нескольких тысяч
+                            paginationMode="server"
+                            sortingMode="server"
+                            rowCount={rowCount}
+                            sortModel={sortModel}
+                            onSortModelChange={(model) => {
+                                setSortModel(model);
+                                setPage(0);
                             }}
+                            paginationModel={{ page, pageSize }}
                             onPaginationModelChange={(model) => {
                                 setPage(model.page);
                                 if (model.pageSize !== pageSize) {
                                     setPageSize(model.pageSize);
+                                    setPage(0);
                                 }
                             }}
                             pageSizeOptions={[10, 25, 50, 100]}

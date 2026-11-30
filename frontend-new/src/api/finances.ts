@@ -182,12 +182,62 @@ export const downloadFinanceSummary = async (filters: FinanceSummaryFilters) => 
 };
 
 
-export const getPayments = async (filters: PaymentFilters): Promise<Payment[]> => {
-    const params = Object.fromEntries(
+/**
+ * Строка списка «Финансы».
+ *
+ * Список отдаёт не весь платёж, а только то, что показывает таблица: полный
+ * `Payment` со счётом получателя, исходной суммой ввода и ссылками на
+ * справочники остаётся у карточки платежа и у графика в карточке сделки.
+ */
+export interface PaymentListRow {
+  id: number;
+  client: { id: number; full_name: string } | null;
+  deal: { id: number; status: string } | null;
+  amount: string;
+  currency: string;
+  due_date: string;
+  status: Payment['status'];
+  payment_type: string | null;
+  created_by: string | null;
+  responsible_employee: string | null;
+}
+
+/** Страница списка: строки и сколько их всего в выборке */
+export interface PaymentPage {
+  results: PaymentListRow[];
+  count: number;
+}
+
+export interface PaymentQuery {
+  /** Номер страницы, начиная с 1 */
+  page: number;
+  pageSize: number;
+  /** Поле сортировки для сервера, со знаком «-» для убывания */
+  ordering?: string;
+}
+
+/**
+ * Страница списка платежей.
+ *
+ * Раньше запрашивались сразу все платежи: на проде это несколько тысяч строк
+ * и около 3,6 с ожидания. Теперь берётся одна страница, а сортировка идёт на
+ * сервере — щелчок по заголовку столбца упорядочивает всю выборку, а не
+ * только то, что видно на экране.
+ */
+export const getPayments = async (
+  filters: PaymentFilters,
+  query: PaymentQuery,
+): Promise<PaymentPage> => {
+    const params: Record<string, unknown> = Object.fromEntries(
       Object.entries(filters).filter(([_, v]) => v != null && v !== '')
     );
+    params.page = query.page;
+    params.page_size = query.pageSize;
+    if (query.ordering) {
+      params.ordering = query.ordering;
+    }
     const response = await apiClient.get('/finances/payments/', { params });
-    return response.data;
+    return { results: response.data.results, count: response.data.count };
 };
 
 /** Итоги по тем же фильтрам, что и список: план, оплачено, остаток */

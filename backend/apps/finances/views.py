@@ -1,5 +1,7 @@
 # real_estate_crm/backend/apps/finances/views.py
 
+from django_filters.rest_framework import DjangoFilterBackend
+from rest_framework import filters as drf_filters
 from rest_framework import generics, permissions, status
 from rest_framework.exceptions import PermissionDenied
 from rest_framework.permissions import IsAuthenticated
@@ -11,7 +13,8 @@ from .models import Payment, PaymentType, BeneficiaryAccount
 from apps.common import format_field_change
 from apps.deals.models import Deal, DealLog
 from apps.realty.models import Property
-from .serializers import PaymentSerializer, PaymentTypeSerializer, BeneficiaryAccountSerializer, PaymentDetailSerializer
+from .serializers import (PaymentSerializer, PaymentRowSerializer, PaymentTypeSerializer,
+                          BeneficiaryAccountSerializer, PaymentDetailSerializer)
 from .services import (
     exclude_dead_deals,
     refresh_overdue_payments_throttled,
@@ -22,6 +25,7 @@ from django.db import transaction
 from django.utils import timezone
 from django.shortcuts import get_object_or_404
 from .filters import PaymentFilter
+from .payment_rows import format_payment_rows, payment_row_values
 import pandas as pd
 from django.http import HttpResponse
 from django.db.models import Sum, Count, Q
@@ -197,9 +201,37 @@ class FinanceSummaryView(APIView):
 
 
 class PaymentListView(generics.ListAPIView):
-    serializer_class = PaymentSerializer
+    """
+    Список платежей — постранично и без сборки объектов моделей.
+
+    Раздел отдавал все платежи разом: на проде это несколько тысяч строк и
+    около 3,6 с ожидания ответа, причём база отвечала за 40 мс, а остальное
+    уходило на создание шести объектов модели на каждую строку. Теперь:
+
+    * клиент запрашивает страницу (`?page=1&page_size=50`) — за раз
+      сериализуется полсотни строк вместо нескольких тысяч;
+    * строки собираются из `values()` (см. payment_rows.py), без объектов;
+    * сортировка — на стороне сервера (`?ordering=`), поэтому щелчок по
+      заголовку столбца сортирует все платежи выборки, а не только страницу.
+
+    Запрос без `page` по-прежнему отдаёт список целиком (см.
+    OptionalPageNumberPagination) — на случай старых клиентов и выгрузок.
+    """
+
+    # Сериализатор не используется при сборке ответа и нужен только схеме:
+    # список собирается в list() из values()
+    serializer_class = PaymentRowSerializer
     permission_classes = [IsAuthenticated, PaymentPermission]
     filterset_class = PaymentFilter
+    filter_backends = [DjangoFilterBackend, drf_filters.OrderingFilter]
+    # По каким столбцам разрешено сортировать. Имена совпадают с полями
+    # таблицы на экране, кроме клиента и типа платежа — у них сортировка
+    # по названию, а не по идентификатору
+    ordering_fields = ['id', 'amount', 'due_date', 'status', 'payment_date',
+                       'client__full_name', 'payment_type__name', 'deal_id']
+    # Порядок по умолчанию — как в модели, но с id вторым ключом: без него
+    # платежи с одной датой могли повторяться и пропадать между страницами
+    ordering = ['-due_date', '-id']
 
     def get_queryset(self):
         # Автоматически обновляем статусы просроченных платежей (только в рамках доступных пользователю)
@@ -207,19 +239,19 @@ class PaymentListView(generics.ListAPIView):
             get_filtered_queryset(self.request.user, Payment.objects.all(), 'PAYMENT')
         )
 
-        # В строке платежа отдаются клиент, сделка (с её клиентом, объектом
-        # и менеджером), тип, счёт и сотрудники. Без этих связей список из
-        # 774 платежей делал несколько тысяч запросов к базе и открывался
-        # секундами
-        # В строке платежа отдаются клиент с телефонами, тип, счёт, сотрудники
-        # и сама сделка. Клиент, объект и автор сделки больше не нужны:
-        # PaymentSerializer.get_deal отдаёт сделку только её полями
-        queryset = Payment.objects.select_related(
-            'client', 'payment_type', 'beneficiary_account', 'created_by', 'responsible_employee',
-            'deal',
-        ).prefetch_related('client__phone_numbers').all()
+        # select_related здесь не нужен: values() в payment_rows подтягивает
+        # нужные колонки связанных таблиц своими JOIN-ами
+        queryset = Payment.objects.all()
         # Фильтруем по разрешениям пользователя
         return get_filtered_queryset(self.request.user, queryset, 'PAYMENT')
+
+    def list(self, request, *args, **kwargs):
+        queryset = self.filter_queryset(self.get_queryset())
+        rows = payment_row_values(queryset)
+        page = self.paginate_queryset(rows)
+        if page is not None:
+            return self.get_paginated_response(format_payment_rows(page))
+        return Response(format_payment_rows(rows))
 
 
 class PaymentTotalsView(generics.GenericAPIView):
