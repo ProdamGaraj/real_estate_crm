@@ -1330,6 +1330,10 @@
       "CONVERTED": "Bitimga aylantirilgan",
       "EXPIRED": "Muddati tugagan",
       "CANCELLED": "Bekor qilingan"
+    },
+    "payment_method": {
+      "CASH": "Naqd pul",
+      "CASHLESS": "Bank o'tkazmasi"
     }
   },
   "property_types": {
@@ -1517,7 +1521,18 @@
     "converted_note": "Boshqa valyutalardagi qatorlar saqlashda bugungi kurs bo'yicha {{currency}}ga qayta hisoblanadi.",
     "rounding_gap": "{{amount}} farq — kurs bo'yicha qayta hisoblashdagi yaxlitlash; u boshqa valyutadagi oxirgi to'lovga qo'shiladi.",
     "confirm_mark_paid": "{{date}} muddatli {{amount}} to'lov bugungi sana bilan to'langan deb belgilansinmi?",
-    "confirm_undo_payment": "{{date}} muddatli {{amount}} to'lov bekor qilinsinmi? To'lov yana to'lanmagan bo'ladi."
+    "confirm_undo_payment": "{{date}} muddatli {{amount}} to'lov bekor qilinsinmi? To'lov yana to'lanmagan bo'ladi.",
+    "accept_payment": "To'lovni qabul qilish",
+    "accept_payment_hint": "Summa to'lov jadvalidan olinadi. Uni o'zgartirish uchun shartnoma kartasidagi jadvalni tahrirlang.",
+    "fact_date": "Haqiqiy to'lov sanasi",
+    "edit_fact_date": "To'lov sanasini tuzatish",
+    "totals_count": "To'lovlar: {{count}}",
+    "totals_in_base": "Jami {{currency}}da",
+    "totals_empty": "Tanlangan filtrlarga mos to'lov yo'q.",
+    "total_plan": "Reja",
+    "total_paid": "To'langan",
+    "total_remaining": "Qoldiq",
+    "total_overdue": "Muddati o'tgan"
   },
   "buildings": {
     "chessboard": {

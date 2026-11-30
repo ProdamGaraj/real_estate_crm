@@ -1,5 +1,6 @@
 // real_estate_crm/frontend-new/src/pages/PaymentDetailPage.tsx
 
+import { useState } from 'react';
 import { useParams, Link as RouterLink } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
@@ -11,7 +12,10 @@ import {
 import PaymentsIcon from '@mui/icons-material/Payments';
 import CheckCircleOutlineIcon from '@mui/icons-material/CheckCircleOutline';
 import CloseIcon from '@mui/icons-material/Close';
+import EditCalendarIcon from '@mui/icons-material/EditCalendar';
 import UndoIcon from '@mui/icons-material/Undo';
+import AcceptPaymentDialog, { type AcceptPaymentMode } from '../components/finances/AcceptPaymentDialog';
+import { extractApiError } from '../utils/apiError';
 import { formatMoney, formatRate } from '../utils/currency';
 
 const getStatusChipColor = (status: string) => {
@@ -40,9 +44,21 @@ export default function PaymentDetailPage() {
     enabled: !!paymentId,
   });
 
+  // Приём оплаты и правка фактической даты — через один диалог
+  const [dialogMode, setDialogMode] = useState<AcceptPaymentMode | null>(null);
+
   const updatePaymentMutation = useMutation({
     mutationFn: updatePayment,
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['payment', paymentId] })
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['payment', paymentId] });
+      // Список платежей и итоги под ним тоже устарели
+      queryClient.invalidateQueries({ queryKey: ['payments'] });
+      queryClient.invalidateQueries({ queryKey: ['paymentTotals'] });
+      setDialogMode(null);
+    },
+    // Отказ сервера (оплата по отменённой сделке, дата в будущем) проходил
+    // незаметно: кнопка срабатывала, а статус не менялся
+    onError: (error: unknown) => alert(extractApiError(error, t('finances.error_prefix'))),
   });
 
   const returnPaymentMutation = useMutation({
@@ -57,19 +73,6 @@ export default function PaymentDetailPage() {
         date: new Date(payment.due_date).toLocaleDateString(),
       })
     : '');
-
-  const handleMarkAsPaid = () => {
-    if (!window.confirm(confirmText('finances.confirm_mark_paid'))) return;
-    // Локальная дата, а не UTC: toISOString() до 05:00 по Ташкенту
-    // проставлял вчерашний день
-    const now = new Date();
-    const today = [
-      now.getFullYear(),
-      String(now.getMonth() + 1).padStart(2, '0'),
-      String(now.getDate()).padStart(2, '0'),
-    ].join('-');
-    updatePaymentMutation.mutate({ id: Number(paymentId), payload: { payment_date: today } });
-  };
 
   const handleCancelPayment = () => {
     if (!window.confirm(confirmText('finances.confirm_undo_payment'))) return;
@@ -115,7 +118,8 @@ export default function PaymentDetailPage() {
                       </Typography>
                     )}
                     <Typography><b>{t('pages.finances.payment_type')}:</b> {payment.payment_type}</Typography>
-                    <Typography><b>{t('pages.payments.method')}:</b> {payment.method}</Typography>
+                    {/* Раньше здесь стоял код из базы — «CASHLESS» */}
+                    <Typography><b>{t('pages.payments.method')}:</b> {t(`statuses.payment_method.${payment.method}`, payment.method)}</Typography>
                 </Grid>
                 <Grid size={{ xs: 12, md: 6 }}>
                     <Typography><b>{t('pages.finances.due_date')}:</b> {new Date(payment.due_date).toLocaleDateString(getDateLocale())}</Typography>
@@ -129,12 +133,17 @@ export default function PaymentDetailPage() {
         <Card variant="outlined">
             <CardHeader title={t('common.actions')}/>
             <CardContent>
-                 <Stack direction="row" spacing={2}>
+                 <Stack direction="row" spacing={2} flexWrap="wrap" useFlexGap>
                     {!isDealTerminated && (payment.status === 'PENDING' || payment.status === 'OVERDUE') ? (
-                        <Button startIcon={<CheckCircleOutlineIcon />} onClick={handleMarkAsPaid} disabled={updatePaymentMutation.isPending}>{t('pages.payments.mark_as_paid')}</Button>
+                        <Button startIcon={<CheckCircleOutlineIcon />} onClick={() => setDialogMode('accept')} disabled={updatePaymentMutation.isPending}>{t('finances.accept_payment')}</Button>
                     ) : null}
                      {!isDealTerminated && payment.status === 'PAID' ? (
-                        <Button startIcon={<CloseIcon />} color="secondary" onClick={handleCancelPayment} disabled={updatePaymentMutation.isPending}>{t('pages.payments.cancel_payment')}</Button>
+                        <>
+                            {/* Дату оплаты можно исправить, не отменяя платёж:
+                                деньги пришли 25-го, а отметка ставила «сегодня» */}
+                            <Button startIcon={<EditCalendarIcon />} onClick={() => setDialogMode('edit')} disabled={updatePaymentMutation.isPending}>{t('finances.edit_fact_date')}</Button>
+                            <Button startIcon={<CloseIcon />} color="secondary" onClick={handleCancelPayment} disabled={updatePaymentMutation.isPending}>{t('pages.payments.cancel_payment')}</Button>
+                        </>
                     ) : null}
                     {payment.status === 'TO_BE_RETURNED' ? (
                         <Button startIcon={<UndoIcon />} color="warning" onClick={() => returnPaymentMutation.mutate(payment.id)} disabled={returnPaymentMutation.isPending}>{t('pages.payments.mark_as_returned')}</Button>
@@ -142,6 +151,15 @@ export default function PaymentDetailPage() {
                  </Stack>
             </CardContent>
         </Card>
+
+        <AcceptPaymentDialog
+            open={dialogMode !== null}
+            mode={dialogMode ?? 'accept'}
+            payment={payment}
+            isPending={updatePaymentMutation.isPending}
+            onClose={() => setDialogMode(null)}
+            onSubmit={(payload) => updatePaymentMutation.mutate({ id: payment.id, payload })}
+        />
     </Stack>
   );
 }

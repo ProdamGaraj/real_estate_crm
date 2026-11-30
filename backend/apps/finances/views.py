@@ -8,6 +8,7 @@ from rest_framework.views import APIView
 from decimal import Decimal, InvalidOperation
 from .models import PaymentLog
 from .models import Payment, PaymentType, BeneficiaryAccount
+from apps.common import format_field_change
 from apps.deals.models import Deal, DealLog
 from apps.realty.models import Property
 from .serializers import PaymentSerializer, PaymentTypeSerializer, BeneficiaryAccountSerializer, PaymentDetailSerializer
@@ -210,12 +211,96 @@ class PaymentListView(generics.ListAPIView):
         # и менеджером), тип, счёт и сотрудники. Без этих связей список из
         # 774 платежей делал несколько тысяч запросов к базе и открывался
         # секундами
+        # В строке платежа отдаются клиент с телефонами, тип, счёт, сотрудники
+        # и сама сделка. Клиент, объект и автор сделки больше не нужны:
+        # PaymentSerializer.get_deal отдаёт сделку только её полями
         queryset = Payment.objects.select_related(
             'client', 'payment_type', 'beneficiary_account', 'created_by', 'responsible_employee',
-            'deal', 'deal__client', 'deal__property', 'deal__created_by',
+            'deal',
         ).prefetch_related('client__phone_numbers').all()
         # Фильтруем по разрешениям пользователя
         return get_filtered_queryset(self.request.user, queryset, 'PAYMENT')
+
+
+class PaymentTotalsView(generics.GenericAPIView):
+    """
+    Итоги под отфильтрованным списком платежей: план, оплачено, остаток.
+
+    В «Финансах» 774 платежа и ни одной суммы под таблицей: бухгалтер
+    отбирал платежи фильтрами и складывал их на калькуляторе. Итоги
+    считаются по тем же фильтрам, что и сам список, поэтому цифра под
+    таблицей всегда относится к тому, что на экране.
+
+    Считается **по валютам**: складывать сумы с долларами в одно число
+    нельзя. Дополнительно отдаётся итог, приведённый к валюте сделок
+    компании по курсу на дату события (срок по графику — для плана и
+    остатка, дата оплаты — для оплаченного), как в сводной вкладке.
+
+    «Остаток» — это то, чего ещё ждут: «К оплате» и «Просрочен».
+    Отменённые, возвращённые и платежи к возврату в остаток не входят,
+    иначе остаток расторгнутого договора снова выглядел бы как долг.
+    """
+
+    serializer_class = PaymentSerializer
+    permission_classes = [IsAuthenticated, PaymentPermission]
+    filterset_class = PaymentFilter
+    # Итог — одно число по всей выборке, страницами он не отдаётся
+    pagination_class = None
+
+    def get_queryset(self):
+        return get_filtered_queryset(self.request.user, Payment.objects.all(), 'PAYMENT')
+
+    def get(self, request, *args, **kwargs):
+        # Просрочка актуализируется до подсчёта: иначе итог «просрочено»
+        # зависел бы от того, открывал ли кто-то сегодня список платежей
+        refresh_overdue_payments_throttled(
+            get_filtered_queryset(request.user, Payment.objects.all(), 'PAYMENT')
+        )
+        queryset = self.filter_queryset(self.get_queryset())
+
+        is_paid = Q(status=Payment.PaymentStatus.PAID)
+        is_overdue = Q(status=Payment.PaymentStatus.OVERDUE)
+        is_awaited = Q(status__in=Payment.UNPAID_STATUSES)
+
+        rows = queryset.values('currency').annotate(
+            count=Count('id'),
+            total_sum=Sum('amount'),
+            paid_sum=Sum('amount', filter=is_paid),
+            remaining_sum=Sum('amount', filter=is_awaited),
+            overdue_sum=Sum('amount', filter=is_overdue),
+        ).order_by('currency')
+
+        by_currency = [
+            {
+                'currency': row['currency'],
+                'count': row['count'],
+                'total_sum': row['total_sum'] or 0,
+                'paid_sum': row['paid_sum'] or 0,
+                'remaining_sum': row['remaining_sum'] or 0,
+                'overdue_sum': row['overdue_sum'] or 0,
+            }
+            for row in rows
+        ]
+
+        company = user_company(request.user)
+        to_base = Converter(company_base_currency(company), company)
+        in_base = {
+            'currency': to_base.target,
+            'count': sum(row['count'] for row in by_currency),
+            'total_sum': to_base.total(queryset.values_list('amount', 'currency', 'due_date')),
+            'paid_sum': to_base.total(
+                queryset.filter(is_paid).values_list('amount', 'currency', 'payment_date')
+            ),
+            'remaining_sum': to_base.total(
+                queryset.filter(is_awaited).values_list('amount', 'currency', 'due_date')
+            ),
+            'overdue_sum': to_base.total(
+                queryset.filter(is_overdue).values_list('amount', 'currency', 'due_date')
+            ),
+        }
+        in_base['missing_rates'] = sorted(to_base.missing)
+
+        return Response({'by_currency': by_currency, 'in_base': in_base})
 
 
 class PaymentEditPermission(PaymentPermission):
@@ -679,30 +764,51 @@ class PaymentDetailView(generics.RetrieveUpdateAPIView):
 
     def perform_update(self, serializer):
         instance_before_update = self.get_object()
-        new_payment_date_str = serializer.validated_data.get('payment_date')
-        log_action = None
+        validated = serializer.validated_data
+        new_payment_date = validated.get('payment_date')
+        was_paid = bool(instance_before_update.payment_date)
+        actions = []
 
         # Проверяем, было ли поле payment_date в запросе
-        if 'payment_date' in serializer.validated_data:
+        if 'payment_date' in validated:
             # Случай: ПЛАТЕЖ ОТМЕЧЕН КАК ОПЛАЧЕННЫЙ
-            if new_payment_date_str and not instance_before_update.payment_date:
+            if new_payment_date and not was_paid:
                 serializer.instance.status = Payment.PaymentStatus.PAID
-                log_action = f"Платеж отмечен как оплаченный. Дата оплаты: {new_payment_date_str}."
+                actions.append(f"Платеж отмечен как оплаченный. Дата оплаты: {new_payment_date}.")
 
             # Случай: ОПЛАТА ОТМЕНЕНА
-            elif new_payment_date_str is None and instance_before_update.payment_date:
-                new_status = Payment.PaymentStatus.OVERDUE if instance_before_update.due_date < timezone.localdate() else Payment.PaymentStatus.PENDING
-                serializer.instance.status = new_status
-                log_action = f"Оплата отменена. Предыдущая дата: {instance_before_update.payment_date}."
+            elif new_payment_date is None and was_paid:
+                serializer.instance.status = resolve_unpaid_status(instance_before_update.due_date)
+                actions.append(f"Оплата отменена. Предыдущая дата: {instance_before_update.payment_date}.")
+
+            # Случай: ДАТУ ОПЛАТЫ ИСПРАВИЛИ. Деньги пришли 25-го, а в системе
+            # стояло 30-е, потому что отметка оплаты всегда ставила «сегодня».
+            # Правка такой даты раньше не попадала в журнал вообще: по журналу
+            # нельзя было понять, что оплату передвинули на другой день
+            elif new_payment_date and was_paid and new_payment_date != instance_before_update.payment_date:
+                actions.append(
+                    f"Дата фактической оплаты изменена с "
+                    f"{instance_before_update.payment_date} на {new_payment_date}."
+                )
+
+        # Остальные правки платежа (вид оплаты, счёт, сумма, срок) тоже идут
+        # в журнал: кто и что поменял, было видно только по дате оплаты
+        for field in ('method', 'amount', 'due_date', 'beneficiary_account', 'payment_type'):
+            if field not in validated:
+                continue
+            old_value, new_value = getattr(instance_before_update, field), validated[field]
+            if old_value != new_value:
+                actions.append(format_field_change(Payment, field, old_value, new_value))
 
         instance = serializer.save()
 
-        if log_action:
+        for action in actions:
             PaymentLog.objects.create(
                 payment=instance,
                 user=self.request.user,
-                action=log_action
+                action=action
             )
+        if actions:
             self._log_full_payment(instance, self.request.user)
 
     @staticmethod

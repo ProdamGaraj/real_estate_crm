@@ -138,6 +138,26 @@ export interface FinanceSummaryResponse {
     };
 }
 
+/**
+ * Итоги под отфильтрованным списком платежей.
+ * `remaining_sum` — то, чего ещё ждут («К оплате» и «Просрочен»);
+ * отменённые и возвращённые платежи в остаток не входят.
+ */
+export interface PaymentTotalsRow {
+    currency: string;
+    count: number;
+    total_sum: number;
+    paid_sum: number;
+    remaining_sum: number;
+    overdue_sum: number;
+}
+
+export interface PaymentTotals {
+    by_currency: PaymentTotalsRow[];
+    /** Те же итоги в валюте сделок компании; `missing_rates` — валюты без курса */
+    in_base: PaymentTotalsRow & { missing_rates: string[] };
+}
+
 // --- ФУНКЦИИ API ---
 
 export const getFinanceSummary = async (filters: FinanceSummaryFilters): Promise<FinanceSummaryResponse> => {
@@ -167,6 +187,15 @@ export const getPayments = async (filters: PaymentFilters): Promise<Payment[]> =
       Object.entries(filters).filter(([_, v]) => v != null && v !== '')
     );
     const response = await apiClient.get('/finances/payments/', { params });
+    return response.data;
+};
+
+/** Итоги по тем же фильтрам, что и список: план, оплачено, остаток */
+export const getPaymentTotals = async (filters: PaymentFilters): Promise<PaymentTotals> => {
+    const params = Object.fromEntries(
+      Object.entries(filters).filter(([_, v]) => v != null && v !== '')
+    );
+    const response = await apiClient.get('/finances/payments/totals/', { params });
     return response.data;
 };
 
@@ -210,6 +239,8 @@ export const deleteBeneficiaryAccount = async (id: number): Promise<void> => {
 };
 export interface PaymentUpdatePayload {
   payment_date?: string | null;
+  /** Вид оплаты: наличные или безналичные — записывается при приёме платежа */
+  method?: 'CASH' | 'CASHLESS';
 }
 export const updatePayment = async ({ id, payload }: { id: number; payload: PaymentUpdatePayload }): Promise<Payment> => {
   const response = await apiClient.patch(`/finances/payments/${id}/`, payload);

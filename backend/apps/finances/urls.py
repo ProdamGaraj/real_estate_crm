@@ -4,7 +4,7 @@ from django.urls import path
 from .views import (
     PaymentTypeListView, BeneficiaryAccountListView, DealPaymentScheduleCreateView,
     PaymentTypeDetailView, BeneficiaryAccountDetailView,PaymentDetailView, PaymentMarkAsReturnedView,
-    PaymentListView, FinanceSummaryView
+    PaymentListView, PaymentTotalsView, FinanceSummaryView
 )
 from .currency_views import (
     CurrencySettingsView, ExchangeRateDetailView, ExchangeRateListView, ExchangeRateRefreshView,
@@ -12,6 +12,8 @@ from .currency_views import (
 
 urlpatterns = [
     path('finances/payments/', PaymentListView.as_view(), name='payment-list'),
+    # Итоги под отфильтрованным списком: те же фильтры, что и у списка
+    path('finances/payments/totals/', PaymentTotalsView.as_view(), name='payment-totals'),
     path('finances/payment-types/', PaymentTypeListView.as_view(), name='payment-type-list'),
     path('finances/payment-types/<int:pk>/', PaymentTypeDetailView.as_view(), name='payment-type-detail'),
     path('finances/beneficiary-accounts/', BeneficiaryAccountListView.as_view(), name='beneficiary-account-list'),

@@ -496,7 +496,21 @@ class ClientListView(generics.ListCreateAPIView):
 
 class ClientDetailView(generics.RetrieveUpdateDestroyAPIView):
     permission_classes = [IsAuthenticated, ClientPermission]
-    queryset = Client.objects.prefetch_related('phone_numbers').all()
+    # Карточка клиента разворачивает его заявки, встречи и файлы. Встреча
+    # внутри — это ещё и её клиент с телефонами, её журнал с авторами,
+    # создатель, исполнитель и дом: без этих связей карточка клиента с
+    # тридцатью встречами делала больше сотни запросов
+    queryset = Client.objects.select_related('created_by').prefetch_related(
+        'phone_numbers',
+        'files',
+        'applications__precise_source',
+        'applications__created_by',
+        'meetings__client__phone_numbers',
+        'meetings__logs__user',
+        'meetings__creator',
+        'meetings__executor',
+        'meetings__interested_building',
+    ).all()
     serializer_class = ClientDetailSerializer
 
     def get_queryset(self):
@@ -610,7 +624,28 @@ class RejectionReasonDetailView(CompanyScopedReferenceMixin, generics.RetrieveUp
 
 
 class ApplicationDetailView(SoftDeleteMixin, generics.RetrieveUpdateDestroyAPIView):
-    queryset = Application.objects.all()
+    # Карточка заявки разворачивает клиента целиком (с его заявками,
+    # встречами и файлами) и свои встречи. Каждая встреча — это её клиент
+    # с телефонами, журнал с авторами и справочники: без этих связей
+    # карточка заявки делала около 150 запросов
+    queryset = Application.objects.select_related(
+        'client__created_by', 'rejection_reason', 'precise_source', 'created_by',
+    ).prefetch_related(
+        'client__phone_numbers',
+        'client__files',
+        'client__applications__precise_source',
+        'client__applications__created_by',
+        'client__meetings__client__phone_numbers',
+        'client__meetings__logs__user',
+        'client__meetings__creator',
+        'client__meetings__executor',
+        'client__meetings__interested_building',
+        'meetings__client__phone_numbers',
+        'meetings__logs__user',
+        'meetings__creator',
+        'meetings__executor',
+        'meetings__interested_building',
+    )
     serializer_class = ApplicationDetailSerializer
     permission_classes = [IsAuthenticated, ApplicationPermission]
     log_model = ApplicationLog
@@ -797,9 +832,12 @@ class MeetingListCreateView(generics.ListCreateAPIView):
         client_id = self.request.query_params.get('client_id')
         # Телефон клиента в карточке встречи — тоже связанные номера,
         # поэтому они забираются одним запросом вместе со списком
+        # logs__user — потому что MeetingSerializer отдаёт журнал изменений
+        # каждой встречи: без этого список делал по запросу на встречу, плюс
+        # по запросу на автора каждой записи журнала
         queryset = Meeting.objects.all().select_related(
             'client', 'creator', 'executor', 'interested_building'
-        ).prefetch_related('client__phone_numbers')
+        ).prefetch_related('client__phone_numbers', 'logs__user')
         if client_id:
             queryset = queryset.filter(client_id=client_id)
         # Удалённые встречи в списке не показываем

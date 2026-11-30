@@ -308,23 +308,9 @@ def extend_booking(booking, duration_days, actor=None):
 
 # --------------------------------------------------------------- расчётные даты
 
-def projected_schedule(property_obj, now=None):
-    """
-    Даты броней объекта: фактические у действующей, расчётные у очереди.
-
-    Конец предыдущей брони — начало следующей. В базе расчётные даты не
-    хранятся: любое изменение срока или продвижение очереди пересчитывает
-    их целиком. За живой сделкой расчётных дат нет вовсе — неизвестно,
-    когда сделка разрешится, поэтому брони показываются как «ожидает».
-
-    :return: ``{booking_id: {'start_date', 'end_date', 'projected'}}``
-    """
-    now = now or timezone.now()
+def _schedule_from_parts(current, queue, unknown, now):
+    """Общий расчёт дат для одного объекта: даты действующей брони и очереди."""
     schedule = {}
-
-    deal = live_deal(property_obj)
-    current = active_booking(property_obj)
-    unknown = deal is not None
     cursor = now
 
     if current is not None:
@@ -337,7 +323,7 @@ def projected_schedule(property_obj, now=None):
             # Срок мог истечь до ночного прогона: очередь начинается не в прошлом
             cursor = max(current.end_date, now)
 
-    for booking in booking_queue(property_obj):
+    for booking in queue:
         if unknown:
             schedule[booking.id] = {'start_date': None, 'end_date': None, 'projected': True}
             continue
@@ -346,6 +332,102 @@ def projected_schedule(property_obj, now=None):
         cursor = end
 
     return schedule
+
+
+def projected_schedule(property_obj, now=None):
+    """
+    Даты броней объекта: фактические у действующей, расчётные у очереди.
+
+    Конец предыдущей брони — начало следующей. В базе расчётные даты не
+    хранятся: любое изменение срока или продвижение очереди пересчитывает
+    их целиком. За живой сделкой расчётных дат нет вовсе — неизвестно,
+    когда сделка разрешится, поэтому брони показываются как «ожидает».
+
+    :return: ``{booking_id: {'start_date', 'end_date', 'projected'}}``
+    """
+    now = now or timezone.now()
+    return _schedule_from_parts(
+        active_booking(property_obj), booking_queue(property_obj),
+        live_deal(property_obj) is not None, now,
+    )
+
+
+def projected_schedules(property_ids, now=None):
+    """
+    То же, что `projected_schedule`, но сразу для многих объектов.
+
+    Поштучный расчёт стоит три запроса на объект (живая сделка, действующая
+    бронь, очередь). В списке броней объекты почти не повторяются, поэтому
+    сотня броней обходилась примерно в 250 запросов. Здесь те же данные
+    берутся тремя запросами на весь список.
+
+    :return: ``{property_id: {booking_id: {'start_date', 'end_date', 'projected'}}}``
+    """
+    from .models import Deal
+    from .occupancy import LIVE_DEAL_STATUSES
+
+    now = now or timezone.now()
+    ids = list(dict.fromkeys(property_ids))
+    if not ids:
+        return {}
+
+    # Объекты с живой сделкой: для них расчётных дат нет (как в live_deal).
+    # Какая именно сделка — здесь не важно, важно только её наличие
+    occupied = set(
+        Deal.objects
+        .filter(property_id__in=ids, status__in=LIVE_DEAL_STATUSES)
+        .values_list('property_id', flat=True)
+    )
+
+    current_by_property = {}
+    for booking in (Booking.objects
+                    .filter(property_id__in=ids, status=Booking.BookingStatus.ACTIVE)
+                    .order_by('-id')):
+        current_by_property.setdefault(booking.property_id, booking)
+
+    queues = {property_id: [] for property_id in ids}
+    for booking in (Booking.objects
+                    .filter(property_id__in=ids, status=Booking.BookingStatus.PENDING_QUEUE)
+                    .order_by('created_at', 'id')):
+        queues[booking.property_id].append(booking)
+
+    return {
+        property_id: _schedule_from_parts(
+            current_by_property.get(property_id), queues[property_id],
+            property_id in occupied, now,
+        )
+        for property_id in ids
+    }
+
+
+def queue_positions(property_ids):
+    """
+    Места в очереди сразу для многих объектов — одним запросом.
+
+    :return: ``{booking_id: position}`` только для ожидающих броней;
+             у действующей место 0, у остальных его нет вовсе.
+    """
+    ids = list(dict.fromkeys(property_ids))
+    if not ids:
+        return {}
+
+    by_property = {}
+    for booking_id, property_id, created_at in (
+        Booking.objects
+        .filter(property_id__in=ids, status=Booking.BookingStatus.PENDING_QUEUE)
+        .order_by('created_at', 'id')
+        .values_list('id', 'property_id', 'created_at')
+    ):
+        by_property.setdefault(property_id, []).append((booking_id, created_at))
+
+    positions = {}
+    for queue in by_property.values():
+        for booking_id, created_at in queue:
+            # Строго раньше — как в поштучном queue_position: у броней с
+            # одинаковым created_at место совпадает
+            ahead = sum(1 for _, other in queue if other < created_at)
+            positions[booking_id] = ahead + 1
+    return positions
 
 
 def queue_position(booking):

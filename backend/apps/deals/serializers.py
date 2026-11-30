@@ -164,6 +164,32 @@ class BookingCreateSerializer(serializers.ModelSerializer):
         return data
 
 
+class BookingScheduleListSerializer(serializers.ListSerializer):
+    """
+    Расчётные даты и места в очереди — сразу на весь список броней.
+
+    Кеш в `_schedule` экономит повторы только для броней по одному и тому же
+    объекту, а в списке объекты почти не повторяются: сотня броней стоила
+    около 250 запросов (по три на объект). Здесь даты берутся тремя
+    запросами на всю страницу, ответ при этом не меняется.
+    """
+
+    def to_representation(self, data):
+        from django.db import models as django_models
+
+        items = list(data.all() if isinstance(data, django_models.Manager) else data)
+        if items:
+            from .booking import projected_schedules, queue_positions
+
+            context = self.child.context
+            cache = context.setdefault('_projected', {})
+            missing = [item.property_id for item in items if item.property_id not in cache]
+            cache.update(projected_schedules(missing))
+            context['_queue_positions'] = queue_positions(
+                [item.property_id for item in items])
+        return [self.child.to_representation(item) for item in items]
+
+
 class BookingListSerializer(serializers.ModelSerializer):
     client = serializers.StringRelatedField()
     property = serializers.StringRelatedField()
@@ -182,6 +208,8 @@ class BookingListSerializer(serializers.ModelSerializer):
                   'price', 'currency', 'contract_number', 'contract_date', 'created_by',
                   'created_at', 'queue_position', 'projected_start_date', 'projected_end_date',
                   'dates_projected', 'fee_status', 'deal_id']
+        # Расчётные даты загружаются на весь список сразу
+        list_serializer_class = BookingScheduleListSerializer
 
     def _schedule(self, obj):
         """
@@ -201,6 +229,14 @@ class BookingListSerializer(serializers.ModelSerializer):
     def get_queue_position(self, obj):
         from .booking import queue_position
 
+        # Для списка места в очереди уже посчитаны одним запросом
+        positions = self.context.get('_queue_positions')
+        if positions is not None:
+            if obj.status == Booking.BookingStatus.ACTIVE:
+                return 0
+            if obj.status != Booking.BookingStatus.PENDING_QUEUE:
+                return None
+            return positions.get(obj.id)
         return queue_position(obj)
 
     def get_projected_start_date(self, obj):
@@ -248,7 +284,11 @@ class BookingDetailSerializer(BookingListSerializer):
                             'created_by', 'created_at', 'company', 'client', 'property']
 
     def get_logs(self, obj):
-        return BookingLogSerializer(obj.logs.all()[:LOG_PAGE_SIZE], many=True).data
+        # select_related('user'): автор записи выводится как ФИО
+        # (EmployeeNameField), и без этого журнал стоил по запросу
+        # на каждую из 50 строк
+        recent = obj.logs.select_related('user')[:LOG_PAGE_SIZE]
+        return BookingLogSerializer(recent, many=True).data
 
     def get_logs_total(self, obj):
         return obj.logs.count()
@@ -273,7 +313,10 @@ class BookingDetailSerializer(BookingListSerializer):
         schedule = projected_schedule(obj.property)
         rows = []
         current = active_booking(obj.property)
-        for booking in ([current] if current else []) + list(booking_queue(obj.property)):
+        # select_related('client'): в строке очереди выводится имя клиента,
+        # и без этого очередь стоила по запросу на каждую бронь в ней
+        queue = list(booking_queue(obj.property).select_related('client'))
+        for booking in ([current] if current else []) + queue:
             dates = schedule.get(booking.id) or {}
             rows.append({
                 'id': booking.id,
@@ -393,7 +436,10 @@ class DealDetailSerializer(serializers.ModelSerializer):
         return obj.client.missing_passport_fields()
 
     def get_logs(self, obj):
-        recent = obj.logs.all()[:LOG_PAGE_SIZE]
+        # select_related('user'): автор записи выводится как ФИО
+        # (EmployeeNameField), и без этого журнал стоил по запросу
+        # на каждую из 50 строк
+        recent = obj.logs.select_related('user')[:LOG_PAGE_SIZE]
         return DealLogSerializer(recent, many=True).data
 
     def get_logs_total(self, obj):
@@ -586,10 +632,12 @@ class DealDetailSerializer(serializers.ModelSerializer):
         from apps.finances.serializers import PaymentSerializer
 
         # В каждой строке графика сериализуются тип, счёт, сотрудники и сама
-        # сделка: без связей карточка сделки делала по пять запросов на платёж
+        # сделка: без связей карточка сделки делала по пять запросов на платёж.
+        # Клиент, объект и автор сделки больше не нужны: get_deal отдаёт
+        # сделку только её полями (это та же сделка, что и в карточке)
         payments = obj.payments.select_related(
             'payment_type', 'beneficiary_account', 'created_by', 'responsible_employee',
-            'client', 'deal__client', 'deal__property', 'deal__created_by',
+            'client', 'deal',
         ).prefetch_related('client__phone_numbers')
         return PaymentSerializer(payments, many=True).data
 

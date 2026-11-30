@@ -8,6 +8,7 @@ import HandshakeIcon from '@mui/icons-material/Handshake';
 import AccountBalanceWalletIcon from '@mui/icons-material/AccountBalanceWallet';
 import LeaderboardIcon from '@mui/icons-material/Leaderboard';
 import EventIcon from '@mui/icons-material/Event';
+import { Link as RouterLink } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { getDashboardData } from '../api/dashboard';
@@ -18,21 +19,47 @@ import { useIsMobile } from '../hooks/useMobile';
 import { formatMoney } from '../utils/currency';
 
 
-// Вспомогательный компонент для карточек KPI
-const KpiCard = ({ title, value, icon, color = 'primary.main', compact = false }: { title: string, value: string, icon: React.ReactElement, color?: string, compact?: boolean }) => (
-    <Card variant="outlined">
-        <CardContent sx={{ p: compact ? 1.5 : 2 }}>
-            <Stack direction="row" spacing={compact ? 1 : 2} alignItems="center">
-                <Avatar sx={{ bgcolor: color, width: compact ? 40 : 56, height: compact ? 40 : 56, flexShrink: 0 }}>{icon}</Avatar>
-                {/* minWidth и перенос: суммы в миллиарды обрезались краем карточки */}
-                <Box sx={{ minWidth: 0 }}>
-                    <Typography variant={compact ? 'h6' : 'h5'} fontWeight="bold" sx={{ overflowWrap: 'anywhere' }}>{value}</Typography>
-                    <Typography color="text.secondary" variant={compact ? 'body2' : 'body1'}>{title}</Typography>
-                </Box>
-            </Stack>
-        </CardContent>
-    </Card>
-);
+/**
+ * Карточка KPI. С `to` открывает раздел с теми же фильтрами, по которым
+ * посчитана цифра: заказчик просил, «чтобы при нажатии на сумму
+ * открывался список» — просрочку в 64 млрд иначе нечем расшифровать.
+ */
+const KpiCard = ({ title, value, icon, color = 'primary.main', compact = false, to, state }: {
+    title: string, value: string, icon: React.ReactElement, color?: string, compact?: boolean,
+    to?: string, state?: object,
+}) => {
+    const linkProps = to
+        ? { component: RouterLink, to, state, sx: { textDecoration: 'none', display: 'block', '&:hover': { borderColor: 'primary.main' } } }
+        : {};
+    return (
+        <Card variant="outlined" {...linkProps}>
+            <CardContent sx={{ p: compact ? 1.5 : 2 }}>
+                <Stack direction="row" spacing={compact ? 1 : 2} alignItems="center">
+                    <Avatar sx={{ bgcolor: color, width: compact ? 40 : 56, height: compact ? 40 : 56, flexShrink: 0 }}>{icon}</Avatar>
+                    {/* minWidth и перенос: суммы в миллиарды обрезались краем карточки */}
+                    <Box sx={{ minWidth: 0 }}>
+                        <Typography variant={compact ? 'h6' : 'h5'} fontWeight="bold" sx={{ overflowWrap: 'anywhere' }}>{value}</Typography>
+                        <Typography color="text.secondary" variant={compact ? 'body2' : 'body1'}>{title}</Typography>
+                    </Box>
+                </Stack>
+            </CardContent>
+        </Card>
+    );
+};
+
+/** Границы текущего месяца в локальных датах — ими фильтруются поступления */
+const monthRange = () => {
+    const now = new Date();
+    const iso = (date: Date) => [
+        date.getFullYear(),
+        String(date.getMonth() + 1).padStart(2, '0'),
+        String(date.getDate()).padStart(2, '0'),
+    ].join('-');
+    return {
+        from: iso(new Date(now.getFullYear(), now.getMonth(), 1)),
+        to: iso(new Date(now.getFullYear(), now.getMonth() + 1, 0)),
+    };
+};
 
 // Цвета для статусов заявок
 const statusColors: Record<string, string> = {
@@ -63,6 +90,8 @@ export default function DashboardPage() {
   if (isError || !data) return <Alert severity="error">{t('errors.load_data_error')}</Alert>;
 
   const { kpi, charts, topManagers, upcomingMeetings } = data;
+  // Границы месяца — для перехода из плиток «за месяц» в отфильтрованный список
+  const month = monthRange();
   // Суммы приведены бэкендом к валюте сделок компании по курсу на дату события
   const moneyLabel = kpi.currency || t('common.currency');
 
@@ -112,15 +141,17 @@ export default function DashboardPage() {
             Контрактация — сделки «В работе» и «Успешно закрыта» по дате договора (что клиенты
             согласились заплатить), поступления — что реально оплачено в этом месяце */}
         <Grid container spacing={isMobile ? 1.5 : 3} sx={{ mb: isMobile ? 2 : 3 }}>
-            <Grid size={{ xs: 6, sm: 6, md: 4 }}><KpiCard title={t('pages.dashboard.new_clients_today')} value={String(kpi.newClientsToday)} icon={<PeopleIcon />} compact={isMobile} /></Grid>
-            <Grid size={{ xs: 6, sm: 6, md: 4 }}><KpiCard title={t('pages.dashboard.new_applications_today')} value={String(kpi.newApplicationsToday)} icon={<AssignmentIcon />} color="success.main" compact={isMobile} /></Grid>
-            <Grid size={{ xs: 6, sm: 6, md: 4 }}><KpiCard title={t('pages.dashboard.clients_in_progress')} value={String(kpi.clientsInProgress)} icon={<HandshakeIcon />} color="warning.main" compact={isMobile} /></Grid>
-            <Grid size={{ xs: 6, sm: 6, md: 4 }}><KpiCard title={t('pages.dashboard.monthly_contracting')} value={formatMoney(kpi.monthlyContracting, moneyLabel, i18n.language)} icon={<MonetizationOnIcon />} color="info.main" compact={isMobile} /></Grid>
-            <Grid size={{ xs: 6, sm: 6, md: 4 }}><KpiCard title={t('pages.dashboard.monthly_receipts')} value={formatMoney(kpi.monthlyReceipts, moneyLabel, i18n.language)} icon={<AccountBalanceWalletIcon />} color="secondary.main" compact={isMobile} /></Grid>
-            <Grid size={{ xs: 6, sm: 6, md: 4 }}><KpiCard title={t('pages.dashboard.overdue_payments')} value={formatMoney(kpi.overduePayments, moneyLabel, i18n.language)} icon={<EventBusyIcon />} color="error.main" compact={isMobile} /></Grid>
+            <Grid size={{ xs: 6, sm: 6, md: 4 }}><KpiCard title={t('pages.dashboard.new_clients_today')} value={String(kpi.newClientsToday)} icon={<PeopleIcon />} compact={isMobile} to="/clients" /></Grid>
+            <Grid size={{ xs: 6, sm: 6, md: 4 }}><KpiCard title={t('pages.dashboard.new_applications_today')} value={String(kpi.newApplicationsToday)} icon={<AssignmentIcon />} color="success.main" compact={isMobile} to="/applications" /></Grid>
+            <Grid size={{ xs: 6, sm: 6, md: 4 }}><KpiCard title={t('pages.dashboard.clients_in_progress')} value={String(kpi.clientsInProgress)} icon={<HandshakeIcon />} color="warning.main" compact={isMobile} to="/deals" state={{ tab: 0, filters: { status: 'IN_PROGRESS' } }} /></Grid>
+            <Grid size={{ xs: 6, sm: 6, md: 4 }}><KpiCard title={t('pages.dashboard.monthly_contracting')} value={formatMoney(kpi.monthlyContracting, moneyLabel, i18n.language)} icon={<MonetizationOnIcon />} color="info.main" compact={isMobile} to="/deals" state={{ tab: 0, filters: { contract_date_after: month.from, contract_date_before: month.to } }} /></Grid>
+            <Grid size={{ xs: 6, sm: 6, md: 4 }}><KpiCard title={t('pages.dashboard.monthly_receipts')} value={formatMoney(kpi.monthlyReceipts, moneyLabel, i18n.language)} icon={<AccountBalanceWalletIcon />} color="secondary.main" compact={isMobile} to="/finances" state={{ tab: 0, filters: { status: 'PAID', payment_date_after: month.from, payment_date_before: month.to } }} /></Grid>
+            {/* Просрочка открывает тот же список, из которого посчитана: без этого
+                цифру в 64 млрд нечем было проверить */}
+            <Grid size={{ xs: 6, sm: 6, md: 4 }}><KpiCard title={t('pages.dashboard.overdue_payments')} value={formatMoney(kpi.overduePayments, moneyLabel, i18n.language)} icon={<EventBusyIcon />} color="error.main" compact={isMobile} to="/finances" state={{ tab: 0, filters: { status: 'OVERDUE' } }} /></Grid>
             {/* Взносы по броням стоят отдельно: бронь — не договор, в контрактацию и план-факт они не входят */}
             {kpi.bookingFees !== undefined && (
-              <Grid size={{ xs: 6, sm: 6, md: 4 }}><KpiCard title={t('pages.dashboard.booking_fees')} value={formatMoney(kpi.bookingFees, moneyLabel, i18n.language)} icon={<BookmarkIcon />} color="info.main" compact={isMobile} /></Grid>
+              <Grid size={{ xs: 6, sm: 6, md: 4 }}><KpiCard title={t('pages.dashboard.booking_fees')} value={formatMoney(kpi.bookingFees, moneyLabel, i18n.language)} icon={<BookmarkIcon />} color="info.main" compact={isMobile} to="/bookings" /></Grid>
             )}
         </Grid>
 

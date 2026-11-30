@@ -14,10 +14,12 @@ import AddCircleOutlineIcon from '@mui/icons-material/AddCircleOutline';
 import RemoveCircleOutlineIcon from '@mui/icons-material/RemoveCircleOutline';
 import CheckCircleOutlineIcon from '@mui/icons-material/CheckCircleOutline';
 import EditIcon from '@mui/icons-material/Edit';
+import EditCalendarIcon from '@mui/icons-material/EditCalendar';
 import CloseIcon from '@mui/icons-material/Close';
 import UndoIcon from '@mui/icons-material/Undo';
 import { useMemo, useState, useEffect } from 'react';
 import LocalizedDateField from '../common/LocalizedDateField';
+import AcceptPaymentDialog, { type AcceptPaymentMode } from '../finances/AcceptPaymentDialog';
 import { extractApiError } from '../../utils/apiError';
 import { convertAmount, crossRate, formatMoney, formatRate, roundMoney } from '../../utils/currency';
 
@@ -64,6 +66,9 @@ export default function PaymentSchedule({
   );
   const { t, i18n } = useTranslation();
   const [isEditing, setIsEditing] = useState(false);
+  // Платёж, по которому открыт диалог приёма оплаты, и режим: приём или правка даты
+  const [acceptTarget, setAcceptTarget] = useState<Payment | null>(null);
+  const [acceptMode, setAcceptMode] = useState<AcceptPaymentMode>('accept');
   const queryClient = useQueryClient();
   const money = (value: number | string | null | undefined, currency?: string | null) =>
     formatMoney(value, currency, i18n.language);
@@ -232,7 +237,13 @@ export default function PaymentSchedule({
 
   const updatePaymentMutation = useMutation({
     mutationFn: updatePayment,
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['deal', String(dealId)] }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['deal', String(dealId)] });
+      // Список платежей и итоги под ним считаются из тех же строк
+      queryClient.invalidateQueries({ queryKey: ['payments'] });
+      queryClient.invalidateQueries({ queryKey: ['paymentTotals'] });
+      setAcceptTarget(null);
+    },
     // Без этого отказ сервера (например, оплата по отменённой сделке)
     // проходил незаметно: кнопка срабатывала, а статус не менялся
     onError: (error: unknown) => alert(extractApiError(error, t('finances.error_prefix'))),
@@ -247,24 +258,16 @@ export default function PaymentSchedule({
   });
 
 
-  // Отметка оплаты — с подтверждением: одним случайным щелчком платёж
-  // становился «Оплачен» с сегодняшней датой
   const paymentLabel = (payment: Payment) => ({
     amount: money(payment.amount, payment.currency),
     date: new Date(payment.due_date).toLocaleDateString(),
   });
 
-  const handleMarkAsPaid = (payment: Payment) => {
-    if (!window.confirm(t('finances.confirm_mark_paid', paymentLabel(payment)))) return;
-    // Локальная дата, а не UTC: toISOString() до 05:00 по Ташкенту
-    // проставлял вчерашний день
-    const now = new Date();
-    const today = [
-      now.getFullYear(),
-      String(now.getMonth() + 1).padStart(2, '0'),
-      String(now.getDate()).padStart(2, '0'),
-    ].join('-');
-    updatePaymentMutation.mutate({ id: payment.id, payload: { payment_date: today } });
+  // Приём оплаты — диалогом с датой: отметка ставила текущий день, и платёж,
+  // поступивший 25-го, попадал в систему 30-м числом
+  const openAccept = (payment: Payment, mode: AcceptPaymentMode) => {
+    setAcceptTarget(payment);
+    setAcceptMode(mode);
   };
 
   const handleCancelPayment = (payment: Payment) => {
@@ -294,6 +297,9 @@ export default function PaymentSchedule({
               <TableRow>
                 <TableCell>{t('finances.amount')}</TableCell>
                 <TableCell>{t('finances.due_date')}</TableCell>
+                {/* Фактическая дата: без неё по графику нельзя было понять,
+                    когда деньги действительно пришли */}
+                <TableCell>{t('finances.fact_date')}</TableCell>
                 <TableCell>{t('common.status')}</TableCell>
                 <TableCell>{t('finances.payment_type')}</TableCell>
                 <TableCell align="right">{t('common.actions')}</TableCell>
@@ -312,16 +318,24 @@ export default function PaymentSchedule({
                   </TableCell>
                   <TableCell>{new Date(payment.due_date).toLocaleDateString()}</TableCell>
                   <TableCell>
+                    {payment.payment_date
+                      ? new Date(payment.payment_date).toLocaleDateString()
+                      : <Typography variant="caption" color="text.secondary">—</Typography>}
+                  </TableCell>
+                  <TableCell>
                     <Chip label={payment.status_display} color={getStatusChipColor(payment.status)} size="small" />
                   </TableCell>
                   <TableCell>{payment.payment_type}</TableCell>
                   <TableCell align="right">
                     {/* По отменённому платежу денег не ждут — отмечать оплату нечем */}
                     {!isDealTerminated && payment.status !== 'PAID' && payment.status !== 'CANCELLED' && (
-                      <Button startIcon={<CheckCircleOutlineIcon />} size="small" onClick={() => handleMarkAsPaid(payment)} disabled={updatePaymentMutation.isPending}>{t('pages.payments.mark_as_paid')}</Button>
+                      <Button startIcon={<CheckCircleOutlineIcon />} size="small" onClick={() => openAccept(payment, 'accept')} disabled={updatePaymentMutation.isPending}>{t('finances.accept_payment')}</Button>
                     )}
                     {!isDealTerminated && payment.status === 'PAID' && (
-                      <Button startIcon={<CloseIcon />} size="small" color="secondary" onClick={() => handleCancelPayment(payment)} disabled={updatePaymentMutation.isPending}>{t('pages.payments.cancel_payment')}</Button>
+                      <>
+                        <Button startIcon={<EditCalendarIcon />} size="small" onClick={() => openAccept(payment, 'edit')} disabled={updatePaymentMutation.isPending}>{t('finances.edit_fact_date')}</Button>
+                        <Button startIcon={<CloseIcon />} size="small" color="secondary" onClick={() => handleCancelPayment(payment)} disabled={updatePaymentMutation.isPending}>{t('pages.payments.cancel_payment')}</Button>
+                      </>
                     )}
                     {isDealTerminated && payment.status === 'TO_BE_RETURNED' && (
                       <Button startIcon={<UndoIcon />} size="small" color="warning" onClick={() => returnPaymentMutation.mutate(payment.id)} disabled={returnPaymentMutation.isPending}>{t('finances.return')}</Button>
@@ -332,6 +346,15 @@ export default function PaymentSchedule({
             </TableBody>
           </Table>
         </TableContainer>
+
+        <AcceptPaymentDialog
+          open={acceptTarget !== null}
+          mode={acceptMode}
+          payment={acceptTarget}
+          isPending={updatePaymentMutation.isPending}
+          onClose={() => setAcceptTarget(null)}
+          onSubmit={(payload) => acceptTarget && updatePaymentMutation.mutate({ id: acceptTarget.id, payload })}
+        />
       </Stack>
     );
   }

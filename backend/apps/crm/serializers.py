@@ -1,3 +1,5 @@
+import re
+
 from rest_framework import serializers
 from django.contrib.auth.models import User
 from .models import (
@@ -70,11 +72,22 @@ class ClientListSerializer(serializers.ModelSerializer):
         read_only_fields = ['created_at']
 
     def get_primary_phone_number(self, obj):
-        primary_phone = obj.phone_numbers.filter(is_primary=True).first()
-        if primary_phone:
-            return primary_phone.phone_number
-        first_phone = obj.phone_numbers.first()
-        return first_phone.phone_number if first_phone else None
+        # Номера перебираются в памяти, а не запросом на каждого клиента.
+        #
+        # Здесь было `phone_numbers.filter(is_primary=True).first()` плюс
+        # второй `.first()`. И то и другое — новый запрос к базе: `filter()`
+        # и `first()` на связанном менеджере не смотрят в кеш
+        # prefetch_related. Из-за этого `prefetch_related('phone_numbers')`,
+        # добавленный в списки клиентов, встреч и платежей именно ради
+        # этого поля, не давал ничего: список платежей делал около 3600
+        # запросов. `all()` кеш использует — запросов остаётся ноль.
+        phones = list(obj.phone_numbers.all())
+        if not phones:
+            return None
+        for phone in phones:
+            if phone.is_primary:
+                return phone.phone_number
+        return phones[0].phone_number
 
 class ClientPhoneNumberSerializer(serializers.ModelSerializer):
     class Meta:
@@ -337,7 +350,11 @@ class ClientDetailSerializer(serializers.ModelSerializer):
     logs_total = serializers.SerializerMethodField()
 
     def get_logs(self, obj):
-        return ClientLogSerializer(obj.logs.all()[:LOG_PAGE_SIZE], many=True).data
+        # select_related('user'): автор записи выводится как ФИО
+        # (EmployeeNameField), и без этого журнал стоил по запросу
+        # на каждую из 50 строк
+        recent = obj.logs.select_related('user')[:LOG_PAGE_SIZE]
+        return ClientLogSerializer(recent, many=True).data
 
     def get_logs_total(self, obj):
         return obj.logs.count()
@@ -448,8 +465,95 @@ class ClientDetailSerializer(serializers.ModelSerializer):
 
         return list(matches.values())
 
+    # Формат документов. Проверяется только то, что сейчас вводят или
+    # меняют: в базе уже лежат записи вроде «Шахабжанова Январкхон ХХХ»
+    # и ПИНФЛ из трёх цифр, и если требовать формат от всей карточки,
+    # менеджер не сможет сохранить даже исправленный телефон такого
+    # клиента. Новые и исправленные данные при этом уже чистые.
+    IDENTITY_FORMATS = {
+        'pinfl': (r'^\d{14}$', 'ПИНФЛ — ровно 14 цифр.'),
+        'inn': (r'^\d{9}$', 'ИНН (СТИР) — ровно 9 цифр.'),
+        'passport_series': (r'^[A-ZА-ЯЁ]{2}$', 'Серия паспорта — две буквы, например AA.'),
+        'passport_number': (r'^\d{7}$', 'Номер паспорта — ровно 7 цифр.'),
+    }
+
+    # Поля документов, которые вставляют с пробелами — из скана или Excel
+    SPACED_IDENTITY_FIELDS = ('pinfl', 'inn', 'passport_series', 'passport_number')
+
+    def to_internal_value(self, data):
+        """
+        Убирает пробелы в номерах документов до проверки длины.
+
+        ПИНФЛ вставляют как «1234 5678 9012 34»: 17 символов упирались
+        в ограничение модели (14) и давали непонятную ошибку о длине
+        поля вместо нормально сохранённого номера.
+        """
+        if isinstance(data, dict):
+            data = data.copy()
+            for field in self.SPACED_IDENTITY_FIELDS:
+                value = data.get(field)
+                if isinstance(value, str):
+                    data[field] = re.sub(r'\s+', '', value)
+        return super().to_internal_value(data)
+
+    def _changed_value(self, data, field):
+        """
+        Введённое значение поля, если оно отличается от сохранённого.
+
+        Пустая строка — поля нет в запросе, оно пустое или его не меняли:
+        проверять нечего.
+        """
+        if field not in data:
+            return ''
+        value = str(data.get(field) or '').strip()
+        if not value:
+            return ''
+        if self.instance is not None and value == str(getattr(self.instance, field, '') or '').strip():
+            return ''
+        return value
+
+    def _validate_identity(self, data):
+        """
+        Проверка формата паспорта, ПИНФЛ, ИНН и ФИО.
+
+        Заказчик показал на записи «Шахабжанова Январкхон ХХХ» и ПИНФЛ,
+        заполненный произвольными символами: эти данные идут в договор,
+        и опечатку потом ищут вручную по всей базе. Значения заодно
+        приводятся к единому виду — серия паспорта в верхнем регистре,
+        цифровые поля без пробелов.
+        """
+        errors = {}
+
+        for field, (pattern, message) in self.IDENTITY_FORMATS.items():
+            value = self._changed_value(data, field)
+            if not value:
+                continue
+            normalized = re.sub(r'\s+', '', value).upper()
+            if not re.match(pattern, normalized):
+                errors[field] = message
+            else:
+                data[field] = normalized
+
+        full_name = self._changed_value(data, 'full_name')
+        if full_name:
+            # Цифры и «ХХХ» вместо отчества — то, что заказчик нашёл в базе
+            if re.search(r'\d', full_name):
+                errors['full_name'] = 'ФИО не должно содержать цифр.'
+            elif re.search(r'(.)\1{2,}', full_name, flags=re.IGNORECASE):
+                errors['full_name'] = (
+                    'Проверьте ФИО: одна и та же буква повторяется три раза подряд '
+                    '(заполнители вида «ХХХ» в договор попадать не должны).'
+                )
+            elif len([part for part in re.split(r'[\s-]+', full_name) if len(part) > 1]) < 2:
+                errors['full_name'] = 'Укажите фамилию и имя полностью.'
+
+        if errors:
+            raise serializers.ValidationError(errors)
+        return data
+
     def validate(self, data):
         data = super().validate(data)
+        data = self._validate_identity(data)
         # Флаг служебный: в модели такого поля нет
         confirmed = data.pop('confirm_duplicate', False)
         duplicates = self._find_duplicates(data)
@@ -501,7 +605,11 @@ class ApplicationDetailSerializer(serializers.ModelSerializer):
     logs_total = serializers.SerializerMethodField()
 
     def get_logs(self, obj):
-        return ApplicationLogSerializer(obj.logs.all()[:LOG_PAGE_SIZE], many=True).data
+        # select_related('user'): автор записи выводится как ФИО
+        # (EmployeeNameField), и без этого журнал стоил по запросу
+        # на каждую из 50 строк
+        recent = obj.logs.select_related('user')[:LOG_PAGE_SIZE]
+        return ApplicationLogSerializer(recent, many=True).data
 
     def get_logs_total(self, obj):
         return obj.logs.count()

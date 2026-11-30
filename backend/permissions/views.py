@@ -19,7 +19,7 @@ from .models import Company, Department, Permission, Role, UserProfile, Permissi
 from .serializers import (
     CompanySerializer, DepartmentSerializer,
     PermissionSerializer, RoleListSerializer, RoleDetailSerializer,
-    UserProfileListSerializer, UserProfileDetailSerializer,
+    UserProfileListSerializer, UserProfileDetailSerializer, CurrentUserProfileSerializer,
     PermissionLogSerializer, UserPermissionCheckSerializer,
     BulkPermissionAssignSerializer, PartnerAPIKeySerializer, 
     PartnerAPIKeyCreateSerializer, PartnerAPIKeyUpdateSerializer,
@@ -834,7 +834,7 @@ class CurrentUserProfileView(APIView):
     def get(self, request):
         try:
             profile = request.user.profile
-            serializer = UserProfileDetailSerializer(profile)
+            serializer = CurrentUserProfileSerializer(profile)
             return Response(serializer.data)
         except UserProfile.DoesNotExist:
             return Response(
@@ -865,7 +865,7 @@ class CurrentUserProfileView(APIView):
                 )
 
             old_name = (profile.user.last_name, profile.user.first_name)
-            serializer = UserProfileDetailSerializer(
+            serializer = CurrentUserProfileSerializer(
                 profile, data=data, partial=True
             )
             serializer.is_valid(raise_exception=True)

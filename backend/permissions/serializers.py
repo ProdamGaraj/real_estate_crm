@@ -352,6 +352,25 @@ class UserProfileDetailSerializer(serializers.ModelSerializer):
         return data
 
 
+class CurrentUserProfileSerializer(UserProfileDetailSerializer):
+    """
+    Профиль текущего пользователя — без плоского списка всех разрешений.
+
+    `all_permissions` — это те же самые разрешения, что уже лежат внутри
+    `roles[].permissions`, развёрнутые второй раз. Этот профиль запрашивается
+    при входе и при каждом запуске приложения, и такая половина ответа
+    (около 200 КБ из 416 КБ) не читается никем: клиентская часть считает
+    права по `roles[].permissions` сама — см. `collectPermissions`
+    в `utils/permissions.ts`. У карточки сотрудника в настройках
+    (`UserProfileViewSet`) поле остаётся: там администратор смотрит
+    именно действующие права.
+    """
+
+    class Meta(UserProfileDetailSerializer.Meta):
+        fields = [f for f in UserProfileDetailSerializer.Meta.fields
+                  if f != 'all_permissions']
+
+
 class PermissionLogSerializer(serializers.ModelSerializer):
     user_name = serializers.CharField(
         source='user.get_full_name',

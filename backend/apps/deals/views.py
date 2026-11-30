@@ -175,7 +175,12 @@ class DealListView(generics.ListCreateAPIView):
                 default=False,
                 output_field=BooleanField()
             )
-        ).select_related('client', 'property', 'created_by').order_by('-is_terminated_with_payments', '-created_at')
+        # property__building__project, а не просто property: в строке списка
+        # объект выводится через str(Property), а тот обращается к дому, дом —
+        # к проекту. Без этих связей каждая сделка стоила ещё двух запросов
+        ).select_related(
+            'client', 'property__building__project', 'created_by',
+        ).order_by('-is_terminated_with_payments', '-created_at')
         return get_filtered_queryset(self.request.user, queryset, 'DEAL')
 
     # Статусы сделки, при которых объект уже занят. CLOSED_WON обязателен:
@@ -576,8 +581,12 @@ class DealScanView(APIView):
 
 
 class DealDetailView(generics.RetrieveUpdateAPIView):
-    queryset = Deal.objects.select_related('client', 'property', 'created_by').prefetch_related('applied_discounts',
-                                                                                                'logs')
+    # 'logs' здесь больше не нужен: DealDetailSerializer.get_logs берёт
+    # последние 50 записей своим запросом с select_related('user'), а prefetch
+    # грузил бы весь журнал сделки целиком, чтобы показать из него 50 строк
+    queryset = Deal.objects.select_related(
+        'client', 'property__building__project', 'created_by',
+    ).prefetch_related('applied_discounts')
     serializer_class = DealDetailSerializer
     permission_classes = [IsAuthenticated, DealPermission]
 

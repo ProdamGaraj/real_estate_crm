@@ -1422,6 +1422,10 @@
       "CONVERTED": "Converted to deal",
       "EXPIRED": "Expired",
       "CANCELLED": "Cancelled"
+    },
+    "payment_method": {
+      "CASH": "Cash",
+      "CASHLESS": "Bank transfer"
     }
   },
   "property_types": {
@@ -1607,7 +1611,18 @@
     "converted_note": "Rows in other currencies are converted to {{currency}} at today's rate on saving.",
     "rounding_gap": "The {{amount}} difference is rounding from the rate conversion; it will be added to the last payment in another currency.",
     "confirm_mark_paid": "Mark the payment of {{amount}} due {{date}} as paid today?",
-    "confirm_undo_payment": "Undo the payment of {{amount}} due {{date}}? It will become unpaid again."
+    "confirm_undo_payment": "Undo the payment of {{amount}} due {{date}}? It will become unpaid again.",
+    "accept_payment": "Accept payment",
+    "accept_payment_hint": "The amount comes from the payment schedule. To change it, edit the schedule on the deal card.",
+    "fact_date": "Actual payment date",
+    "edit_fact_date": "Correct the payment date",
+    "totals_count": "Payments: {{count}}",
+    "totals_in_base": "Total in {{currency}}",
+    "totals_empty": "No payments match the selected filters.",
+    "total_plan": "Planned",
+    "total_paid": "Paid",
+    "total_remaining": "Outstanding",
+    "total_overdue": "Overdue"
   },
   "buildings": {
     "chessboard": {

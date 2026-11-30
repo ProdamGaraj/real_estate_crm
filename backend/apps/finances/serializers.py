@@ -196,10 +196,27 @@ class PaymentSerializer(serializers.ModelSerializer):
 
     # ИСПРАВЛЕНИЕ: Добавляем метод для сериализации сделки
     def get_deal(self, obj):
-        from apps.deals.serializers import DealListSerializer
-        if obj.deal:
-            return DealListSerializer(obj.deal).data
-        return None
+        """
+        Сделка платежа — только своими полями, без клиента и объекта.
+
+        Здесь создавался полный `DealListSerializer` на каждый платёж. У сделки
+        с графиком на 18 месяцев одна и та же сделка разворачивалась 18 раз, а
+        в карточке сделки каждая строка графика везла ссылку на саму эту сделку.
+        Вложенный `property` выводился через `str(Property)` и тянул дом с
+        проектом. Список платежей весил 822 КБ и собирался полсекунды, хотя
+        клиентская часть берёт отсюда только `id` и `status`
+        (ссылка на сделку и признак расторжения).
+        """
+        if obj.deal_id is None:
+            return None
+        deal = obj.deal
+        return {
+            'id': deal.id,
+            'status': deal.status,
+            'contract_number': deal.contract_number,
+            'contract_price': deal.contract_price,
+            'currency': deal.currency,
+        }
 
 
 class PaymentDetailSerializer(PaymentSerializer):

@@ -15,6 +15,7 @@ import { Link as RouterLink, useLocation } from 'react-router-dom';
 import { useForm, Controller } from 'react-hook-form';
 import { getPayments, type Payment, type PaymentFilters } from '../api/finances';
 import FinanceSummary from '../components/finances/FinanceSummary';
+import PaymentTotalsBar from '../components/finances/PaymentTotalsBar';
 import { LocalizedDateField } from '../components/common/LocalizedDateField';
 import { formatMoney } from '../utils/currency';
 import { useGridPageSize } from '../hooks/useGridPageSize';
@@ -269,6 +270,10 @@ export default function FinancesPage() {
                             pageSizeOptions={[10, 25, 50, 100]}
                         />
                     </Box>
+
+                    {/* Итоги под отфильтрованным списком: 774 платежа без общей
+                        суммы заказчик считал ошибкой — суммы складывали вручную */}
+                    <PaymentTotalsBar filters={filters} />
                 </Box>
             </TabPanel>
 

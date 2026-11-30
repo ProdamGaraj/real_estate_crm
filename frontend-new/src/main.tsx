@@ -20,7 +20,26 @@ import type { RootState } from './store/store';
 // i18n initialization - must be imported before App
 import './i18n';
 
-const queryClient = new QueryClient();
+const queryClient = new QueryClient({
+  defaultOptions: {
+    queries: {
+      /**
+       * Данные считаются свежими полминуты.
+       *
+       * По умолчанию `staleTime` равен нулю, а `refetchOnWindowFocus` включён:
+       * каждое возвращение в окно браузера и каждый повторный заход в раздел
+       * перезапрашивали всё, что открыто на экране. На странице дома это
+       * шахматка на 900 объектов — несколько сотен килобайт на каждое
+       * переключение вкладки.
+       *
+       * Своими изменениями это не мешает: после каждой мутации разделы сами
+       * сбрасывают нужные запросы через `invalidateQueries`, поэтому
+       * результат собственных действий виден сразу, а не через полминуты.
+       */
+      staleTime: 30_000,
+    },
+  },
+});
 
 // Wrapper component to handle theme with language and mode changes
 function ThemedApp() {
