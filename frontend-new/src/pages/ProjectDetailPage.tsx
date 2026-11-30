@@ -291,6 +291,33 @@ export default function ProjectDetailPage() {
                             )}
                           />
                         </Grid>
+                        <Grid size={{ xs: 12, md: 6 }}>
+                          {/* Прайс заливают в одной валюте, а договоры
+                              оформляют в другой: цена объекта переводится
+                              в валюту сделок по курсу из настроек компании */}
+                          <Controller
+                            name="deal_currency"
+                            control={control}
+                            render={({ field }) => (
+                              <FormControl fullWidth>
+                                <InputLabel>{t('pages.projects.deal_currency')}</InputLabel>
+                                <Select
+                                  {...field}
+                                  label={t('pages.projects.deal_currency')}
+                                  value={field.value ?? ''}
+                                >
+                                  <MenuItem value="">{t('pages.projects.deal_currency_default')}</MenuItem>
+                                  {(currencySettings?.available_currencies ?? [])
+                                    .filter(c => currencySettings?.supported_currencies.includes(c.code))
+                                    .map(c => (
+                                    <MenuItem key={c.code} value={c.code}>{c.code} — {c.name}</MenuItem>
+                                  ))}
+                                </Select>
+                                <FormHelperText>{t('pages.projects.deal_currency_hint')}</FormHelperText>
+                              </FormControl>
+                            )}
+                          />
+                        </Grid>
                         {isSystemAdmin && (
                           <Grid size={{ xs: 12, md: 6 }}>
                             <Controller

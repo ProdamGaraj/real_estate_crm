@@ -1,16 +1,17 @@
 """
-Деньги сделки: в какой валюте и почему сумма больше не меняется.
+Деньги сделки: в какой валюте, по какому курсу и почему не меняются.
 
-Три правила заказчика:
+Правила заказчика:
 
-* сделка и все её платежи ведутся в валюте, выбранной у ЖК. Валюту
-  выбирают в карточке проекта из тех, что поддерживает компания;
+* у ЖК две валюты. «Валюта прайса» — в ней заливают цены объектов
+  (у заказчика доллары), «Валюта сделок» — в ней оформляются договоры
+  с клиентами (сумы). Обе выбираются из валют, которые поддерживает
+  компания;
 * курс берётся только из настроек компании («Настройки → Финансы →
-  Валюты»). При источнике «Ручной курс» система не обращается к ЦБ вовсе.
-  Курс вообще нужен лишь тогда, когда цена брони зафиксирована в другой
-  валюте, чем ведётся сделка;
-* сумма, с которой объект ушёл в сделку, замораживается до конца сделки
-  или её расторжения. Ни новый курс, ни новая цена в прайсе её не трогают.
+  Валюты»). При источнике «Ручной курс» система к ЦБ не обращается вовсе;
+* цена переводится в валюту сделок один раз — при оформлении. Дальше
+  сумма договора заморожена до конца сделки или её расторжения: ни новый
+  курс, ни новый прайс её не трогают.
 """
 
 from datetime import timedelta
@@ -33,12 +34,13 @@ User = get_user_model()
 @override_settings(
     CACHES={'default': {'BACKEND': 'django.core.cache.backends.locmem.LocMemCache'}},
 )
-class ProjectInDollarsBase(TestCase):
-    """ЖК с прайсом в долларах; у компании валюта сделок — сум."""
+class JahonBozorBase(TestCase):
+    """Прайс ЖК в долларах, договоры по нему — в сумах по курсу 12 000."""
 
     def setUp(self):
         self.company = Company.objects.create(
             name='Джахон Бозор', code='MONEY', deal_currency='UZS',
+            supported_currencies=['UZS', 'USD'],
             rate_source=Company.RateSource.MANUAL)
         self.user = User.objects.create_superuser('money-admin', 'm@e.com', 'pass-for-tests')
         profile, _ = UserProfile.objects.get_or_create(user=self.user)
@@ -51,7 +53,7 @@ class ProjectInDollarsBase(TestCase):
         self.api = APIClient()
         self.api.force_authenticate(self.user)
 
-        # Курс из настроек компании — тот, что администратор вводит
+        # Курс из настроек компании — тот, что вводит администратор
         # в «Настройки → Финансы → Валюты»
         self.manual_rate(Decimal('12000'))
         # Курс ЦБ на ту же дату другой: при ручном источнике он не должен
@@ -61,8 +63,8 @@ class ProjectInDollarsBase(TestCase):
             source=ExchangeRate.Source.CBU, company=None)
 
         self.project = Project.objects.create(
-            name='Джахон Бозор', address='Андижан', company=self.company,
-            price_currency='USD')
+            name='Андижон Джахон бозори', address='Андижан', company=self.company,
+            price_currency='USD', deal_currency='UZS')
         building = Building.objects.create(project=self.project, name='Б', floors_count=3)
         self.prop = Property.objects.create(
             building=building, property_type='COMMERCIAL', unit_number='Б-1,36',
@@ -90,109 +92,89 @@ class ProjectInDollarsBase(TestCase):
         return Deal.objects.get(pk=response.data['id'])
 
 
-class DealTakesTheProjectCurrencyTests(ProjectInDollarsBase):
+class ProjectDealCurrencyTests(JahonBozorBase):
     """
-    Валюту сделки задаёт ЖК, а не компания.
+    Валюту договора задаёт ЖК, отдельно от валюты прайса.
 
-    Пока валюта бралась из настройки компании, цена из прайса проходила
-    через курс: прайс в долларах, сделки в сумах — и сумма договора
-    зависела от того, в какой день сделку оформили.
+    Пока валюта договора бралась только из настройки компании, развести
+    «прайс в долларах» и «договоры в сумах» на уровне ЖК было нечем.
     """
 
-    def test_deal_is_kept_in_the_currency_chosen_for_the_project(self):
+    def test_price_in_dollars_becomes_a_contract_in_sums(self):
         deal = self.create_deal()
 
-        self.assertEqual(deal.currency, 'USD')
-        # Цена перенесена из прайса как есть: пересчитывать нечего
-        self.assertEqual(deal.initial_price, Decimal('30000.00'))
-        self.assertEqual(deal.initial_price_per_sqm, Decimal('1000.00'))
-        self.assertEqual(deal.catalog_rate, Decimal('1'))
+        self.assertEqual(deal.currency, 'UZS')
+        # 30 000 $ по курсу из настроек — ровно столько, сколько
+        # написано в бумажном договоре
+        self.assertEqual(deal.initial_price, Decimal('360000000.00'))
+        self.assertEqual(deal.initial_price_per_sqm, Decimal('12000000.00'))
+        # Исходная цена и курс сохранены — расчёт можно проверить
+        self.assertEqual(deal.catalog_price, Decimal('30000.00'))
+        self.assertEqual(deal.catalog_currency, 'USD')
+        self.assertEqual(deal.catalog_rate, Decimal('12000'))
 
-    def test_no_rate_is_consulted_at_all(self):
-        # Ни ручного курса, ни курса ЦБ в базе нет — сделка всё равно
-        # оформляется, потому что пересчитывать нечего
-        ExchangeRate.objects.all().delete()
-
+    def test_central_bank_rate_is_ignored_with_manual_source(self):
         deal = self.create_deal()
 
-        self.assertEqual(deal.initial_price, Decimal('30000.00'))
+        # По курсу ЦБ вышло бы 366 942 864,78 — его здесь нет
+        self.assertNotEqual(deal.initial_price, Decimal('366942864.78'))
 
-    def test_project_in_sums_gives_a_deal_in_sums(self):
+    def test_log_shows_the_rate_that_was_used(self):
+        deal = self.create_deal()
+
+        self.assertTrue(deal.logs.filter(action__contains='30000.00 USD').exists())
+        self.assertTrue(deal.logs.filter(action__contains='12000').exists())
+
+    def test_same_currency_on_both_settings_needs_no_rate(self):
         self.project.price_currency = 'UZS'
         self.project.save(update_fields=['price_currency'])
         self.prop.price = Decimal('360000000')
         self.prop.save(update_fields=['price'])
+        ExchangeRate.objects.all().delete()
 
         deal = self.create_deal()
 
         self.assertEqual(deal.currency, 'UZS')
         self.assertEqual(deal.initial_price, Decimal('360000000.00'))
 
-    def test_project_without_a_currency_falls_back_to_the_company(self):
-        self.project.price_currency = ''
-        self.project.save(update_fields=['price_currency'])
+    def test_empty_setting_falls_back_to_the_company(self):
+        self.project.deal_currency = ''
+        self.project.save(update_fields=['deal_currency'])
 
         deal = self.create_deal()
 
         self.assertEqual(deal.currency, self.company.deal_currency)
 
-
-class RateComesFromSettingsTests(ProjectInDollarsBase):
-    """
-    Единственный оставшийся пересчёт — цена брони в другой валюте.
-
-    Бронь фиксирует цену на момент брони вместе с валютой. Если после
-    этого у ЖК сменили валюту, цену брони надо привести к валюте сделки,
-    и курс для этого берётся только из настроек компании.
-    """
-
-    def deal_from_booking(self):
-        booking = Booking.objects.create(
-            company=self.company, client=self.client_obj, property=self.prop,
-            duration_days=5, start_date=timezone.now(),
-            end_date=timezone.now() + timedelta(days=5),
-            price=Decimal('30000'), currency='USD',
-            status=Booking.BookingStatus.ACTIVE, created_by=self.user)
-        # ЖК перевели в сумы уже после того, как бронь зафиксировала цену
-        self.project.price_currency = 'UZS'
-        self.project.save(update_fields=['price_currency'])
-        return self.post_deal(booking=booking.id)
-
-    def test_manual_rate_is_used_and_the_central_bank_is_ignored(self):
-        response = self.deal_from_booking()
-        self.assertIn(response.status_code, (200, 201), response.data)
-        deal = Deal.objects.get(pk=response.data['id'])
-
-        # 30 000 $ по курсу из настроек — ровно столько, сколько
-        # написано в бумажном договоре
-        self.assertEqual(deal.currency, 'UZS')
-        self.assertEqual(deal.initial_price, Decimal('360000000.00'))
-        self.assertEqual(deal.catalog_rate, Decimal('12000'))
-        # По курсу ЦБ вышло бы 366 942 864,78 — его здесь нет
-        self.assertNotEqual(deal.initial_price, Decimal('366942864.78'))
-
     def test_no_manual_rate_entered_gives_a_readable_refusal(self):
         ExchangeRate.objects.filter(source=ExchangeRate.Source.MANUAL).delete()
 
-        response = self.deal_from_booking()
+        response = self.post_deal()
 
         self.assertEqual(response.status_code, 400)
         self.assertIn('Введите курс в настройках', str(response.data))
 
+    def test_setting_is_editable_through_the_api(self):
+        response = self.api.patch(f'/api/projects/{self.project.id}/',
+                                  {'deal_currency': 'USD'}, format='json')
 
-class DealMoneyIsFrozenTests(ProjectInDollarsBase):
+        self.assertEqual(response.status_code, 200, response.data)
+        self.project.refresh_from_db()
+        self.assertEqual(self.project.deal_currency, 'USD')
+
+
+class DealMoneyIsFrozenTests(JahonBozorBase):
     """
     Сумма, с которой объект ушёл в сделку, замораживается.
 
-    Договор заключён на свою сумму в своей валюте: ни курс, ни прайс, ни
-    смена валюты ЖК не вправе её тронуть, пока сделка не завершится или
-    не будет расторгнута.
+    Договор заключён на свою сумму: ни курс, ни прайс, ни смена настроек
+    ЖК не вправе её тронуть, пока сделка не завершится или не будет
+    расторгнута.
     """
 
     def setUp(self):
         super().setUp()
         self.deal = self.create_deal()
-        self.deal.contract_price = Decimal('30000.00')
+        self.deal.contract_price = Decimal('360000000.00')
         self.deal.save(update_fields=['contract_price'])
 
     def money(self):
@@ -228,13 +210,12 @@ class DealMoneyIsFrozenTests(ProjectInDollarsBase):
         self.assertEqual(self.prop.price, Decimal('45000'))
         self.assertEqual(self.money(), before)
 
-    def test_changing_the_project_currency_does_not_move_the_deal(self):
-        # Валюту ЖК сменили уже после оформления: договор остаётся
-        # в своей валюте и на свою сумму
+    def test_changing_the_project_currencies_does_not_move_the_deal(self):
         before = self.money()
 
         self.project.price_currency = 'UZS'
-        self.project.save(update_fields=['price_currency'])
+        self.project.deal_currency = 'USD'
+        self.project.save(update_fields=['price_currency', 'deal_currency'])
 
         self.assertEqual(self.money(), before)
 
@@ -253,13 +234,37 @@ class DealMoneyIsFrozenTests(ProjectInDollarsBase):
             name='Счёт', details='-', company=self.company)
         payment = Payment.objects.create(
             deal=self.deal, client=self.client_obj, company=self.company,
-            amount=Decimal('9000'), currency=self.deal.currency,
+            amount=Decimal('108000000'), currency=self.deal.currency,
             due_date=timezone.localdate(), method=Payment.PaymentMethod.CASHLESS,
             beneficiary_account=account)
 
         self.manual_rate(Decimal('13500'))
         payment.refresh_from_db()
 
-        # Платёж остался в валюте ЖК и той же суммой
-        self.assertEqual(payment.amount, Decimal('9000'))
-        self.assertEqual(payment.currency, 'USD')
+        self.assertEqual(payment.amount, Decimal('108000000'))
+        self.assertEqual(payment.currency, 'UZS')
+
+    def test_booking_price_is_carried_into_the_deal_at_the_same_rate(self):
+        # Бронь фиксирует цену на момент брони; курс потом вырос
+        booking = Booking.objects.create(
+            company=self.company, client=self.client_obj, property=self.prop,
+            duration_days=5, start_date=timezone.now(),
+            end_date=timezone.now() + timedelta(days=5),
+            price=Decimal('30000'), currency='USD',
+            status=Booking.BookingStatus.ACTIVE, created_by=self.user)
+        self.manual_rate(Decimal('13500'))
+
+        other = Property.objects.create(
+            building=self.prop.building, property_type='COMMERCIAL',
+            unit_number='Б-1,37', floor=1, area=Decimal('30.00'), price=Decimal('30000'))
+        booking.property = other
+        booking.save(update_fields=['property'])
+        response = self.api.post('/api/deals/', {
+            'client': self.client_obj.id, 'property': other.id, 'booking': booking.id,
+        }, format='json')
+
+        self.assertIn(response.status_code, (200, 201), response.data)
+        deal = Deal.objects.get(pk=response.data['id'])
+        # Цена брони в долларах переведена по действующему курсу из настроек
+        self.assertEqual(deal.currency, 'UZS')
+        self.assertEqual(deal.initial_price, Decimal('405000000.00'))

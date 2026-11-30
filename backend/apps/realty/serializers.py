@@ -322,7 +322,8 @@ class ProjectListSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = Project
-        fields = ['id', 'name', 'address', 'price_currency', 'created_at', 'buildings', 'company', 'company_name']
+        fields = ['id', 'name', 'address', 'price_currency', 'deal_currency', 'created_at',
+                  'buildings', 'company', 'company_name']
         read_only_fields = ['created_at']
 
 

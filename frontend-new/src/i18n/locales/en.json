@@ -540,7 +540,10 @@
         "address": "Address"
       },
       "price_currency": "Price list currency",
-      "price_currency_hint": "Unit prices are set in this currency. Changing it does not convert prices — change it together with the price list."
+      "price_currency_hint": "Unit prices are set in this currency. Changing it does not convert prices — change it together with the price list.",
+      "deal_currency": "Deal currency",
+      "deal_currency_default": "The company's deal currency",
+      "deal_currency_hint": "Contracts and payment schedules for this complex are kept in this currency. When it differs from the price-list currency, the price is converted once, as the deal is created, at the rate from the company settings. The contract sum never changes afterwards."
     },
     "buildings": {
       "title": "Building Details",

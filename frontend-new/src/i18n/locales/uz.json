@@ -540,7 +540,10 @@
         "address": "Manzil"
       },
       "price_currency": "Prays valyutasi",
-      "price_currency_hint": "Obyektlar narxlari shu valyutada. Valyutani o'zgartirish narxlarni qayta hisoblamaydi — prays bilan birga o'zgartiring."
+      "price_currency_hint": "Obyektlar narxlari shu valyutada. Valyutani o'zgartirish narxlarni qayta hisoblamaydi — prays bilan birga o'zgartiring.",
+      "deal_currency": "Bitim valyutasi",
+      "deal_currency_default": "Kompaniyaning bitim valyutasi",
+      "deal_currency_hint": "Shu valyutada ushbu turar-joy majmuasi obyektlari bo'yicha shartnomalar va to'lov jadvallari yuritiladi. U prays valyutasidan farq qilsa, obyekt narxi bir marta — bitim rasmiylashtirilayotganda, kompaniya sozlamalaridagi kurs bo'yicha o'tkaziladi. Keyin shartnoma summasi o'zgarmaydi."
     },
     "buildings": {
       "title": "Bino tafsilotlari",

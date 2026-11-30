@@ -15,6 +15,12 @@ export interface Project {
   address: string;
   /** Валюта прайса: в ней заданы цены объектов проекта */
   price_currency?: string;
+  /**
+   * Валюта договоров по объектам ЖК. Прайс может вестись в долларах,
+   * а договоры — в сумах: тогда цена переводится по курсу из настроек
+   * компании один раз, при оформлении сделки. Пусто — валюта сделок компании
+   */
+  deal_currency?: string;
   created_at: string;
   buildings: BuildingMini[]; // <-- Добавляем это поле
   company?: number | null;

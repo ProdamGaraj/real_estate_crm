@@ -289,15 +289,12 @@ class DealListView(generics.ListCreateAPIView):
             )
         price_per_sqm = round(catalog_price / area, 2)
 
-        # Сделка ведётся в валюте, выбранной у ЖК: её задаёт «Валюта прайса»
-        # проекта из списка валют, которые поддерживает компания. Так цена
-        # из прайса попадает в договор как есть — пересчитывать нечего, и
-        # сумма договора не зависит ни от какого курса.
-        #
-        # Валюта сделок компании остаётся запасным значением: у проекта,
-        # заведённого до этой настройки, она может быть не указана.
+        # У ЖК две валюты: «Валюта прайса» — в ней заливают цены объектов,
+        # «Валюта сделок» — в ней оформляются договоры. У заказчика прайс
+        # в долларах, а договоры с клиентами в сумах. Пусто — берём валюту
+        # сделок компании, как было до появления настройки.
         project = property_instance.building.project
-        deal_currency = project.price_currency or company_base_currency(company)
+        deal_currency = project.deal_currency or company_base_currency(company)
         catalog_currency = (
             booking.currency if booking is not None and booking.currency
             else project.price_currency
