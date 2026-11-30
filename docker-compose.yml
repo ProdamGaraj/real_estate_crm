@@ -50,8 +50,10 @@ services:
     build:
       context: ./backend
       dockerfile: Dockerfile
-    # Общее имя образа с планировщиком: собирается он один раз, второй сервис
-    # берёт готовые слои из кеша вместо повторной установки зависимостей
+    # Имя образа задано явно: планировщик (scheduler) запускается из этого же
+    # образа и своей сборки не имеет. Раньше backend и scheduler собирались
+    # по отдельности из одного каталога — вторая сборка повторяла выгрузку
+    # слоёв в образ (в журнале это строка «exporting to image», ~23 с)
     image: crm_backend:local
     container_name: crm_backend
     restart: unless-stopped
@@ -117,10 +119,12 @@ services:
   # в раздел «Финансы», а истёкшие брони не снимались вовсе.
   # =============================================================================
   scheduler:
-    build:
-      context: ./backend
-      dockerfile: Dockerfile
-    # Тот же образ, что у backend (см. выше)
+    # Образ берётся готовым от backend — своей секции build здесь нет
+    # намеренно. Две сборки с одним именем образа Docker запускает
+    # параллельно, и они дерутся за выгрузку в это имя: сборка падала с
+    # «image crm_backend:local: already exists». Код планировщику нужен
+    # тот же, что и backend, поэтому и образ один.
+    # Образ собирается командой деплоя `docker compose up -d --build`.
     image: crm_backend:local
     container_name: crm_scheduler
     restart: unless-stopped
@@ -162,6 +166,9 @@ services:
         condition: service_healthy
       redis:
         condition: service_healthy
+      # Образ планировщика собирает backend: он должен быть создан раньше
+      backend:
+        condition: service_started
     networks:
       - backend_network
       # Выход в интернет: загрузка курсов ЦБ
