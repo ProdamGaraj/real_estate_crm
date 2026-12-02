@@ -879,6 +879,17 @@ dl.qa dd{margin:6px 0 0;color:var(--ink-2);max-width:68ch}
     </div>
 
     <p>Ochiq API orqali hamkor loyiha, bino va planlar ma&lsquo;lumotini oladi hamda ariza yaratishi mumkin — bunday arizalar mos manba bilan <span class="path">Arizalar</span> bo&lsquo;limining umumiy ro&lsquo;yxatiga tushadi.</p>
+
+    <h4>Reklamadan kelgan lidlarni fayl bilan yuklash</h4>
+    <p>Lidlar API orqali emas, reklama kabinetidan yuklama ko&lsquo;rinishida kelsa, ular serverdagi buyruq bilan yuklanadi. Faylning har bir qatori mijoz kartochkasiga va <span class="ui">Yangi lid</span> ustunidagi arizaga aylanadi — operatorga doskani yuqoridan pastga qarab obzvon qilish qoladi.</p>
+    <pre><code>python manage.py import_leads leads.xlsx --company 5
+python manage.py import_leads leads.xlsx --company 5 --limit 5 --apply
+python manage.py import_leads leads.xlsx --company 5 --apply</code></pre>
+    <p>Birinchi buyruq hech narsani o&lsquo;zgartirmaydi va bo&lsquo;lajak yuklashning raqamlarini ko&lsquo;rsatadi, ikkinchisi sinov uchun dastlabki beshta qatorni oladi, uchinchisi faylni to&lsquo;liq yuklaydi. Ustunlar nomi bo&lsquo;yicha aniqlanadi: <code>Ism</code>, <code>Telefon</code>, <code>Formada yozilgani</code>, <code>Birinchi yozilgan vaqt</code>, <code>Necha marta yozilgan</code> — va ularning ruscha muqobillari.</p>
+    <p><span class="ui">Kim yaratgan</span> ustunida bunday arizalar <span class="ui">Система</span> deb imzolanadi. <span class="ui">Заявка с сайта</span> belgisi faqat manbasi «Internet» bo&lsquo;lgan arizalarda qoladi — yuklangan lid saytdan kelganday ko&lsquo;rinmasligi uchun. <code>--author &lt;login&gt;</code> kaliti uning o&lsquo;rniga xodim ismini qo&lsquo;yadi.</p>
+    <div class="tip">
+      <p><b>Takroriy raqam yangi kartochka yaratmaydi.</b> Mijoz kompaniya ichida istalgan yozilishdagi telefon bo&lsquo;yicha qidiriladi: odam bazada bo&lsquo;lsa, faqat ariza yaratiladi, uning F.I.Sh. esa o&lsquo;zgarmaydi — reklama formasida odam bir so&lsquo;z yozadi, menejer aniqlagan ismni o&lsquo;chirib yuborish mumkin emas. Formadagi ism ariza izohlarida ko&lsquo;rinadi. Ayni faylni qayta yuklash hech narsani takrorlamaydi: izohlarda yuklash belgisi qoladi.</p>
+    </div>
   </section>
 
   <!-- ═══════════════ 12 ═══════════════ -->

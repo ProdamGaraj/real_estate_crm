@@ -109,14 +109,24 @@ class ApplicationAuthorField(EmployeeNameField):
     «Кем создана» оставалось пустым — такая заявка выглядела как
     потерянные данные. Ответственного за неё менеджера назначают
     отдельно, а источник виден сразу.
+
+    Без сотрудника заявка подписывается по источнику: «Заявка с сайта»
+    только для источника «Интернет», всё остальное (загрузка лидов из
+    файла, автоматические записи) — «Система». Иначе лид, загруженный
+    из рекламного кабинета, выглядел бы как пришедший с сайта.
     """
 
     EXTERNAL = 'Заявка с сайта'
+    SYSTEM = 'Система'
 
     def get_attribute(self, instance):
         # Поле отдаёт пометку и тогда, когда сотрудника нет: без этого
         # DRF подставил бы None, не вызывая to_representation
-        return getattr(instance, 'created_by', None) or self.EXTERNAL
+        author = getattr(instance, 'created_by', None)
+        if author:
+            return author
+        source = getattr(instance, 'source', None)
+        return self.EXTERNAL if source == Application.ApplicationSource.INTERNET else self.SYSTEM
 
     def to_representation(self, value):
         if isinstance(value, str):
