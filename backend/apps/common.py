@@ -12,7 +12,38 @@
 разделов (см. документ 33, «Журналы изменений»).
 """
 
+from decimal import Decimal
+
 from rest_framework import serializers
+
+
+def excel_ready(frame):
+    """
+    Готовит таблицу к записи в Excel: числа должны остаться числами.
+
+    Денежные поля и площади Django отдаёт как ``Decimal``, а pandas
+    записывает ``Decimal`` в ячейку строкой. Excel считает такую ячейку
+    текстом: разделитель дробной части показывается точкой независимо от
+    языка системы, автосумма столбец не берёт, а формула по нему даёт
+    «#ЗНАЧ!». Поэтому столбцы из одних ``Decimal`` переводятся в числа
+    перед записью.
+
+    Столбец, где ``Decimal`` перемешан с текстом, не трогаем: там число не
+    подразумевалось. Пустые значения остаются пустыми.
+
+    :param frame: таблица pandas.
+    :return: та же таблица, пригодная для ``to_excel``.
+    """
+    import pandas as pd
+
+    for column in frame.columns:
+        values = frame[column]
+        if values.dtype != object:
+            continue
+        filled = values.dropna()
+        if len(filled) and all(isinstance(value, Decimal) for value in filled):
+            frame[column] = pd.to_numeric(values, errors='coerce')
+    return frame
 
 
 def employee_name(user):

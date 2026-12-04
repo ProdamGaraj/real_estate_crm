@@ -10,7 +10,7 @@ from rest_framework.views import APIView
 from decimal import Decimal, InvalidOperation
 from .models import PaymentLog
 from .models import Payment, PaymentType, BeneficiaryAccount
-from apps.common import format_field_change
+from apps.common import excel_ready, format_field_change
 from apps.deals.models import Deal, DealLog
 from apps.realty.models import Property
 from .serializers import (PaymentSerializer, PaymentRowSerializer, PaymentTypeSerializer,
@@ -189,7 +189,7 @@ class FinanceSummaryView(APIView):
             df = pd.DataFrame(data_for_df)
             response = HttpResponse(content_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
             response['Content-Disposition'] = f'attachment; filename=finance_summary_{group_by}.xlsx'
-            df.to_excel(response, index=False)
+            excel_ready(df).to_excel(response, index=False)
             return response
 
         response_data = {

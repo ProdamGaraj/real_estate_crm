@@ -24,7 +24,7 @@ from .serializers import (
 )
 from permissions.reference_scope import CompanyScopedReferenceMixin
 from .filters import ProjectFilter, BuildingFilter
-from apps.common import format_field_change
+from apps.common import excel_ready, format_field_change
 from .models import (
     Project, Building, BuildingType, Property, Layout, Discount, DiscountLog, BuildingLog, ProjectImage, BuildingImage
 )
@@ -364,6 +364,10 @@ class PropertyTemplateDownloadView(APIView):
             'Допустимые значения для "Статус"': statuses
         })
         output = io.BytesIO()
+        # Цены и площади приходят из базы как Decimal: без приведения к числу
+        # pandas запишет их строкой, и Excel покажет текст с точкой вместо
+        # разделителя по локали — формула по столбцу даст «#ЗНАЧ!»
+        excel_ready(df)
         with pd.ExcelWriter(output, engine='openpyxl') as writer:
             df.to_excel(writer, index=False, sheet_name='Объекты для загрузки')
             hints_df.to_excel(writer, index=False, sheet_name='Подсказки')
@@ -416,6 +420,9 @@ class PropertyUploadView(APIView):
             # Цены, отложенные до освобождения объекта, и применённые сразу
             price_deferred = 0
             price_applied = 0
+            # Пустая ячейка при «Специальная вставка -> умножить» превращается
+            # в 0: это артефакт Excel, а не намерение обнулить цену
+            pending_zeroed = 0
             skipped_empty = 0
             skipped_no_unit = 0
             skipped_duplicates = 0
@@ -465,8 +472,21 @@ class PropertyUploadView(APIView):
                 # вовсе, поэтому после отказа по договору объект уходил
                 # в продажу по цене до повышения
                 price_from_file = _read_excel_price(row, 'Стоимость', index, errors_list)
+                if price_from_file is not None and price_from_file <= 0:
+                    errors_list.append(
+                        f"Строка {index + 2}: цена «{price_from_file}» должна быть больше нуля — "
+                        f"не применена"
+                    )
+                    price_from_file = None
+
                 pending_from_file = _read_excel_price(
                     row, 'Ожидающая цена', index, errors_list)
+                if pending_from_file is not None and pending_from_file <= 0:
+                    # Умножение столбца в Excel превращает пустые ячейки в нули.
+                    # Принять такой ноль значило бы обнулить цену объекта,
+                    # поэтому он считается пустой ячейкой
+                    pending_zeroed += 1
+                    pending_from_file = None
 
                 property_data = {
                     'floor': int(floor_val) if pd.notna(floor_val) else 0,
@@ -589,6 +609,9 @@ class PropertyUploadView(APIView):
                     f'{skipped_duplicates} дубликатов, {skipped_in_deal} занятых '
                     f'(у них обновлена только цена)'
                 )
+            if pending_zeroed:
+                result_message += (f'. Нулей в столбце «Ожидающая цена»: {pending_zeroed} — '
+                                   f'считаны как пустые ячейки')
             if duplicates_in_file:
                 result_message += f'. ВНИМАНИЕ: В файле найдены дубликаты номеров объектов!'
             if errors_list:
@@ -607,6 +630,7 @@ class PropertyUploadView(APIView):
                     'skipped_in_deal': skipped_in_deal,
                     'price_applied': price_applied,
                     'price_deferred': price_deferred,
+                    'pending_zeroed': pending_zeroed,
                     'duplicates_in_file': duplicates_in_file[:20] if duplicates_in_file else [],  # Первые 20 дубликатов
                     'errors': errors_list[:10] if errors_list else []  # Первые 10 ошибок
                 }

@@ -9,6 +9,8 @@ from django.http import HttpResponse
 from django.db.models import Sum, Count, Q
 from datetime import datetime, timedelta
 import pandas as pd
+
+from apps.common import excel_ready
 import io
 import calendar
 from decimal import Decimal
@@ -198,7 +200,7 @@ def plan_template_download(request):
     df = pd.DataFrame(df_data)
     output = io.BytesIO()
     with pd.ExcelWriter(output, engine='openpyxl') as writer:
-        df.to_excel(writer, index=False, sheet_name='Plan')
+        excel_ready(df).to_excel(writer, index=False, sheet_name='Plan')
     output.seek(0)
     response = HttpResponse(output, content_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
     response['Content-Disposition'] = 'attachment; filename="plan_template.xlsx"'
@@ -393,7 +395,7 @@ def employee_plan_template_download(request):
     df = pd.DataFrame(df_data)
     output = io.BytesIO()
     with pd.ExcelWriter(output, engine='openpyxl') as writer:
-        df.to_excel(writer, index=False, sheet_name='Employee Plan')
+        excel_ready(df).to_excel(writer, index=False, sheet_name='Employee Plan')
     output.seek(0)
     response = HttpResponse(output, content_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
     response['Content-Disposition'] = 'attachment; filename="employee_plan_template.xlsx"'

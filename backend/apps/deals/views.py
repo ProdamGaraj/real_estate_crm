@@ -22,6 +22,8 @@ from apps.finances.models import Payment
 from apps.finances.currency import RateUnavailable, company_base_currency, cross_rate, money, stored_rate
 from apps.finances.services import cancel_unpaid_payments
 import pandas as pd
+
+from apps.common import excel_ready
 from django.http import HttpResponse
 from decimal import Decimal
 
@@ -87,7 +89,7 @@ class DealSummaryView(APIView):
             table.append(values)
         response = HttpResponse(content_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
         response['Content-Disposition'] = f'attachment; filename=deal_summary_{group_by}.xlsx'
-        pd.DataFrame(table, columns=headers).to_excel(response, index=False)
+        excel_ready(pd.DataFrame(table, columns=headers)).to_excel(response, index=False)
         return response
 
     def get(self, request, *args, **kwargs):

@@ -17,6 +17,7 @@ from decimal import Decimal
 
 import pandas as pd
 from django.contrib.auth import get_user_model
+from openpyxl import load_workbook
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.core.management import call_command
 from django.test import TestCase, override_settings
@@ -108,13 +109,39 @@ class PriceRaiseRoundTripTests(TestCase):
                        'Наличие отделки (TRUE/FALSE)', 'Описание'):
             self.assertIn(column, frame.columns)
 
-        # Цена и площадь приходят числами, а не текстом: иначе заказчик не
-        # смог бы умножить столбец на 1,15 формулой в Excel
-        for column in ('Стоимость', 'Площадь (кв.м)'):
-            self.assertTrue(pd.api.types.is_numeric_dtype(frame[column]),
-                            '%s пришёл как %s' % (column, frame[column].dtype))
         # Номера объектов — текст: «А-3,01» Excel числом не сделает
         self.assertEqual(frame['Номер объекта'].dtype, object)
+
+    def test_price_cells_are_numbers_not_text(self):
+        """
+        Ячейка с ценой должна быть числовой.
+
+        Decimal из базы pandas пишет строкой: Excel показывает такую ячейку
+        текстом с точкой вместо разделителя по локали, автосумма её не берёт,
+        а умножение столбца даёт «#ЗНАЧ!». Проверяется тип ячейки в самом
+        файле: чтение через pandas этого не ловит — оно само разбирает
+        строки в числа.
+        """
+        # Сначала загрузка, чтобы у занятых объектов появилась ожидающая цена
+        self.upload(self.raise_prices(self.download_template()))
+
+        response = self.api.get(
+            f'/api/projects/{self.project.id}/buildings/{self.building.id}/download-template/')
+        sheet = load_workbook(io.BytesIO(response.content))['Объекты для загрузки']
+        headers = [cell.value for cell in sheet[1]]
+
+        numeric = {'Площадь (кв.м)': 0, 'Стоимость': 0, 'Ожидающая цена': 0}
+        for row in sheet.iter_rows(min_row=2):
+            for cell in row:
+                column = headers[cell.column - 1]
+                if column in numeric and cell.value is not None:
+                    self.assertEqual(
+                        cell.data_type, 'n',
+                        '«%s» записан как %r (тип %s)' % (column, cell.value, cell.data_type))
+                    numeric[column] += 1
+        # Каждый из столбцов действительно проверен, а не пуст
+        for column, checked in numeric.items():
+            self.assertTrue(checked, 'столбец «%s» не содержал значений' % column)
 
     def test_free_units_get_the_new_price_and_occupied_ones_remember_it(self):
         response = self.upload(self.raise_prices(self.download_template()))
@@ -357,6 +384,45 @@ class PendingPriceColumnTests(PriceRaiseRoundTripTests):
         self.booked.refresh_from_db()
         self.assertEqual(self.free.price, self.expected('40500.00'))
         self.assertEqual(self.booked.pending_price, self.expected('42000.00'))
+
+    def test_zeros_from_excel_multiplication_do_not_wipe_prices(self):
+        """
+        «Специальная вставка -> умножить» превращает пустые ячейки в нули.
+
+        Для свободных объектов столбец «Ожидающая цена» пуст, и после
+        умножения всего столбца там окажутся нули. Принять такой ноль
+        значило бы обнулить цену объекта.
+        """
+        frame = self.download_template()
+        frame['Стоимость'] = frame['Стоимость'].apply(
+            lambda value: float(Decimal(str(value)) * RAISE))
+        # Так поступит Excel: пусто * 1,15 = 0
+        frame['Ожидающая цена'] = frame['Ожидающая цена'].fillna(0) * float(RAISE)
+        response = self.upload(frame)
+
+        self.free.refresh_from_db()
+        self.assertEqual(self.free.price, self.expected('40500.00'))
+        self.assertIsNone(self.free.pending_price)
+        self.assertEqual(response.data['details']['pending_zeroed'], 6)
+        self.assertIn('считаны как пустые ячейки', response.data['status'])
+
+    def test_zero_price_is_rejected_and_reported(self):
+        frame = self.download_template()
+        frame.loc[frame['Номер объекта'] == 'А-1,01', 'Стоимость'] = 0
+        response = self.upload(frame)
+
+        self.free.refresh_from_db()
+        self.assertEqual(self.free.price, Decimal('40500.00'))
+        self.assertTrue(
+            any('больше нуля' in error for error in response.data['details']['errors']),
+            response.data['details']['errors'])
+
+    def test_negative_price_is_rejected(self):
+        frame = self.download_template()
+        frame.loc[frame['Номер объекта'] == 'А-1,01', 'Стоимость'] = -5000
+        self.upload(frame)
+        self.free.refresh_from_db()
+        self.assertEqual(self.free.price, Decimal('40500.00'))
 
     def test_unreadable_pending_value_is_reported_and_price_still_applies(self):
         frame = self.raise_prices(self.download_template())

@@ -14,6 +14,7 @@ from .serializers import (
 )
 from .filters import ClientFilter, ApplicationFilter, MeetingFilter
 # Формулировка записи журнала — общая для всех разделов
+from apps.common import excel_ready
 from apps.common import format_field_change as _format_change
 from django.contrib.auth.models import User
 from .serializers import UserSerializer
@@ -138,7 +139,7 @@ class ApplicationSummaryView(APIView):
             df = pd.DataFrame(data_for_df)
             response = HttpResponse(content_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
             response['Content-Disposition'] = f'attachment; filename=application_summary_{group_by}.xlsx'
-            df.to_excel(response, index=False)
+            excel_ready(df).to_excel(response, index=False)
             return response
 
         response_data = {
@@ -256,7 +257,7 @@ class MeetingSummaryView(APIView):
             df = pd.DataFrame(data_for_df)
             response = HttpResponse(content_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
             response['Content-Disposition'] = f'attachment; filename=meeting_summary_{group_by}.xlsx'
-            df.to_excel(response, index=False)
+            excel_ready(df).to_excel(response, index=False)
             return response
 
         response_data = {
