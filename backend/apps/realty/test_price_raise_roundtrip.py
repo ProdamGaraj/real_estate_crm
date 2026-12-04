@@ -280,19 +280,27 @@ class PendingPriceColumnTests(PriceRaiseRoundTripTests):
     """
     Столбец «Ожидающая цена» в шаблоне.
 
-    Без него повторный подъём прайса файлом не работал: у занятого объекта
-    повышение копится в ожидающей цене, а в шаблон выгружалась текущая.
-    Умножив её второй раз, застройщик получал ровно ту цену, которая уже
-    записана ожидающей, и подъём по забронированным объектам не
-    состоялся бы — причём отчёт о загрузке об этом не сообщал.
+    Он нужен, чтобы повторный подъём прайса можно было посчитать: у занятого
+    объекта повышение копится в ожидающей цене, а «Стоимость» показывает ту,
+    что видна в каталоге. Новую цену считают от ожидающей, если она есть,
+    и записывают в «Стоимость» — цену объекту назначает только она.
+
+    Сам столбец при загрузке не читается. Короткое время загрузка применяла
+    «ту колонку, которую изменили», и это вышло боком: правило сравнивает
+    файл с базой, а не с выгруженным файлом, поэтому после удачной загрузки
+    столбец совпадал с базой, правило переключалось на «Стоимость» со старой
+    ценой, и повторная загрузка того же файла откатывала повышение.
     """
 
-    def raise_both_columns(self, frame):
-        """Как это сделает заказчик: выделил обе колонки с ценой и умножил."""
+    def raise_in_price_column(self, frame):
+        """Новая цена = (ожидающая, иначе текущая) x 1,15 — в «Стоимость»."""
         frame = frame.copy()
-        for column in ('Стоимость', 'Ожидающая цена'):
-            frame[column] = frame[column].apply(
-                lambda value: value if pd.isna(value) else float(Decimal(str(value)) * RAISE))
+        values = []
+        for _, row in frame.iterrows():
+            pending = row['Ожидающая цена']
+            base = Decimal(str(row['Стоимость'])) if pd.isna(pending) else Decimal(str(pending))
+            values.append(float(base * RAISE))
+        frame['Стоимость'] = values
         return frame
 
     def test_template_shows_the_pending_price(self):
@@ -309,13 +317,42 @@ class PendingPriceColumnTests(PriceRaiseRoundTripTests):
         free_row = frame[frame['Номер объекта'] == 'А-1,01'].iloc[0]
         self.assertTrue(pd.isna(free_row['Ожидающая цена']))
 
-    def test_second_raise_through_the_file_now_works(self):
-        self.upload(self.raise_prices(self.download_template()))
+    def test_uploading_the_same_file_twice_changes_nothing(self):
+        """
+        Так 04.12.2026 откатились цены всего дома.
+
+        Человек загружает файл повторно — потому что не увидел результата,
+        или по ошибке. Это не должно ничего менять.
+        """
+        prepared = self.raise_in_price_column(self.download_template())
+        self.upload(prepared)
+
+        self.free.refresh_from_db()
         self.booked.refresh_from_db()
+        after_first = (self.free.price, self.booked.price, self.booked.pending_price)
+
+        response = self.upload(prepared)
+
+        self.free.refresh_from_db()
+        self.booked.refresh_from_db()
+        self.assertEqual((self.free.price, self.booked.price, self.booked.pending_price),
+                         after_first)
+        self.assertEqual(response.data['details']['price_applied'], 0)
+        self.assertEqual(response.data['details']['price_deferred'], 0)
+
+    def test_raise_through_the_file_works_for_free_and_occupied(self):
+        self.upload(self.raise_in_price_column(self.download_template()))
+
+        self.free.refresh_from_db()
+        self.booked.refresh_from_db()
+        self.assertEqual(self.free.price, self.expected('40500.00'))
+        self.assertEqual(self.booked.price, Decimal('42000.00'))
         self.assertEqual(self.booked.pending_price, self.expected('42000.00'))
 
-        # Второй подъём: умножаем обе колонки
-        self.upload(self.raise_both_columns(self.download_template()))
+    def test_second_raise_counts_from_the_pending_price(self):
+        self.upload(self.raise_in_price_column(self.download_template()))
+        # Шаблон скачивается заново: у занятого объекта в нём уже есть ожидающая
+        self.upload(self.raise_in_price_column(self.download_template()))
 
         self.booked.refresh_from_db()
         self.assertEqual(self.booked.price, Decimal('42000.00'))
@@ -323,8 +360,8 @@ class PendingPriceColumnTests(PriceRaiseRoundTripTests):
                          (Decimal('42000.00') * RAISE * RAISE).quantize(Decimal('0.01')))
 
     def test_second_raise_reaches_the_buyer_after_release(self):
-        self.upload(self.raise_prices(self.download_template()))
-        self.upload(self.raise_both_columns(self.download_template()))
+        self.upload(self.raise_in_price_column(self.download_template()))
+        self.upload(self.raise_in_price_column(self.download_template()))
 
         self.booked.refresh_from_db()
         release_property(self.booked, actor=self.user, reason='бронь снята')
@@ -332,48 +369,48 @@ class PendingPriceColumnTests(PriceRaiseRoundTripTests):
         self.assertEqual(self.booked.price,
                          (Decimal('42000.00') * RAISE * RAISE).quantize(Decimal('0.01')))
 
-    def test_free_unit_is_raised_by_the_price_column_as_before(self):
-        self.upload(self.raise_both_columns(self.download_template()))
+    def test_pending_column_is_not_read_on_upload(self):
+        """Правка одного этого столбца ничего не меняет: цену назначает «Стоимость»."""
+        self.upload(self.raise_prices(self.download_template()))
+        self.sold.refresh_from_db()
+        before = self.sold.pending_price
+
+        frame = self.download_template()
+        frame.loc[frame['Номер объекта'] == 'А-1,05', 'Ожидающая цена'] = 999999
+        self.upload(frame)
+
+        self.sold.refresh_from_db()
+        self.assertEqual(self.sold.pending_price, before)
+        self.assertEqual(self.sold.price, Decimal('129425.00'))
+
+    def test_unchanged_template_does_not_wipe_a_pending_raise(self):
+        """
+        Скачать шаблон и загрузить его без правок — не должно ничего менять.
+
+        «Стоимость» выгружается равной текущей цене объекта. У занятого
+        объекта это цена до подъёма, а повышение ждёт в ожидающей цене:
+        приняв такое значение, система стёрла бы повышение.
+        """
+        self.upload(self.raise_prices(self.download_template()))
+        self.sold.refresh_from_db()
+        self.booked.refresh_from_db()
+        before = (self.sold.pending_price, self.booked.pending_price)
+
+        self.upload(self.download_template())
+
+        self.sold.refresh_from_db()
+        self.booked.refresh_from_db()
+        self.assertEqual((self.sold.pending_price, self.booked.pending_price), before)
+
+    def test_zeros_in_the_pending_column_are_harmless(self):
+        """«Специальная вставка -> умножить» делает из пустых ячеек нули."""
+        frame = self.raise_in_price_column(self.download_template())
+        frame['Ожидающая цена'] = frame['Ожидающая цена'].fillna(0) * float(RAISE)
+        self.upload(frame)
+
         self.free.refresh_from_db()
         self.assertEqual(self.free.price, self.expected('40500.00'))
         self.assertIsNone(self.free.pending_price)
-
-    def test_editing_only_the_price_column_still_works(self):
-        """Старый способ не сломался: ожидающую колонку можно не трогать."""
-        self.upload(self.raise_prices(self.download_template()))
-        self.sold.refresh_from_db()
-        self.assertEqual(self.sold.pending_price, self.expected('129425.00'))
-
-        frame = self.download_template()
-        frame.loc[frame['Номер объекта'] == 'А-1,05', 'Стоимость'] = 200000
-        self.upload(frame)
-
-        self.sold.refresh_from_db()
-        self.assertEqual(self.sold.pending_price, Decimal('200000.00'))
-
-    def test_editing_only_the_pending_column_wins(self):
-        self.upload(self.raise_prices(self.download_template()))
-        frame = self.download_template()
-        frame.loc[frame['Номер объекта'] == 'А-1,05', 'Ожидающая цена'] = 300000
-        self.upload(frame)
-
-        self.sold.refresh_from_db()
-        self.assertEqual(self.sold.price, Decimal('129425.00'))
-        self.assertEqual(self.sold.pending_price, Decimal('300000.00'))
-
-    def test_editing_both_columns_takes_the_pending_one_and_warns(self):
-        self.upload(self.raise_prices(self.download_template()))
-        frame = self.download_template()
-        mask = frame['Номер объекта'] == 'А-1,05'
-        frame.loc[mask, 'Стоимость'] = 111111
-        frame.loc[mask, 'Ожидающая цена'] = 222222
-        response = self.upload(frame)
-
-        self.sold.refresh_from_db()
-        self.assertEqual(self.sold.pending_price, Decimal('222222.00'))
-        self.assertTrue(
-            any('изменены обе колонки' in error for error in response.data['details']['errors']),
-            response.data['details']['errors'])
 
     def test_file_without_the_column_still_loads(self):
         """Файлы, скачанные до появления столбца, работают по-прежнему."""
@@ -384,27 +421,6 @@ class PendingPriceColumnTests(PriceRaiseRoundTripTests):
         self.booked.refresh_from_db()
         self.assertEqual(self.free.price, self.expected('40500.00'))
         self.assertEqual(self.booked.pending_price, self.expected('42000.00'))
-
-    def test_zeros_from_excel_multiplication_do_not_wipe_prices(self):
-        """
-        «Специальная вставка -> умножить» превращает пустые ячейки в нули.
-
-        Для свободных объектов столбец «Ожидающая цена» пуст, и после
-        умножения всего столбца там окажутся нули. Принять такой ноль
-        значило бы обнулить цену объекта.
-        """
-        frame = self.download_template()
-        frame['Стоимость'] = frame['Стоимость'].apply(
-            lambda value: float(Decimal(str(value)) * RAISE))
-        # Так поступит Excel: пусто * 1,15 = 0
-        frame['Ожидающая цена'] = frame['Ожидающая цена'].fillna(0) * float(RAISE)
-        response = self.upload(frame)
-
-        self.free.refresh_from_db()
-        self.assertEqual(self.free.price, self.expected('40500.00'))
-        self.assertIsNone(self.free.pending_price)
-        self.assertEqual(response.data['details']['pending_zeroed'], 6)
-        self.assertIn('считаны как пустые ячейки', response.data['status'])
 
     def test_zero_price_is_rejected_and_reported(self):
         frame = self.download_template()
@@ -424,15 +440,14 @@ class PendingPriceColumnTests(PriceRaiseRoundTripTests):
         self.free.refresh_from_db()
         self.assertEqual(self.free.price, Decimal('40500.00'))
 
-    def test_unreadable_pending_value_is_reported_and_price_still_applies(self):
-        frame = self.raise_prices(self.download_template())
-        # Столбец числовой: текст в него кладётся только после приведения типа
-        frame['Ожидающая цена'] = frame['Ожидающая цена'].astype(object)
-        frame.loc[frame['Номер объекта'] == 'А-1,01', 'Ожидающая цена'] = 'не число'
+    def test_unreadable_price_is_reported(self):
+        frame = self.raise_in_price_column(self.download_template())
+        frame['Стоимость'] = frame['Стоимость'].astype(object)
+        frame.loc[frame['Номер объекта'] == 'А-1,01', 'Стоимость'] = 'не число'
         response = self.upload(frame)
 
         self.free.refresh_from_db()
-        self.assertEqual(self.free.price, self.expected('40500.00'))
+        self.assertEqual(self.free.price, Decimal('40500.00'))
         self.assertTrue(
-            any('Ожидающая цена' in error for error in response.data['details']['errors']),
+            any('Стоимость' in error for error in response.data['details']['errors']),
             response.data['details']['errors'])

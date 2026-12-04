@@ -587,7 +587,7 @@ dl.qa dd{margin:6px 0 0;color:var(--ink-2);max-width:68ch}
           <tr><td>Стояк</td><td>Ixtiyoriy</td></tr>
           <tr><td>Площадь (кв.м)</td><td>Son, kasr qismi mumkin</td></tr>
           <tr><td>Стоимость</td><td>Probel va valyuta belgisisiz son, loyiha prays valyutasida. Hozir katalogda ko&lsquo;rinadigan narx</td></tr>
-          <tr><td>Ожидающая цена</td><td>Faqat band ob&lsquo;ektlarda to&lsquo;ldirilgan: ob&lsquo;ekt bo&lsquo;shaganda qo&lsquo;llanadigan narx. Bo&lsquo;sh — kutayotgan narx yo&lsquo;q</td></tr>
+          <tr><td>Ожидающая цена</td><td><b>Faqat ma&lsquo;lumot uchun, yuklashda o&lsquo;qilmaydi.</b> Band ob&lsquo;ektlarda to&lsquo;ldirilgan: ob&lsquo;ekt bo&lsquo;shaganda qo&lsquo;llanadigan narx. Bo&lsquo;sh — kutayotgan narx yo&lsquo;q</td></tr>
           <tr><td>Тип объекта</td><td>Kod: <code>APARTMENT</code>, <code>COMMERCIAL</code>, <code>PARKING</code>, <code>STORAGE</code>, <code>COTTAGE</code></td></tr>
           <tr><td>Статус</td><td>Faqat <code>SELECTION</code> yoki <code>RESERVE</code></td></tr>
           <tr><td>Название планировки</td><td>Bunday nomli plan bo&lsquo;lmasa, u avtomatik yaratiladi</td></tr>
@@ -610,19 +610,22 @@ dl.qa dd{margin:6px 0 0;color:var(--ink-2);max-width:68ch}
     </div>
 
     <h4>Narxlarni foizga ko&lsquo;tarish</h4>
-    <p>Praysni foizga to&lsquo;g&lsquo;ridan-to&lsquo;g&lsquo;ri faylda ko&lsquo;tarish mumkin: shablonni yuklab oling, narx bilan bog&lsquo;liq <b>ikkala</b> ustunni — «Стоимость» va «Ожидающая цена» — belgilang va kerakli koeffitsiyentga ko&lsquo;paytiring (Excelda bu «Maxsus joylashtirish → ko&lsquo;paytirish»). Faylni qaytadan yuklang.</p>
+    <p>Ob&lsquo;ektga narxni <b>faqat «Стоимость» ustuni</b> belgilaydi. «Ожидающая цена» ustuni ma&lsquo;lumot uchun chiqadi va yuklashda o&lsquo;qilmaydi — u qaysi narxdan hisoblashni ko&lsquo;rsatish uchun kerak.</p>
+    <p>Tartib shunday: shablonni yuklab oling va har bir qator uchun yangi narxni <b>kutayotgan narxdan, agar u to&lsquo;ldirilgan bo&lsquo;lsa, aks holda «Стоимость» dan</b> hisoblang, koeffitsiyentga ko&lsquo;paytiring va natijani <b>«Стоимость» ga</b> qo&lsquo;ying. Yordamchi ustunda hisoblab, so&lsquo;ng «Стоимость» ga faqat qiymatlarni joylashtirgan va yordamchi ustunni o&lsquo;chirgan qulay.</p>
     <div class="note">
-      <p><b>Nega ikkala ustunni ko&lsquo;paytirish kerak.</b> Bo&lsquo;sh ob&lsquo;ektda yangi narx «Стоимость» dan olinadi va darhol qo&lsquo;llanadi. Band ob&lsquo;ektda ko&lsquo;tarish «Ожидающая цена» da to&lsquo;planadi: katalogda u avvalgidek eski narxda turadi, yangisi esa bo&lsquo;shashini kutadi. Faqat «Стоимость» ni ko&lsquo;paytirsangiz, bron qilingan ob&lsquo;ektlar uchun ikkinchi marta aynan kutayotgan narx sifatida yozib qo&lsquo;yilgan raqamni olasiz — ular bo&lsquo;yicha ko&lsquo;tarish bo&lsquo;lmaydi.</p>
-      <p><b>Tizim siz o&lsquo;zgartirgan ustunni oladi.</b> «Стоимость» ni tahrirlasangiz — avvalgidek u ishlaydi. «Ожидающая цена» ni tahrirlasangiz — yangi narx u bo&lsquo;ladi. Ikkalasini ham o&lsquo;zgartirib, qiymatlar farq qilsa, «Ожидающая цена» qo&lsquo;llanadi, qator esa yuklash hisobotiga tushadi. Bo&lsquo;sh katak hech narsani o&lsquo;chirmaydi: rejalashtirilgan ko&lsquo;tarishni shunday bekor qilib bo&lsquo;lmaydi — buning uchun ob&lsquo;ekt kartochkasini oching.</p>
-      <p><b>Ilgari yuklab olingan fayllar avvalgidek ishlaydi.</b> Faylda «Ожидающая цена» ustuni bo&lsquo;lmasa, yuklash u paydo bo&lsquo;lgunga qadar qanday ishlagan bo&lsquo;lsa, shunday ishlaydi.</p>
-      <p><b>Ko&lsquo;paytirishdan keyingi nollar — bu normal holat.</b> «Maxsus joylashtirish → ko&lsquo;paytirish» bo&lsquo;sh kataklarni nolga aylantiradi, shuning uchun bo&lsquo;sh ob&lsquo;ektlarda «Ожидающая цена» ustunida nollar paydo bo&lsquo;ladi. Yuklash ularni bo&lsquo;sh katak deb hisoblaydi va narxni nolga tushirmaydi; ular nechta bo&lsquo;lgani yuklash hisobotida yoziladi. «Стоимость» ustunidagi nol yoki manfiy son esa xato: bunday qator hisobotga tushadi, ob&lsquo;ekt narxi o&lsquo;zgarmaydi.</p>
+      <p><b>Nega kutayotgan narxdan.</b> Band ob&lsquo;ektda ko&lsquo;tarish aynan unda to&lsquo;planadi: katalogda u eski narxda turadi, yangisi bo&lsquo;shashini kutadi. «Стоимость» dan hisoblasangiz, ikkinchi marta allaqachon kutayotgan narx sifatida yozib qo&lsquo;yilgan raqamni olasiz va bron qilingan ob&lsquo;ektlar bo&lsquo;yicha ko&lsquo;tarish bo&lsquo;lmaydi.</p>
+      <p><b>Tahrirlanmagan qator hech narsani o&lsquo;zgartirmaydi.</b> «Стоимость» ob&lsquo;ektning joriy narxiga teng qolgan bo&lsquo;lsa, yuklash qatorni tegilmagan deb hisoblaydi va kutayotgan narxga tegmaydi. Shuning uchun shablonni yuklab olib, o&lsquo;zgarishsiz qaytadan yuklash xavfsiz, ayni faylni takroran yuklash ham hech narsani buzmaydi.</p>
+      <p><b>«Стоимость» dagi nol va manfiy son — xato.</b> Bunday qator yuklash hisobotiga tushadi, ob&lsquo;ekt narxi o&lsquo;zgarmaydi.</p>
     </div>
-    <p>Excelda ko&lsquo;paytirish noqulay bo&lsquo;lsa yoki ob&lsquo;ektlar ko&lsquo;p bo&lsquo;lsa, xuddi shu ishni serverdagi buyruq bajaradi — u har bir ob&lsquo;ekt uchun to&lsquo;g&lsquo;ri asosni o&lsquo;zi oladi:</p>
+    <div class="warn">
+      <p><b>Faylda «Ожидающая цена» ni tahrirlamang.</b> Yuklash uni o&lsquo;qimaydi: vaqt ketadi, narxlar esa o&lsquo;zgarmaydi. «Maxsus joylashtirish → ko&lsquo;paytirish» dan keyin bu ustunda paydo bo&lsquo;ladigan nollar ham shu sababdan zararsiz.</p>
+    </div>
+    <p>Excelda hisoblash noqulay bo&lsquo;lsa yoki ob&lsquo;ektlar ko&lsquo;p bo&lsquo;lsa, xuddi shu ishni serverdagi buyruq bajaradi — u har bir ob&lsquo;ekt uchun to&lsquo;g&lsquo;ri asosni o&lsquo;zi oladi:</p>
     <pre><code>python manage.py raise_prices --building 26 --percent 15
 python manage.py raise_prices --building 26 --percent 15 --apply</code></pre>
     <p>Birinchi buyruq hech narsani o&lsquo;zgartirmaydi va nima bo&lsquo;lishini ko&lsquo;rsatadi: nechta ob&lsquo;ekt tegishli, nechta narx darhol qo&lsquo;llanadi, nechtasi kechiktiriladi va misollar. Ikkinchisi ko&lsquo;tarishni bajaradi. Sukut bo&lsquo;yicha <b>sotilmagan</b> ob&lsquo;ektlar olinadi — &laquo;Tanlov&raquo;, &laquo;Rezerv&raquo;, &laquo;Bron&raquo; va &laquo;Bitimda&raquo;; sotilganlar faqat aniq <code>--statuses SOLD</code> bilan qo&lsquo;shiladi. Bino o&lsquo;rniga butun majmuani ko&lsquo;rsatish mumkin: <code>--project &lt;ID&gt;</code>.</p>
     <div class="warn">
-      <p><b>Ko&lsquo;tarish takrorlashga chidamli emas — na fayl bilan, na buyruq bilan.</b> Bu tenglashtirish emas, ko&lsquo;tarish: har safar narx yana bir marta ko&lsquo;tariladi. Xato bilan ikki marta bajarsangiz, +15% o&lsquo;rniga +32,25% olasiz. Shuning uchun buyruqda avval sinov ishga tushirish, faylni esa bir marta yuklang.</p>
+      <p><b>Ko&lsquo;tarish takrorlashga chidamli emas — na fayl bilan, na buyruq bilan.</b> Bu tenglashtirish emas: har bir yangi hisob narxni yana ko&lsquo;taradi. Xato bilan ikki marta bajarsangiz, +15% o&lsquo;rniga +32,25% olasiz. Buyruqda buning uchun sinov ishga tushirish bor; faylni bir marta hisoblang (hisoblangan faylni qayta yuklash xavfsiz).</p>
       <p><b>To&lsquo;ldirgich narxli ob&lsquo;ektlar.</b> 1000 dan past narx deyarli aniq haqiqiy emas, undan foiz olish ma&lsquo;nosiz. Buyruq bunday ob&lsquo;ektlarni alohida ko&lsquo;rsatadi va <code>--skip-below 1000</code> kaliti bilan o&lsquo;tkazib yuboradi; fayl bilan yuklaganda ularning narxini qo&lsquo;lda to&lsquo;g&lsquo;rilang.</p>
     </div>
 
