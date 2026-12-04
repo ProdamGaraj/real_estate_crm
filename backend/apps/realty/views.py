@@ -37,6 +37,52 @@ from .serializers import (
 )
 
 
+def _read_excel_price(row, column, index, errors_list):
+    """
+    Цена из ячейки или None.
+
+    Нечитаемое значение не обрывает загрузку: строка попадает в отчёт,
+    а остальные объекты обновляются.
+    """
+    value = row.get(column)
+    if not pd.notna(value):
+        return None
+    try:
+        return Decimal(str(value)).quantize(Decimal('0.01'))
+    except (InvalidOperation, ValueError):
+        errors_list.append(
+            f"Строка {index + 2}: не удалось прочитать цену «{value}» в столбце «{column}»"
+        )
+        return None
+
+
+def _price_from_edited_column(prop, price_from_file, pending_from_file, index, errors_list):
+    """
+    Какую цену назначает файл: берётся та колонка, которую изменили.
+
+    В шаблоне две цены: «Стоимость» — та, что видна в каталоге, и
+    «Ожидающая цена» — та, что применится при освобождении занятого
+    объекта. Повышение у занятого объекта копится в ожидающей, поэтому
+    умножение только «Стоимости» дало бы цену, которая уже записана, и
+    подъём не состоялся бы. Сравнение с тем, что лежит в базе, отличает
+    изменённую колонку от выгруженной без правок.
+    """
+    if pending_from_file is None:
+        return price_from_file
+
+    latest = prop.pending_price if prop.pending_price is not None else prop.price
+    if pending_from_file == latest:
+        # Колонку не трогали — работает «Стоимость», как и раньше
+        return price_from_file
+
+    if price_from_file is not None and price_from_file != prop.price:
+        errors_list.append(
+            f"Строка {index + 2}: изменены обе колонки с ценой — взята «Ожидающая цена» "
+            f"({pending_from_file}), «Стоимость» ({price_from_file}) не применена"
+        )
+    return pending_from_file
+
+
 def _parse_excel_bool(value):
     """
     Разбор логического значения из Excel.
@@ -290,6 +336,10 @@ class PropertyTemplateDownloadView(APIView):
         header_map = {
             'unit_number': 'Номер объекта', 'floor': 'Этаж', 'entrance': 'Подъезд',
             'riser': 'Стояк', 'area': 'Площадь (кв.м)', 'price': 'Стоимость',
+            # Ожидающая цена выгружается рядом с текущей: у занятого объекта
+            # повышение копится именно в ней, и без этого столбца поднять
+            # прайс на процент файлом нельзя — умножать было бы нечего
+            'pending_price': 'Ожидающая цена',
             'property_type': 'Тип объекта', 'status': 'Статус',
             'layout__name': 'Название планировки',
             'has_finishing': 'Наличие отделки (TRUE/FALSE)', 'description': 'Описание',
@@ -408,22 +458,15 @@ class PropertyUploadView(APIView):
                 entrance_val = row.get('Подъезд')
                 riser_val = row.get('Стояк')
                 area_val = row.get('Площадь (кв.м)')
-                price_val = row.get('Стоимость')
-                
                 # Цена из файла не пишется в `price` напрямую: она проходит
                 # через `pending_price` и применяется, только когда объект
                 # свободен. Так новая цена сохраняется и у занятых объектов —
                 # раньше их пропускали, и новых цен по ним в базе не было
                 # вовсе, поэтому после отказа по договору объект уходил
                 # в продажу по цене до повышения
-                price_from_file = None
-                if pd.notna(price_val):
-                    try:
-                        price_from_file = Decimal(str(price_val)).quantize(Decimal('0.01'))
-                    except (InvalidOperation, ValueError):
-                        errors_list.append(
-                            f"Строка {index + 2}: не удалось прочитать цену «{price_val}»"
-                        )
+                price_from_file = _read_excel_price(row, 'Стоимость', index, errors_list)
+                pending_from_file = _read_excel_price(
+                    row, 'Ожидающая цена', index, errors_list)
 
                 property_data = {
                     'floor': int(floor_val) if pd.notna(floor_val) else 0,
@@ -468,10 +511,13 @@ class PropertyUploadView(APIView):
                         # У занятого объекта меняется только цена, и только
                         # в `pending_price`: площадь, этаж и планировку менять
                         # нельзя — по ним уже зафиксированы условия договора
+                        new_price = _price_from_edited_column(
+                            existing_property, price_from_file, pending_from_file,
+                            index, errors_list)
                         if existing_property.status not in allowed_statuses_from_excel:
                             skipped_in_deal += 1
                             if set_pending_price(
-                                existing_property, price_from_file, request.user,
+                                existing_property, new_price, request.user,
                                 note=f"Объект занят («{existing_property.get_status_display()}»), "
                                      f"цена применится при освобождении.",
                             ):
@@ -499,7 +545,7 @@ class PropertyUploadView(APIView):
                                 )
                         existing_property.updated_by = request.user
                         existing_property.save()
-                        set_pending_price(existing_property, price_from_file, request.user)
+                        set_pending_price(existing_property, new_price, request.user)
                         updated_count += 1
                     else:
                         if status_from_file not in allowed_statuses_from_excel:
@@ -512,7 +558,10 @@ class PropertyUploadView(APIView):
                             )
                             status_from_file = Property.PropertyStatus.SELECTION
                         property_data['status'] = status_from_file
-                        property_data['price'] = price_from_file if price_from_file is not None else 0
+                        # У нового объекта ожидающей цены быть не может:
+                        # если заполнена только она, это и есть его цена
+                        first_price = price_from_file if price_from_file is not None else pending_from_file
+                        property_data['price'] = first_price if first_price is not None else 0
                         Property.objects.create(
                             building=building,
                             unit_number=unit_number,
