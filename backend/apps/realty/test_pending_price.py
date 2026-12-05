@@ -22,7 +22,9 @@ from django.test import TestCase, override_settings
 from rest_framework.test import APIClient
 
 from apps.realty.models import Building, Project, Property, PropertyLog
-from apps.realty.services import apply_pending_price, property_is_free, release_property
+from apps.realty.services import (
+    apply_pending_price, property_is_free, release_property, set_pending_price,
+)
 from permissions.models import Company
 
 User = get_user_model()
@@ -138,6 +140,45 @@ class PendingPriceUploadTests(TestCase):
         free.refresh_from_db()
         self.assertIsNone(free.pending_price)
         self.assertFalse(PropertyLog.objects.filter(property=free).exists())
+
+    def test_removing_the_reserve_applies_the_pending_price_at_once(self):
+        """
+        Объект, который снова можно бронировать, не ждёт новой цены.
+
+        Снятие резерва — единственный переход в «Подбор» мимо
+        `release_property`. Без переноса объект продавался бы по цене
+        до подъёма, хотя новая цена для него уже записана.
+        """
+        unit = self.unit('А-1,10', '40000.00', Property.PropertyStatus.RESERVE)
+        set_pending_price(unit, Decimal('46000.00'), self.user)
+        unit.refresh_from_db()
+        self.assertEqual(unit.price, Decimal('40000.00'))
+
+        response = self.api.patch(
+            f'/api/projects/{self.project.id}/buildings/{self.building.id}'
+            f'/properties/{unit.id}/',
+            {'status': Property.PropertyStatus.SELECTION}, format='json')
+        self.assertEqual(response.status_code, 200, response.data)
+
+        unit.refresh_from_db()
+        self.assertEqual(unit.status, Property.PropertyStatus.SELECTION)
+        self.assertEqual(unit.price, Decimal('46000.00'))
+        self.assertIsNone(unit.pending_price)
+
+    def test_booked_unit_is_not_touched_by_an_edit_of_its_card(self):
+        """Правка карточки занятого объекта ожидающую цену не применяет."""
+        unit = self.unit('А-1,11', '40000.00', Property.PropertyStatus.BOOKING)
+        set_pending_price(unit, Decimal('46000.00'), self.user)
+
+        response = self.api.patch(
+            f'/api/projects/{self.project.id}/buildings/{self.building.id}'
+            f'/properties/{unit.id}/',
+            {'description': 'вид во двор'}, format='json')
+        self.assertEqual(response.status_code, 200, response.data)
+
+        unit.refresh_from_db()
+        self.assertEqual(unit.price, Decimal('40000.00'))
+        self.assertEqual(unit.pending_price, Decimal('46000.00'))
 
     def test_apply_pending_price_without_pending_does_nothing(self):
         free = self.unit('А-1,09', '40500.00')

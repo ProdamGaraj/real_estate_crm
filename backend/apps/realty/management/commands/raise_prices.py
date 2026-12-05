@@ -11,7 +11,9 @@
 Поэтому основанием берётся ожидающая цена, если она есть, иначе текущая.
 Дальше — как при загрузке прайса: свободному объекту цена применяется
 сразу, занятому ложится в ожидающие и применится при освобождении,
-когда снимут бронь или расторгнут договор.
+когда снимут бронь или расторгнут договор. Проданные входят в подъём
+наравне с остальными: их цена не меняется, но ожидающая записывается,
+иначе расторжение вернёт объект в продажу по цене до подъёма.
 
     python manage.py raise_prices --building 26 --percent 15
     python manage.py raise_prices --building 26 --percent 15 --apply
@@ -29,10 +31,12 @@ from django.db import transaction
 from apps.realty.models import Building, Project, Property
 from apps.realty.services import apply_pending_prices_bulk, set_pending_price
 
-# По умолчанию поднимаем всё, кроме проданного: у проданного объекта цена
-# зафиксирована договором, а вернётся он в продажу через расторжение —
-# тогда и применится ожидающая цена, если её записать отдельно
-NOT_SOLD = ['SELECTION', 'RESERVE', 'BOOKING', 'IN_DEAL']
+# По умолчанию поднимаем все статусы, проданные в том числе. Цену
+# проданного объекта подъём не меняет — она зафиксирована договором, — но
+# записывает ему ожидающую цену. Без неё расторжение договора возвращает
+# объект в продажу по цене до подъёма: 05.12.2026 так вернулся A-2,28
+# по 18 630 вместо 21 424,50, и заказчик это заметил.
+ALL_STATUSES = [code for code, _ in Property.PropertyStatus.choices]
 
 # Цена ниже этого порога — почти наверняка заполнитель (на проде есть
 # объекты по 1.00). Команда их не пропускает, но показывает отдельно
@@ -48,8 +52,11 @@ class Command(BaseCommand):
         parser.add_argument('--project', type=int, help='ID ЖК (все его дома)')
         parser.add_argument('--percent', type=Decimal, required=True,
                             help='На сколько процентов поднять, например 15')
-        parser.add_argument('--statuses', nargs='+', default=NOT_SOLD,
-                            help=f'Статусы объектов (по умолчанию непроданные: {" ".join(NOT_SOLD)})')
+        parser.add_argument('--statuses', nargs='+', default=ALL_STATUSES,
+                            help='Статусы объектов (по умолчанию все: '
+                                 f'{" ".join(ALL_STATUSES)}). Сузить список стоит только '
+                                 'с пониманием: объект, оставшийся без новой цены, вернётся '
+                                 'в продажу по старой')
         parser.add_argument('--skip-below', type=Decimal, default=None,
                             help='Не трогать объекты дешевле этой цены')
         parser.add_argument('--apply', action='store_true',

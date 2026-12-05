@@ -28,7 +28,10 @@ from apps.common import excel_ready, format_field_change
 from .models import (
     Project, Building, BuildingType, Property, Layout, Discount, DiscountLog, BuildingLog, ProjectImage, BuildingImage
 )
-from .services import apply_pending_prices_bulk, set_pending_price
+from apps.deals.occupancy import OCCUPIED_STATUSES
+from .services import (
+    apply_pending_price, apply_pending_prices_bulk, property_is_free, set_pending_price,
+)
 from .serializers import (
     ProjectListSerializer, ProjectDetailSerializer,
     BuildingSerializer, BuildingCardSerializer, BuildingTypeSerializer,  # <-- Добавьте BuildingMiniSerializer
@@ -883,6 +886,24 @@ class LayoutBulkUploadView(APIView):
 class PropertyDetailView(generics.RetrieveUpdateAPIView):
     serializer_class = PropertyDetailSerializer
     permission_classes = [IsAuthenticated, PropertyPermission]
+
+    def perform_update(self, serializer):
+        """
+        Свободный объект не должен ждать новую цену.
+
+        Снятие резерва — единственный переход в «Подбор» мимо
+        `release_property`: статусы брони и сделки руками не меняются,
+        а загрузка прайса переносит цены сама. Без этого объект, который
+        снова можно бронировать, продавался бы по цене до подъёма.
+        """
+        instance = serializer.save()
+        # Два условия, как в массовом переносе цен: статус не из занятых
+        # и за объектом нет живой брони или сделки. Одного
+        # `property_is_free` мало — он смотрит на брони и сделки, но не на
+        # статус, и при расхождении между ними перенёс бы цену занятому
+        if instance.status not in OCCUPIED_STATUSES and property_is_free(instance):
+            apply_pending_price(instance, self.request.user,
+                                reason='объект снова доступен для брони')
 
     def get_queryset(self):
         building_pk = self.kwargs['building_pk']

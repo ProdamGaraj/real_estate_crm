@@ -93,19 +93,39 @@ class RaisePricesTests(TestCase):
         self.assertEqual(booked.price, Decimal('52900.00'))
         self.assertIsNone(booked.pending_price)
 
-    def test_sold_unit_is_not_touched_by_default(self):
-        sold = self.unit('А-1,05', '129425.00', Property.PropertyStatus.SOLD)
-        self.raise_prices()
-        sold.refresh_from_db()
-        self.assertEqual(sold.price, Decimal('129425.00'))
-        self.assertIsNone(sold.pending_price)
+    def test_sold_unit_is_raised_by_default(self):
+        """
+        Ради этого статус и включён по умолчанию.
 
-    def test_sold_unit_can_be_included_on_purpose(self):
+        Цена проданного объекта не меняется — она зафиксирована договором, —
+        но ожидающая записывается: без неё расторжение вернуло бы объект
+        в продажу по цене до подъёма.
+        """
         sold = self.unit('А-1,05', '100000.00', Property.PropertyStatus.SOLD)
-        self.raise_prices(statuses=['SOLD'])
+        self.raise_prices()
         sold.refresh_from_db()
         self.assertEqual(sold.price, Decimal('100000.00'))
         self.assertEqual(sold.pending_price, Decimal('115000.00'))
+
+    def test_terminated_deal_returns_the_unit_at_the_raised_price(self):
+        sold = self.unit('А-1,05', '100000.00', Property.PropertyStatus.SOLD)
+        self.raise_prices()
+
+        sold.refresh_from_db()
+        release_property(sold, actor=None, reason='договор расторгнут')
+        sold.refresh_from_db()
+        self.assertEqual(sold.status, Property.PropertyStatus.SELECTION)
+        self.assertEqual(sold.price, Decimal('115000.00'))
+        self.assertIsNone(sold.pending_price)
+
+    def test_sold_unit_can_be_excluded_on_purpose(self):
+        sold = self.unit('А-1,05', '100000.00', Property.PropertyStatus.SOLD)
+        free = self.unit('А-1,09', '40000.00', Property.PropertyStatus.SELECTION)
+        self.raise_prices(statuses=['SELECTION', 'RESERVE', 'BOOKING', 'IN_DEAL'])
+        sold.refresh_from_db()
+        free.refresh_from_db()
+        self.assertIsNone(sold.pending_price)
+        self.assertEqual(free.price, Decimal('46000.00'))
 
     # ─────────────────────────── частности ───────────────────────────
 
