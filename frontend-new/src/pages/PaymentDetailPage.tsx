@@ -63,7 +63,15 @@ export default function PaymentDetailPage() {
 
   const returnPaymentMutation = useMutation({
     mutationFn: markPaymentAsReturned,
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['payment', paymentId] })
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['payment', paymentId] });
+      queryClient.invalidateQueries({ queryKey: ['payments'] });
+      queryClient.invalidateQueries({ queryKey: ['paymentTotals'] });
+      // Последний возврат по расторгнутой сделке освобождает объект
+      // и применяет к нему новую цену
+      queryClient.invalidateQueries({ queryKey: ['building'] });
+      queryClient.invalidateQueries({ queryKey: ['propertyBookingQueue'] });
+    },
   });
 
   // Подтверждение — как в графике сделки: одним щелчком платёж становился «Оплачен»

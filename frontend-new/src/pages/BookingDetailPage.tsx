@@ -49,6 +49,10 @@ export default function BookingDetailPage() {
     queryClient.invalidateQueries({ queryKey: ['booking', bookingId] });
     queryClient.invalidateQueries({ queryKey: ['bookings'] });
     queryClient.invalidateQueries({ queryKey: ['bookingSummary'] });
+    // Снятие брони освобождает объект и применяет к нему новую цену —
+    // шахматка и очередь броней устарели
+    queryClient.invalidateQueries({ queryKey: ['building'] });
+    queryClient.invalidateQueries({ queryKey: ['propertyBookingQueue'] });
   };
 
   const onError = (error: unknown) => alert(extractApiError(error, t('errors.error_occurred')));

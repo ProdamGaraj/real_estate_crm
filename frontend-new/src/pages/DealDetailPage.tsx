@@ -584,6 +584,11 @@ export default function DealDetailPage() {
                   setCancellationModalOpen(false);
                   await queryClient.invalidateQueries({ queryKey: ['deal', dealId] });
                   await queryClient.refetchQueries({ queryKey: ['deal', dealId] });
+                  // Объект вернулся в продажу и подорожал: без сброса шахматка
+                  // и карточка объекта показывали бы прежнюю цену, и менеджер
+                  // продал бы его по ней
+                  queryClient.invalidateQueries({ queryKey: ['building'] });
+                  queryClient.invalidateQueries({ queryKey: ['propertyBookingQueue'] });
               }}
               deal={deal}
           />
