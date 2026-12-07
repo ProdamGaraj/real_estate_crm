@@ -230,9 +230,17 @@ def get_filtered_queryset(user, queryset, resource_type, max_scope=None):
         # Встреча видна если пользователь - создатель ИЛИ исполнитель
         elif resource_type == 'MEETING':
             if has_company_view and profile.company:
-                # Встреча видна если creator или executor из этой компании
-                filters |= Q(creator__profile__company=profile.company)
-                filters |= Q(executor__profile__company=profile.company)
+                # Прежде всего — собственная компания встречи. Без этого
+                # встреча компании, заведённая администратором, ей не
+                # показывалась, а при переводе сотрудника его встречи
+                # уезжали за ним в новую компанию
+                filters |= Q(company=profile.company)
+                # Встреча видна если creator или executor из этой компании:
+                # остаётся для записей, где компания не проставлена
+                filters |= Q(company__isnull=True,
+                             creator__profile__company=profile.company)
+                filters |= Q(company__isnull=True,
+                             executor__profile__company=profile.company)
             
             if has_department_view and profile.department:
                 # Встреча видна если creator или executor из этого отдела

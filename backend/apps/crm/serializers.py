@@ -718,6 +718,30 @@ class ApplicationDetailSerializer(serializers.ModelSerializer):
             raise serializers.ValidationError('Клиент не найден или недоступен.')
         return value
 
+    def validate_interested_projects(self, value):
+        """
+        Интересующие ЖК — только доступные пользователю.
+
+        Поле принимало любой ЖК по идентификатору: в заявку компании А
+        попадал проект компании Б, а вместе с ним — его название в выдаче
+        и чужие цифры в отчётах по проектам.
+        """
+        if not value:
+            return value
+        from apps.realty.models import Project
+        from apps.realty.views import _filter_by_company_scope
+
+        user = self.context['request'].user
+        ids = [project.pk for project in value]
+        allowed = set(_filter_by_company_scope(
+            user, Project.objects.filter(pk__in=ids), 'company', 'PROJECT'
+        ).values_list('pk', flat=True))
+        denied = sorted(set(ids) - allowed)
+        if denied:
+            raise serializers.ValidationError(
+                'Проекты %s не найдены или недоступны.' % denied)
+        return value
+
     def create(self, validated_data):
         validated_data['client_id'] = validated_data.pop('client_id')
         return super().create(validated_data)

@@ -153,6 +153,43 @@ class TaskSerializer(serializers.ModelSerializer):
                 raise serializers.ValidationError("Исполнитель не принадлежит вашей компании.")
         return value
     
+    def validate_watcher_ids(self, value):
+        """
+        Наблюдатели — только из своей компании.
+
+        Наблюдатель входит в фильтр видимости задач (`Q(watchers=user)`),
+        поэтому сотрудник чужой компании, добавленный в наблюдатели, начинал
+        видеть задачу целиком — с описанием и комментариями. Список ставился
+        через `watchers.set()` вообще без проверок.
+        """
+        if not value:
+            return value
+
+        request_user = self.context['request'].user
+        if request_user.is_superuser:
+            return value
+        request_profile = getattr(request_user, 'profile', None)
+        if request_profile is None or request_profile.is_system_admin:
+            return value
+        if not request_profile.company:
+            return value
+
+        watchers = User.objects.filter(id__in=value).select_related('profile')
+        found = {user.pk for user in watchers}
+        missing = sorted(set(value) - found)
+        if missing:
+            raise serializers.ValidationError('Пользователи не найдены: %s.' % missing)
+
+        foreign = sorted(
+            user.pk for user in watchers
+            if getattr(user, 'profile', None) is None
+            or user.profile.company_id != request_profile.company_id
+        )
+        if foreign:
+            raise serializers.ValidationError(
+                'Наблюдатели %s не принадлежат вашей компании.' % foreign)
+        return value
+
     def validate(self, data):
         """Общая валидация"""
         # Проверка подзадачи

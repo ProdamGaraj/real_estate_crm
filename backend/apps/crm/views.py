@@ -37,6 +37,7 @@ from permissions.permissions import (
     ReportPermission, DashboardPermission, SettingsPermission, UserPermission,
     HasPartnerCreateApplicationScope, ApplicationStatusPermission
 )
+from permissions.reference_scope import company_for_new_record
 from permissions.backends import get_filtered_queryset, get_user_max_scope, can_user_perform_action
 from permissions.reference_scope import CompanyScopedReferenceMixin, scope_reference_queryset
 
@@ -475,11 +476,11 @@ class ClientListView(generics.ListCreateAPIView):
         return ClientListSerializer
 
     def perform_create(self, serializer):
-        # Определяем компанию из профиля пользователя
-        company = None
-        if hasattr(self.request.user, 'profile') and self.request.user.profile.company:
-            company = self.request.user.profile.company
-        client_instance = serializer.save(created_by=self.request.user, company=company)
+        # Компания своя, но системный администратор может указать её явно
+        # (`company` в запросе). Иначе его клиенты оседали в служебной
+        # компании и рабочей компании были не видны
+        client_instance = serializer.save(
+            created_by=self.request.user, company=company_for_new_record(self.request))
 
         # Встреча при регистрации клиента больше не создаётся.
         # Регистрация карточки — не встреча: такие записи («Системой», с
@@ -603,10 +604,14 @@ class ApplicationListView(generics.ListCreateAPIView):
         return ApplicationListSerializer
 
     def perform_create(self, serializer):
-        # Определяем компанию из профиля пользователя
-        company = None
-        if hasattr(self.request.user, 'profile') and self.request.user.profile.company:
-            company = self.request.user.profile.company
+        # Компания заявки — компания её клиента: заявка живёт там же, где
+        # карточка. Прежде бралась из профиля автора, и заявка администратора
+        # по клиенту другой компании уходила в его собственную
+        client = serializer.validated_data.get('client')
+        if client is None:
+            client_id = serializer.validated_data.get('client_id')
+            client = Client.objects.filter(pk=client_id).first() if client_id else None
+        company = getattr(client, 'company', None) or company_for_new_record(self.request)
         # Всегда записываем created_by
         instance = serializer.save(created_by=self.request.user, company=company)
 
@@ -846,10 +851,13 @@ class MeetingListCreateView(generics.ListCreateAPIView):
         return get_filtered_queryset(self.request.user, queryset, 'MEETING')
 
     def perform_create(self, serializer):
-        # Определяем компанию из профиля пользователя
-        company = None
-        if hasattr(self.request.user, 'profile') and self.request.user.profile.company:
-            company = self.request.user.profile.company
+        # Компания встречи — компания её клиента, как и у заявки.
+        # Клиент приходит полем `client_id`, поэтому берём оба написания
+        client = serializer.validated_data.get('client')
+        if client is None:
+            client_id = serializer.validated_data.get('client_id')
+            client = Client.objects.filter(pk=client_id).first() if client_id else None
+        company = getattr(client, 'company', None) or company_for_new_record(self.request)
         serializer.save(creator=self.request.user, company=company)
 
 

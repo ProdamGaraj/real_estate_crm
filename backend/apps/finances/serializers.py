@@ -106,11 +106,34 @@ class PaymentSerializer(serializers.ModelSerializer):
             'booking', 'is_booking_fee',
         ]
         # Исходный ввод заполняет сервер при пересчёте графика, а не клиент
+        # `deal` сервер проставляет сам при создании графика. В запросе поле
+        # молча игнорировалось, а ответ приходил 200 — тот же обман, что был
+        # с компанией проекта: «ОК» без изменений
         read_only_fields = ['created_at', 'status_display', 'client', 'status', 'booking',
-                            'entered_amount', 'entered_currency', 'entered_rate']
+                            'deal', 'entered_amount', 'entered_currency', 'entered_rate']
 
     def get_is_booking_fee(self, obj):
         return obj.booking_id is not None
+
+    def validate_responsible_employee_id(self, value):
+        """
+        Ответственный — сотрудник своей компании.
+
+        Рядом стоящие `payment_type_id` и `beneficiary_account_id`
+        проверяются, а это поле принимало любого пользователя системы.
+        """
+        if value is None:
+            return value
+        request_user = self.context['request'].user
+        if request_user.is_superuser:
+            return value
+        profile = getattr(request_user, 'profile', None)
+        if profile is None or profile.is_system_admin or not profile.company:
+            return value
+        employee_profile = getattr(value, 'profile', None)
+        if employee_profile is None or employee_profile.company_id != profile.company_id:
+            raise serializers.ValidationError('Сотрудник не принадлежит вашей компании.')
+        return value
 
     def validate_payment_type_id(self, value):
         """Тип платежа — своей компании или общесистемный."""
