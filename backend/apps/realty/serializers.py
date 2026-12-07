@@ -464,12 +464,42 @@ class ProjectDetailSerializer(serializers.ModelSerializer):
     class Meta:
         model = Project
         fields = '__all__'
-        read_only_fields = ['created_by', 'updated_by', 'created_at', 'updated_at', 'company']
-    
+        read_only_fields = ['created_by', 'updated_by', 'created_at', 'updated_at']
+
     def validate_company(self, value):
-        """Компания обязательна при создании проекта."""
+        """
+        Компания проекта: обязательна при создании, меняется с оговорками.
+
+        Раньше поле стояло в `read_only_fields`, и DRF молча выбрасывал его
+        из запроса: страница отвечала 200, а компания оставалась прежней.
+        """
         if value is None and not self.instance:
             raise serializers.ValidationError("Необходимо указать компанию для проекта.")
+        if self.instance is None or value == self.instance.company:
+            return value
+
+        # Импорт внутри метода: views импортирует этот модуль, на уровне
+        # файла получилась бы кольцевая зависимость
+        from .views import sees_all_companies
+
+        request = self.context.get('request')
+        if not sees_all_companies(getattr(request, 'user', None), 'PROJECT'):
+            raise serializers.ValidationError(
+                'Передать проект другой компании может только тот, кто видит обе компании.')
+
+        # Сделки и брони остались бы у прежней компании, а объекты ушли бы
+        # к новой: отчёты и доступы разошлись бы необратимо
+        from apps.deals.models import Booking, Deal
+
+        deals = Deal.objects.filter(
+            property__building__project=self.instance).exclude(company=value).count()
+        bookings = Booking.objects.filter(
+            property__building__project=self.instance).exclude(company=value).count()
+        if deals or bookings:
+            raise serializers.ValidationError(
+                'По проекту есть записи другой компании: сделок %s, броней %s. '
+                'Передать его нельзя — они остались бы у прежней компании.'
+                % (deals, bookings))
         return value
 
 class PublicImageLayoutSerializer(serializers.ModelSerializer):

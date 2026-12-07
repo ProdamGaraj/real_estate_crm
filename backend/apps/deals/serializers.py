@@ -17,6 +17,33 @@ from apps.crm.serializers import ClientListSerializer
 from apps.realty.serializers import PropertyListSerializer, DiscountListSerializer
 # ИСПРАВЛЕНИЕ: Удаляем импорт PaymentSerializer отсюда
 
+def validate_client_matches_property(client, property_obj):
+    """
+    Клиент и объект должны принадлежать одной компании.
+
+    Клиент и объект проверяются по отдельности — каждый на доступность
+    пользователю. У администратора доступно всё, поэтому связка «клиент
+    одной компании + объект другой» проходила обе проверки: бронь и сделка
+    уходили клиенту компании, которая этот дом даже не видит, а отчёты
+    и права расходились с данными.
+
+    Пустая компания у клиента или у проекта ничего не запрещает: такие
+    записи есть с прежних времён, и ломать работу с ними эта проверка
+    не должна.
+    """
+    if client is None or property_obj is None:
+        return
+    building = getattr(property_obj, 'building', None)
+    project = getattr(building, 'project', None)
+    owner = getattr(project, 'company', None)
+    if owner is None or client.company_id is None or client.company_id == owner.pk:
+        return
+    raise serializers.ValidationError({'client': (
+        'Клиент «%s» относится к компании «%s», а объект — к «%s». '
+        'Оформить на него этот объект нельзя.'
+        % (client.full_name, client.company.name if client.company else '—', owner.name))})
+
+
 class DealCreateSerializer(serializers.ModelSerializer):
     """
     Сериализатор для создания новой сделки.
@@ -75,6 +102,7 @@ class DealCreateSerializer(serializers.ModelSerializer):
             raise serializers.ValidationError({
                 'application': 'Заявка оформлена на другого клиента.'
             })
+        validate_client_matches_property(client, data.get('property'))
         return data
 
     def validate_client(self, value):
@@ -161,6 +189,7 @@ class BookingCreateSerializer(serializers.ModelSerializer):
         client = data.get('client')
         if application and client and application.client_id != client.pk:
             raise serializers.ValidationError({'application': 'Заявка оформлена на другого клиента.'})
+        validate_client_matches_property(client, data.get('property'))
         return data
 
 

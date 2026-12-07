@@ -80,3 +80,15 @@ def property_holder(property_obj):
     if refund is not None:
         return 'refund', refund
     return None, None
+
+def company_of_property(property_obj):
+    """
+    Компания, которой принадлежит объект, — через дом и проект.
+
+    Сделку и бронь записывают на эту компанию: она продаёт объект, её
+    настройки задают взнос за бронь и валюту договора. Прежде компания
+    бралась из профиля создателя, и записи администратора уходили не туда.
+    """
+    building = getattr(property_obj, 'building', None)
+    project = getattr(building, 'project', None)
+    return getattr(project, 'company', None)

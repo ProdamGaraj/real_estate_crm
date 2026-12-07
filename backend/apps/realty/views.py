@@ -76,6 +76,28 @@ def _parse_excel_bool(value):
     return text in {'true', 'да', 'yes', '1', 'есть', '+', 'y'}
 
 
+def sees_all_companies(user, resource_type=None):
+    """
+    Видит ли пользователь данные всех компаний.
+
+    Те же три условия, по которым `_filter_by_company_scope` отдаёт выборку
+    целиком. Вынесено отдельно, потому что права нужны не только на чтение:
+    передать проект другой компании может лишь тот, кто обе компании видит, —
+    иначе сотрудник уводил бы проект из своей компании в чужую.
+    """
+    if user is None or not user.is_authenticated:
+        return False
+    if user.is_superuser:
+        return True
+    profile = getattr(user, 'profile', None)
+    if profile is None or not profile.is_active or profile.is_deleted:
+        return False
+    if profile.is_system_admin:
+        return True
+    return bool(resource_type
+                and profile.has_permission_for_action('VIEW', resource_type, 'SYSTEM'))
+
+
 def _filter_by_company_scope(user, queryset, company_field='company', resource_type=None):
     """
     Фильтрация queryset по доступным компаниям пользователя (scope-aware).

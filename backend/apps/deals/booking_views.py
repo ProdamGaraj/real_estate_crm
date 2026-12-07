@@ -18,6 +18,7 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from apps.deals.occupancy import company_of_property
 from apps.realty.models import Property
 from permissions.backends import can_user_perform_action, get_filtered_queryset
 from permissions.permissions import BookingPermission, ReportPermission, SettingsPermission
@@ -75,10 +76,15 @@ class BookingListView(generics.ListCreateAPIView):
         serializer = BookingCreateSerializer(data=request.data, context=self.get_serializer_context())
         serializer.is_valid(raise_exception=True)
 
-        company = None
-        profile = getattr(request.user, 'profile', None)
-        if profile is not None and profile.company:
-            company = profile.company
+        # Компания сделки — та, которой принадлежит объект, а не та, что
+        # указана в профиле создателя. Иначе сделка администратора по чужому
+        # дому уходила в его собственную компанию: сотрудники компании-владельца
+        # её не видели, а взнос за бронь и валюта брались из чужих настроек.
+        # На 07.12.2026 так разошлись 13 сделок и 129 броней.
+        company = company_of_property(serializer.validated_data['property'])
+        if company is None:
+            profile = getattr(request.user, 'profile', None)
+            company = profile.company if profile is not None else None
 
         try:
             with transaction.atomic():

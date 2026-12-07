@@ -16,7 +16,7 @@ from rest_framework import serializers
 from .booking import (
     BookingError, attach_booking_to_deal, cancel_booking_of_deal, cancel_queue, resettle_property,
 )
-from .occupancy import property_holder
+from .occupancy import company_of_property, property_holder
 from .filters import DealFilter
 from apps.finances.models import Payment
 from apps.finances.currency import RateUnavailable, company_base_currency, cross_rate, money, stored_rate
@@ -279,10 +279,15 @@ class DealListView(generics.ListCreateAPIView):
     def perform_create(self, serializer, property_instance=None, booking=None):
         if property_instance is None:
             property_instance = serializer.validated_data['property']
-        # Определяем компанию из профиля пользователя
-        company = None
-        if hasattr(self.request.user, 'profile') and self.request.user.profile.company:
-            company = self.request.user.profile.company
+        # Компания сделки — та, которой принадлежит объект, а не та, что
+        # указана в профиле создателя. Иначе сделка администратора по чужому
+        # дому уходила в его собственную компанию: сотрудники компании-владельца
+        # её не видели, а взнос за бронь и валюта брались из чужих настроек.
+        # На 07.12.2026 так разошлись 13 сделок и 129 броней.
+        company = company_of_property(property_instance)
+        if company is None:
+            profile = getattr(self.request.user, 'profile', None)
+            company = profile.company if profile is not None else None
 
         # Цена сделки — цена брони, зафиксированная при её активации: прайс
         # мог подняться, пока бронь действовала, но с клиентом договорились
