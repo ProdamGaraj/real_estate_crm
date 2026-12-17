@@ -131,7 +131,7 @@ def password_reset_request(request):
         "message": "Инструкции по восстановлению пароля отправлены на email"
     }
     """
-    email = request.data.get('email')
+    email = str(request.data.get('email') or '').strip()
     
     if not email:
         return Response(
@@ -139,56 +139,57 @@ def password_reset_request(request):
             status=status.HTTP_400_BAD_REQUEST
         )
     
-    # Ищем пользователя по email
-    try:
-        user = User.objects.get(email=email, is_active=True)
-    except User.DoesNotExist:
-        # Из соображений безопасности всегда возвращаем успех,
-        # даже если пользователь не найден
-        return Response({
-            'message': 'Если указанный email зарегистрирован в системе, на него будут отправлены инструкции по восстановлению пароля'
-        })
+    # Регистр адреса не важен: «Ivan@…» и «ivan@…» — один ящик. Раньше такой
+    # запрос молча не находил сотрудника, а два сотрудника с одним адресом
+    # приводили к ошибке сервера. Теперь письмо приходит по каждой учётной
+    # записи, и логин в нём указан
+    users = User.objects.filter(
+        email__iexact=email, is_active=True,
+        profile__is_active=True, profile__is_deleted=False,
+    ).order_by('pk')
+    for user in users:
+        _send_password_reset(user)
     
-    # Генерируем токен для сброса пароля
+    # Из соображений безопасности ответ один и тот же, найден пользователь или нет
+    return Response({
+        'message': 'Если указанный email зарегистрирован в системе, на него будут отправлены инструкции по восстановлению пароля'
+    })
+
+
+def _send_password_reset(user):
+    """Письмо со ссылкой на смену пароля — на адрес из карточки сотрудника."""
     token = default_token_generator.make_token(user)
     uid = urlsafe_base64_encode(force_bytes(user.pk))
-    
-    # Формируем ссылку для сброса пароля
     reset_url = f"{settings.FRONTEND_URL}/reset-password/{uid}/{token}"
+    hours = settings.PASSWORD_RESET_TIMEOUT // 3600
     
-    # Отправляем email
-    subject = 'Восстановление пароля в CRM системе'
-    message = f"""
-Здравствуйте, {user.get_full_name() or user.username}!
+    message = f"""Здравствуйте, {user.get_full_name() or user.username}!
 
 Вы запросили восстановление пароля для вашей учётной записи в CRM системе.
+Ваш логин: {user.username}
 
 Для установки нового пароля перейдите по ссылке:
 {reset_url}
 
-Ссылка действительна в течение 24 часов.
+Срок действия ссылки в часах: {hours}.
 
 Если вы не запрашивали восстановление пароля, проигнорируйте это письмо.
 
 С уважением,
 Команда CRM
-    """
+"""
     
     try:
         send_mail(
-            subject,
+            'Восстановление пароля в CRM системе',
             message,
             settings.DEFAULT_FROM_EMAIL,
-            [email],
+            [user.email],
             fail_silently=False,
         )
-    except Exception as e:
+    except Exception:
         # Логируем ошибку, но не показываем пользователю
         logger.exception("Error sending password reset email")
-    
-    return Response({
-        'message': 'Если указанный email зарегистрирован в системе, на него будут отправлены инструкции по восстановлению пароля'
-    })
 
 
 @api_view(['POST'])
