@@ -73,6 +73,10 @@ services:
       - ./backend/media/tasks:/app/media/tasks
       - ./backend/media/templates:/app/media/templates
       - ./backend/media/avatars:/app/media/avatars
+      # Записи телефонных разговоров. Отдельный том, как и остальные
+      # каталоги media: один общий том пришлось бы отдавать nginx
+      # целиком, а записи разговоров раздавать напрямую нельзя
+      - ./backend/media/calls:/app/media/calls
       # Статические файлы Django
       - static_files:/app/staticfiles
       # Логи
@@ -134,13 +138,22 @@ services:
     # Значения из environment имеют приоритет над env_file.
     env_file:
       - .env
+    # Звонки загружаются чаще остальных задач: менеджер закрывает разговор
+    # сразу после него и ждать час появления записи в CRM не станет.
+    # Поэтому вместо одного часового ожидания — двенадцать проходов по пять
+    # минут. В сумме тот же час, ежечасные задачи работают как работали.
     command: >
       sh -c "while true; do
       python manage.py refresh_overdue_payments || true;
       python manage.py expire_bookings || true;
       python manage.py close_stale_meetings || true;
       python manage.py fetch_exchange_rates || true;
-      sleep 3600;
+      python manage.py check_call_sources || true;
+      for i in 1 2 3 4 5 6 7 8 9 10 11 12; do
+      python manage.py pull_calls || true;
+      python manage.py process_meta_leads || true;
+      sleep 300;
+      done;
       done"
     volumes:
       - backend_logs:/app/logs
@@ -238,6 +251,7 @@ services:
       - ./backend/media/tasks:/app/media/tasks:ro
       - ./backend/media/templates:/app/media/templates:ro
       - ./backend/media/avatars:/app/media/avatars:ro
+      - ./backend/media/calls:/app/media/calls:ro
     depends_on:
       - frontend
       - backend

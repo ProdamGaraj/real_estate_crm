@@ -5,8 +5,9 @@ from django.contrib.auth.models import User
 from .models import (
     Client, Application, PreciseSource, ClientLog, RejectionReason,
     ApplicationLog, ClientPhoneNumber, Meeting, MeetingLog, ClientFile,
-    ApplicationStatus
+    ApplicationStatus, LeadSource, LeadSourceTag
 )
+from .attribution import UTM_FIELDS, clean_label
 from apps.realty.serializers import BuildingMiniSerializer
 from apps.common import EmployeeNameField
 
@@ -138,12 +139,14 @@ class ApplicationAuthorField(EmployeeNameField):
 class ApplicationListSerializer(serializers.ModelSerializer):
     client = serializers.StringRelatedField()
     precise_source = serializers.StringRelatedField()
+    lead_source_name = serializers.CharField(source='lead_source.name', default=None, read_only=True)
     # Заявка с сайта приходит без сотрудника: в списке поле «Кем создана»
     # оставалось пустым, и такие заявки выглядели как потерянные данные
     created_by = ApplicationAuthorField()
     class Meta:
         model = Application
-        fields = ['id', 'status', 'source', 'client', 'precise_source', 'created_by', 'created_at']
+        fields = ['id', 'status', 'source', 'lead_source_name', 'client', 'precise_source',
+                  'created_by', 'created_at']
         read_only_fields = ['created_at']
 
 class ApplicationLogSerializer(serializers.ModelSerializer):
@@ -611,6 +614,8 @@ class ApplicationDetailSerializer(serializers.ModelSerializer):
     created_by = ApplicationAuthorField()
     client = ClientDetailSerializer(read_only=True)
     client_id = serializers.IntegerField(write_only=True)
+    lead_source_name = serializers.CharField(source='lead_source.name', default=None, read_only=True)
+    campaign = serializers.CharField(source='precise_source.name', default=None, read_only=True)
     logs = serializers.SerializerMethodField()
     logs_total = serializers.SerializerMethodField()
 
@@ -678,6 +683,7 @@ class ApplicationDetailSerializer(serializers.ModelSerializer):
             raise serializers.ValidationError({
                 'rejection_reason_id': 'Укажите причину: она нужна для аналитики отказов.'
             })
+        self._align_source(data)
         return data
 
     def validate_status(self, value):
@@ -699,7 +705,8 @@ class ApplicationDetailSerializer(serializers.ModelSerializer):
     class Meta:
         model = Application
         fields = [
-            'id', 'client', 'client_id', 'status', 'source', 'precise_source',
+            'id', 'client', 'client_id', 'status', 'source', 'lead_source', 'lead_source_name',
+            'precise_source', 'campaign', *UTM_FIELDS,
             'interested_projects', 'interested_property_type',
             'min_area', 'max_area', 'min_floor', 'max_floor',
             'notes', 'created_by', 'created_at', 'updated_at',
@@ -707,7 +714,40 @@ class ApplicationDetailSerializer(serializers.ModelSerializer):
             'status_info', 'is_deleted', 'deleted_at', 'logs_total'
         ]
         # Признак удаления меняется только кнопками удаления и восстановления
-        read_only_fields = ['created_at', 'updated_at', 'is_deleted', 'deleted_at']
+        # Метки пришли из рекламы: переписанные вручную, они ничего не доказывают
+        read_only_fields = ['created_at', 'updated_at', 'is_deleted', 'deleted_at', *UTM_FIELDS]
+
+    def _align_source(self, data):
+        """
+        Держит тип и источник согласованными: у «Instagram» тип — соцсети.
+
+        Выбран источник — тип берётся у него. Сменили только тип — прежний
+        источник другого типа больше не подходит и снимается.
+        """
+        lead_source = data.get('lead_source')
+        if lead_source:
+            # Администратор видит источники всех компаний, но заявке подходит
+            # только источник её собственной
+            company_id = self.instance.company_id if self.instance else Client.objects.filter(
+                pk=data.get('client_id')).values_list('company_id', flat=True).first()
+            if lead_source.company_id not in (None, company_id):
+                raise serializers.ValidationError({'lead_source': 'Источник принадлежит другой компании.'})
+            data['source'] = lead_source.source_type
+        elif 'source' in data and 'lead_source' not in data and self.instance is not None:
+            current = self.instance.lead_source
+            if current and current.source_type != data['source']:
+                data['lead_source'] = None
+
+    def validate_lead_source(self, value):
+        """Только источники своей компании и общесистемные, и только действующие."""
+        from permissions.reference_scope import scope_reference_queryset
+
+        if value is None or value.pk == getattr(self.instance, 'lead_source_id', None):
+            return value
+        user = self.context['request'].user
+        if not scope_reference_queryset(user, LeadSource.objects.filter(pk=value.pk, is_active=True)).exists():
+            raise serializers.ValidationError('Источник не найден или отключён.')
+        return value
 
     def validate_client_id(self, value):
         """Проверяем scope-доступ к клиенту"""
@@ -750,13 +790,121 @@ class ApplicationDetailSerializer(serializers.ModelSerializer):
 class PublicApplicationSerializer(serializers.Serializer):
     full_name = serializers.CharField(max_length=255, required=False)
     phone_number = serializers.CharField(max_length=20)
-    source = serializers.ChoiceField(choices=Application.ApplicationSource.choices)
+    # Необязателен: по меткам тип определяется сам, а без них это сайт
+    source = serializers.ChoiceField(
+        choices=Application.ApplicationSource.choices, default=Application.ApplicationSource.INTERNET)
     notes = serializers.CharField(required=False, allow_blank=True)
+    # Метки рекламы: либо готовые значения, либо адрес страницы с ними.
+    # Длину не проверяем: длинная метка не повод потерять заявку, её обрежут
+    page_url = serializers.CharField(required=False, allow_blank=True)
+    utm_source = serializers.CharField(required=False, allow_blank=True, allow_null=True)
+    utm_medium = serializers.CharField(required=False, allow_blank=True, allow_null=True)
+    utm_campaign = serializers.CharField(required=False, allow_blank=True, allow_null=True)
+    utm_content = serializers.CharField(required=False, allow_blank=True, allow_null=True)
+    utm_term = serializers.CharField(required=False, allow_blank=True, allow_null=True)
 
     def validate_phone_number(self, value):
         if not value.replace('+', '').isdigit():
             raise serializers.ValidationError("Номер телефона должен содержать только цифры и знак '+'")
         return value
+
+# --- Источники обращений ---
+class LeadSourceTagSerializer(serializers.ModelSerializer):
+    # Чью метку видит пользователь: свою можно удалить, общесистемную — нет
+    is_shared = serializers.SerializerMethodField()
+
+    class Meta:
+        model = LeadSourceTag
+        fields = ['id', 'lead_source', 'value', 'is_shared']
+        # Уникальность проверяем сами: встроенная проверка потребовала бы
+        # компанию в запросе
+        validators = []
+
+    def get_is_shared(self, obj):
+        return obj.company_id is None
+
+    def validate_value(self, value):
+        value = LeadSourceTag.normalize(clean_label(value))
+        if not value:
+            raise serializers.ValidationError('Введите метку.')
+        return value
+
+    def validate_lead_source(self, value):
+        from permissions.reference_scope import scope_reference_queryset
+
+        user = self.context['request'].user
+        if not scope_reference_queryset(user, LeadSource.objects.filter(pk=value.pk)).exists():
+            raise serializers.ValidationError('Источник не найден.')
+        return value
+
+    def validate(self, data):
+        from permissions.reference_scope import is_admin
+
+        user = self.context['request'].user
+        # Метка администратора действует там же, где сам источник; остальные
+        # заводят метки только для своей компании
+        company = data['lead_source'].company if is_admin(user) else getattr(user.profile, 'company', None)
+        if company is None and not is_admin(user):
+            raise serializers.ValidationError('У вашего профиля не указана компания.')
+        ensure_tag_is_free(company, data['value'])
+        data['company'] = company
+        return data
+
+
+def ensure_tag_is_free(company, value):
+    taken = LeadSourceTag.objects.filter(company=company, value=value).select_related('lead_source').first()
+    if taken:
+        raise serializers.ValidationError(
+            {'value': f'Метка «{value}» уже привязана к источнику «{taken.lead_source.name}».'})
+
+
+class LeadSourceSerializer(serializers.ModelSerializer):
+    tags = serializers.SerializerMethodField()
+    # Метки нового источника; дальше они добавляются и удаляются поштучно
+    tag_values = serializers.ListField(
+        child=serializers.CharField(allow_blank=True), write_only=True, required=False)
+    is_shared = serializers.SerializerMethodField()
+
+    class Meta:
+        model = LeadSource
+        fields = ['id', 'name', 'source_type', 'order', 'is_active', 'is_shared', 'tags', 'tag_values']
+
+    def get_is_shared(self, obj):
+        return obj.company_id is None
+
+    def get_tags(self, obj):
+        """Метки своей компании и общесистемные: чужие — не наше дело."""
+        from permissions.reference_scope import is_admin
+
+        user = self.context['request'].user
+        own = getattr(getattr(user, 'profile', None), 'company_id', None)
+        rows = [tag for tag in obj.tags.all()
+                if tag.company_id is None or tag.company_id == own or is_admin(user)]
+        return LeadSourceTagSerializer(rows, many=True, context=self.context).data
+
+    def validate_tag_values(self, values):
+        cleaned = [LeadSourceTag.normalize(clean_label(value)) for value in values]
+        return list(dict.fromkeys(value for value in cleaned if value))
+
+    def create(self, validated_data):
+        values = validated_data.pop('tag_values', [])
+        company = validated_data.get('company')
+        if LeadSource.objects.filter(company=company, name__iexact=validated_data['name']).exists():
+            raise serializers.ValidationError({'name': 'Такой источник уже есть.'})
+        for value in values:
+            ensure_tag_is_free(company, value)
+        source = super().create(validated_data)
+        LeadSourceTag.objects.bulk_create(
+            [LeadSourceTag(company=company, lead_source=source, value=value) for value in values])
+        return source
+
+    def update(self, instance, validated_data):
+        validated_data.pop('tag_values', None)
+        name = validated_data.get('name', instance.name)
+        if LeadSource.objects.filter(company=instance.company, name__iexact=name).exclude(pk=instance.pk).exists():
+            raise serializers.ValidationError({'name': 'Такой источник уже есть.'})
+        return super().update(instance, validated_data)
+
 
 # --- СЕРИАЛИЗАТОР ДЛЯ ПОЛЬЗОВАТЕЛЕЙ ---
 class UserSerializer(serializers.ModelSerializer):

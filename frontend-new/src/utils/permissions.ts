@@ -24,6 +24,8 @@ export type ResourceType =
   | 'PLAN'
   | 'TASK'
   | 'TASK_LOG'
+  | 'CALL'
+  | 'CALL_RECORDING'
   | 'USER'
   | 'ROLE'
   | 'PERMISSION'

@@ -318,11 +318,13 @@ dl.qa dd{margin:6px 0 0;color:var(--ink-2);max-width:68ch}
           <tr><td><span class="ui">Rollar</span></td><td>Kirish huquqlari to&lsquo;plami</td><td class="num">04</td></tr>
           <tr><td><span class="ui">Foydalanuvchilar</span></td><td>Xodimlarning hisoblari</td><td class="num">03</td></tr>
           <tr><td><span class="ui">Arizalar</span></td><td>Ariza holatlari, rad etish sabablari</td><td class="num">09</td></tr>
+          <tr><td><span class="ui">Manbalar</span></td><td>Arizalar qayerdan keladi, reklama belgilari</td><td class="num">09</td></tr>
           <tr><td><span class="ui">Ko&lsquo;chmas mulk</span></td><td>Bino turlari</td><td class="num">09</td></tr>
           <tr><td><span class="ui">Moliya</span></td><td>To&lsquo;lov turlari va to&lsquo;lov rejalari, oluvchi hisobvaraqlari</td><td class="num">09</td></tr>
           <tr><td><span class="ui">Valyutalar</span></td><td>Bitimlar valyutasi, qo&lsquo;llab-quvvatlanadigan valyutalar, kurslar</td><td class="num">09</td></tr>
           <tr><td><span class="ui">Shablonlar</span></td><td>Shartnoma yaratish uchun .docx fayllar</td><td class="num">10</td></tr>
           <tr><td><span class="ui">API-kalitlar</span></td><td>Hamkor va saytning ma&lsquo;lumotga kirishi</td><td class="num">11</td></tr>
+          <tr><td><span class="ui">Meta reklamasi</span></td><td>Instagram va Facebook lidlari</td><td class="num">11</td></tr>
         </tbody>
       </table>
     </div>
@@ -735,6 +737,15 @@ python manage.py raise_prices --building 26 --percent 15 --apply</code></pre>
       <p><b>Sabablar ro&lsquo;yxatini qisqa saqlang.</b> Besh-yetti tushunarli ibora mazmunli tahlil beradi. O&lsquo;ttizta sabab esa har biriga bittadan ariza to&lsquo;g&lsquo;ri keladigan statistikaga aylanadi va hisobot foydasiz bo&lsquo;lib qoladi.</p>
     </div>
 
+    <h4>«Manbalar» yorlig&lsquo;i</h4>
+    <p>Arizalar qayerdan kelayotganini ko&lsquo;rsatadi: Instagram, Facebook, Google va boshqa maydonlar. CRM manbani o&lsquo;zi aniqlaydi: reklama havolasidagi <code>utm_source</code> belgisi yoki Meta reklama maydoni bo&lsquo;yicha.</p>
+    <ul>
+      <li><b>Belgilar.</b> Bitta maydonni reklamachilar turlicha yozadi: <code>instagram</code>, <code>ig</code>, <code>insta</code>. Shuning uchun manbada bir nechta belgi bo&lsquo;lishi mumkin. O&lsquo;zingiznikini «+» belgisi bilan qo&lsquo;shing, katta-kichik harf farqi yo&lsquo;q.</li>
+      <li><b>Aniqlanmagan belgilar.</b> Notanish belgi kelsa, u yorliqning yuqorisida arizalar soni bilan chiqadi. Unga manba tanlang yoki yangisini yarating: manba qabul qilingan arizalarda ham qo&lsquo;yiladi.</li>
+      <li><b>Umumiy manbalar</b> barcha kompaniyalarga ko&lsquo;rinadi, ularni faqat tizim administratori o&lsquo;zgartiradi. Ularga qo&lsquo;shgan belgingizni faqat sizning kompaniyangiz ko&lsquo;radi.</li>
+      <li><b>Keraksiz manbani</b> kartochkasida o&lsquo;chirib qo&lsquo;ying. Arizalarda ko&lsquo;rsatilgan manbani butunlay o&lsquo;chirib bo&lsquo;lmaydi.</li>
+    </ul>
+
     <h4>&laquo;Ko&lsquo;chmas mulk&raquo; yorlig&lsquo;i</h4>
     <p><span class="ui">Bino turlari</span> — masalan &laquo;Monolit-g&lsquo;isht&raquo;, &laquo;Panel&raquo;. <span class="ui">Yangi bino turi</span> tugmasi, <span class="ui">Tur nomi</span> maydoni. Tur bino kartochkasida tanlanadi.</p>
 
@@ -902,6 +913,20 @@ python manage.py raise_prices --building 26 --percent 15 --apply</code></pre>
     </div>
 
     <p>Ochiq API orqali hamkor loyiha, bino va planlar ma&lsquo;lumotini oladi hamda ariza yaratishi mumkin — bunday arizalar mos manba bilan <span class="path">Arizalar</span> bo&lsquo;limining umumiy ro&lsquo;yxatiga tushadi.</p>
+
+    <h4>Instagram va Facebook reklamasidan kelgan lidlar</h4>
+    <p>Meta Lead Ads shakllaridan arizalar CRM ga o&lsquo;zi keladi. Facebook sahifasi ID raqami, ilovaning maxfiy kaliti va kirish tokeni kerak bo&lsquo;ladi — ularni reklama kabinetini boshqaruvchi xodim beradi.</p>
+    <ol class="steps">
+      <li><p><span class="path">Sozlamalar<i>&rsaquo;</i>Meta reklamasi</span> ni oching va <span class="ui">Sahifani ulash</span> ni bosing.</p></li>
+      <li><p>Sahifa ID raqami, ilovaning maxfiy kaliti va tokenni kiriting. <span class="ui">Lidlarni oluvchi menejerlar</span> maydonida menejerlarni tanlang: arizalar ularga navbat bilan beriladi, ulardan biri allaqachon ishlayotgan mijoz esa o&lsquo;sha menejerda qoladi.</p></li>
+      <li><p><span class="ui">Saqlash</span> ni bosing. CRM kalitlarni darhol tekshiradi. Meta rad etsa, sababi ulanish kartochkasida ko&lsquo;rinadi.</p></li>
+      <li><p><span class="ui">Manzil (Callback URL)</span> va <span class="ui">Tasdiqlash belgisi</span> ni Meta dasturchi kabinetining Webhooks &rarr; Page bo&lsquo;limiga nusxalang va <code>leadgen</code> maydoniga obuna bo&lsquo;ling.</p></li>
+      <li><p>Haqiqiy telefon raqami bilan sinov lidini yuboring. U <span class="path">Arizalar</span> bo&lsquo;limida paydo bo&lsquo;ladi, ulanish holati esa <span class="ui">Ishlayapti</span> ga o&lsquo;zgaradi.</p></li>
+    </ol>
+    <p>Arizada manba (Instagram yoki Facebook) va kampaniya nomi bo&lsquo;ladi, izohda esa e&lsquo;lon va forma javoblari turadi. Meta maydonni bildirmasa, faqat «Ijtimoiy tarmoqlar» turi qoladi. Har bir lid bilan nima bo&lsquo;lganini <span class="ui">Oxirgi lidlar</span> tugmasi ko&lsquo;rsatadi.</p>
+    <div class="warn">
+      <p><b>Lid-formada telefon haqida savol bo&lsquo;lishi shart.</b> Raqamsiz lid arizaga aylanmaydi va <span class="ui">O&lsquo;tkazib yuborildi</span> deb belgilanadi. Token almashgan bo&lsquo;lsa, yangisini kiriting va saqlang: olinmagan lidlar qaytadan ishlanadi.</p>
+    </div>
 
     <h4>Reklamadan kelgan lidlarni fayl bilan yuklash</h4>
     <p>Lidlar API orqali emas, reklama kabinetidan yuklama ko&lsquo;rinishida kelsa, ular serverdagi buyruq bilan yuklanadi. Faylning har bir qatori mijoz kartochkasiga va <span class="ui">Yangi lid</span> ustunidagi arizaga aylanadi — operatorga doskani yuqoridan pastga qarab obzvon qilish qoladi.</p>

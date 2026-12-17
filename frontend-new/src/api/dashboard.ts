@@ -26,6 +26,9 @@ export interface KpiData {
 export interface ChartData {
     status: string;
     count: number;
+    /** Только в applicationSources: тип и, если он определён, сам источник */
+    source?: string;
+    lead_source_name?: string | null;
 }
 
 export interface TopManager {

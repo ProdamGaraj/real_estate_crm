@@ -10,7 +10,7 @@ import ViewListIcon from '@mui/icons-material/ViewList';
 import ViewKanbanIcon from '@mui/icons-material/ViewKanban';
 import FilterListIcon from '@mui/icons-material/FilterList';
 import { useTranslation } from 'react-i18next';
-import { translateApplicationStatus, translateApplicationSource } from '../utils/translations';
+import { applicationSourceLabel, translateApplicationStatus } from '../utils/translations';
 import type { GridColDef } from '@mui/x-data-grid';
 import ResponsiveDataView from '../components/common/ResponsiveDataView';
 import type { MobileCardField } from '../components/common/MobileCardList';
@@ -18,6 +18,7 @@ import { useQuery, useQueryClient, keepPreviousData } from '@tanstack/react-quer
 import { useDebouncedWatch } from '../hooks/useDebounce';
 import { getApplications } from '../api/applications';
 import type { ApplicationFilters, Application } from '../api/applications';
+import { getLeadSources } from '../api/leadSources';
 import ApplicationForm from '../components/applications/ApplicationForm';
 import { Link as RouterLink, useLocation, useNavigate } from 'react-router-dom';
 import { useForm, Controller } from 'react-hook-form';
@@ -64,7 +65,8 @@ const getColumns = (t: (key: string) => string): GridColDef[] => [
     )
   },
   { field: 'status', headerName: t('table.status'), width: 150, valueFormatter: (value) => translateApplicationStatus(value) },
-  { field: 'source', headerName: t('table.source'), width: 150, valueFormatter: (value) => translateApplicationSource(value) },
+  { field: 'source', headerName: t('table.source'), width: 150, valueGetter: (_, row) => applicationSourceLabel(row) },
+  { field: 'precise_source', headerName: t('pages.lead_sources.campaign'), width: 180 },
   { field: 'client', headerName: t('table.client'), width: 250 },
   { field: 'created_by', headerName: t('table.created_by'), width: 200 },
   {
@@ -87,7 +89,7 @@ const getMobileFields = (t: (key: string) => string): MobileCardField<Applicatio
     key: 'source',
     label: 'table.source',
     secondary: true,
-    render: (value: string) => translateApplicationSource(value),
+    render: (_: string, row: Application) => applicationSourceLabel(row),
   },
   {
     key: 'status',
@@ -135,6 +137,9 @@ export default function ApplicationsPage() {
   });
 
   const canCreate = hasPermission(user, 'ADD', 'APPLICATION');
+
+  // В фильтре нужны и отключённые источники: по ним остались заявки
+  const { data: leadSources } = useQuery({ queryKey: ['leadSources'], queryFn: () => getLeadSources() });
 
   useEffect(() => {
     if (location.state) {
@@ -248,8 +253,8 @@ export default function ApplicationsPage() {
                     defaultValue=""
                     render={({ field }) => (
                       <FormControl fullWidth size="small">
-                        <InputLabel>{t('pages.applications.source')}</InputLabel>
-                        <Select {...field} label={t('pages.applications.source')}>
+                        <InputLabel>{t('pages.lead_sources.type')}</InputLabel>
+                        <Select {...field} label={t('pages.lead_sources.type')}>
                           <MenuItem value=""><em>{t('common.all')}</em></MenuItem>
                           <MenuItem value="INTERNET">{t('statuses.application_source.internet')}</MenuItem>
                           <MenuItem value="SOCIAL_MEDIA">{t('statuses.application_source.social_media')}</MenuItem>
@@ -259,6 +264,25 @@ export default function ApplicationsPage() {
                       </FormControl>
                     )}
                   />
+                </Grid>
+                <Grid size={{ xs: 12, sm: 6, md: 3 }}>
+                  <Controller
+                    name="lead_source"
+                    control={control}
+                    defaultValue=""
+                    render={({ field }) => (
+                      <FormControl fullWidth size="small">
+                        <InputLabel>{t('pages.lead_sources.source')}</InputLabel>
+                        <Select {...field} value={field.value ?? ''} label={t('pages.lead_sources.source')}>
+                          <MenuItem value=""><em>{t('common.all')}</em></MenuItem>
+                          {leadSources?.map((row) => <MenuItem key={row.id} value={row.id}>{row.name}</MenuItem>)}
+                        </Select>
+                      </FormControl>
+                    )}
+                  />
+                </Grid>
+                <Grid size={{ xs: 12, sm: 6, md: 3 }}>
+                  <TextField label={t('pages.lead_sources.campaign')} fullWidth size="small" {...register('campaign')} />
                 </Grid>
                 {!isMobile && (
                   <>

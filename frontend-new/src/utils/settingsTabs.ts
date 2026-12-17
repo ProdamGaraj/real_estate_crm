@@ -43,6 +43,7 @@ export const SETTINGS_TABS: SettingsTabConfig[] = [
   { id: 'roles', labelKey: 'pages.settings.roles_tab', resources: ['ROLE'] },
   { id: 'users', labelKey: 'pages.settings.users_tab', resources: ['USER'] },
   { id: 'applications', labelKey: 'pages.settings.applications_tab', resources: ['APPLICATION_STATUS'] },
+  { id: 'lead-sources', labelKey: 'pages.settings.lead_sources_tab', resources: ['APPLICATION_STATUS'] },
   { id: 'realty', labelKey: 'pages.settings.realty_tab', resources: ['BUILDING_TYPE'] },
   { id: 'finances', labelKey: 'pages.settings.finances_tab', resources: ['PAYMENT_TYPE', 'BENEFICIARY_ACCOUNT'] },
   { id: 'currencies', labelKey: 'pages.settings.currencies_tab', resources: ['EXCHANGE_RATE'] },
@@ -51,6 +52,8 @@ export const SETTINGS_TABS: SettingsTabConfig[] = [
   { id: 'bookings', labelKey: 'pages.settings.bookings_tab', resources: ['SETTINGS'] },
   { id: 'templates', labelKey: 'pages.settings.templates_tab', resources: ['TEMPLATE'] },
   { id: 'api-keys', labelKey: 'pages.settings.api_keys_tab', resources: ['PARTNER_API_KEY'] },
+  // Реклама Meta — такая же выдача доступа внешней системе, как API-ключ
+  { id: 'meta-leads', labelKey: 'pages.settings.meta_leads_tab', resources: ['PARTNER_API_KEY'] },
 ];
 
 /** Все ресурсы раздела — например, для проверок на стороне маршрута */

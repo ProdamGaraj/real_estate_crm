@@ -10,7 +10,7 @@ import { useTranslation } from 'react-i18next';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { getApplicationStatuses, type ApplicationStatus } from '../../api/settings';
 import { updateApplication, getRejectionReasons, type Application } from '../../api/applications';
-import { translateApplicationSource } from '../../utils/translations';
+import { applicationSourceLabel } from '../../utils/translations';
 import { extractApiError } from '../../utils/apiError';
 import PersonIcon from '@mui/icons-material/Person';
 import SourceIcon from '@mui/icons-material/Campaign';
@@ -82,7 +82,7 @@ function ApplicationCard({
           </Typography>
           <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
             <Chip 
-              label={translateApplicationSource(application.source)} 
+              label={applicationSourceLabel(application)} 
               size="small" 
               variant="outlined"
               sx={{ height: 20, fontSize: '0.7rem' }}

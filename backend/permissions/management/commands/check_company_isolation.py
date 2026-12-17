@@ -23,6 +23,7 @@ from permissions.models import Company
 REFERENCE_MODELS = [
     ('realty', 'BuildingType'),
     ('crm', 'PreciseSource'),
+    ('crm', 'LeadSource'),
     ('crm', 'RejectionReason'),
     ('crm', 'ApplicationStatus'),
     ('deals', 'PurchasePurpose'),

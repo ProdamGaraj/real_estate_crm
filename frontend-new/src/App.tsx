@@ -32,6 +32,7 @@ const DiscountsPage = lazy(() => import('./pages/DiscountsPage'));
 const DiscountDetailPage = lazy(() => import('./pages/DiscountDetailPage'));
 const MeetingsPage = lazy(() => import('./pages/MeetingsPage'));
 const TasksPage = lazy(() => import('./pages/TasksPage'));
+const CallsPage = lazy(() => import('./pages/CallsPage'));
 const TaskDetailPage = lazy(() => import('./pages/TaskDetailPage'));
 const FinancesPage = lazy(() => import('./pages/FinancesPage'));
 const PaymentDetailPage = lazy(() => import('./pages/PaymentDetailPage'));
@@ -129,6 +130,14 @@ const router = createBrowserRouter([
             element: (
               <PermissionRoute resource="TASK" action="VIEW">
                 <TasksPage />
+              </PermissionRoute>
+            )
+          },
+          {
+            path: 'calls',
+            element: (
+              <PermissionRoute resource="CALL" action="VIEW">
+                <CallsPage />
               </PermissionRoute>
             )
           },

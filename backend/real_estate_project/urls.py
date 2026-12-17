@@ -80,6 +80,8 @@ urlpatterns = [
     path('api/', include('apps.documents.urls')),
     path('api/', include('apps.reports.urls')),
     path('api/', include('apps.tasks.urls')),  # Система управления задачами
+    path('api/', include('apps.calls.urls')),  # Звонки колл-центра
+    path('api/', include('apps.meta_leads.urls')),  # Лиды из рекламы Meta
     path('api/permissions/', include('permissions.urls')),  # Система разрешений
 
 

@@ -1,7 +1,7 @@
 from django.contrib import admin
 from .models import (
     Client, Application, ApplicationStatus, PreciseSource, 
-    RejectionReason, Meeting, ClientPhoneNumber, ClientFile
+    RejectionReason, Meeting, ClientPhoneNumber, ClientFile, LeadSource, LeadSourceTag
 )
 
 
@@ -24,6 +24,19 @@ class ApplicationAdmin(admin.ModelAdmin):
     list_display = ['id', 'client', 'status', 'source', 'created_at', 'created_by']
     list_filter = ['status', 'source']
     search_fields = ['client__full_name']
+
+
+class LeadSourceTagInline(admin.TabularInline):
+    model = LeadSourceTag
+    extra = 0
+
+
+@admin.register(LeadSource)
+class LeadSourceAdmin(admin.ModelAdmin):
+    list_display = ['id', 'name', 'source_type', 'company', 'is_active', 'order']
+    list_filter = ['source_type', 'is_active', 'company']
+    search_fields = ['name', 'tags__value']
+    inlines = [LeadSourceTagInline]
 
 
 @admin.register(RejectionReason)

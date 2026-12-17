@@ -18,6 +18,14 @@ from .views import (
     MeetingRestoreView,
 )
 
+from .lead_source_views import (
+    LeadSourceDetailView,
+    LeadSourceListCreateView,
+    LeadSourceTagCreateView,
+    LeadSourceTagDeleteView,
+    UnknownLabelsView,
+)
+
 urlpatterns = [
     # Dashboard
     path('dashboard/analytics/', DashboardAnalyticsView.as_view(), name='dashboard-analytics'),
@@ -38,6 +46,13 @@ urlpatterns = [
     # Application Statuses
     path('application-statuses/', ApplicationStatusListCreateView.as_view(), name='application-status-list-create'),
     path('application-statuses/<int:pk>/', ApplicationStatusDetailView.as_view(), name='application-status-detail'),
+
+    # Источники обращений и их метки
+    path('lead-sources/', LeadSourceListCreateView.as_view(), name='lead-source-list-create'),
+    path('lead-sources/unknown-labels/', UnknownLabelsView.as_view(), name='lead-source-unknown-labels'),
+    path('lead-sources/<int:pk>/', LeadSourceDetailView.as_view(), name='lead-source-detail'),
+    path('lead-source-tags/', LeadSourceTagCreateView.as_view(), name='lead-source-tag-create'),
+    path('lead-source-tags/<int:pk>/', LeadSourceTagDeleteView.as_view(), name='lead-source-tag-delete'),
 
     # Meetings
     path('meetings/', MeetingListCreateView.as_view(), name='meeting-list-create'),

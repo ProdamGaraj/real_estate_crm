@@ -25,6 +25,7 @@ import { useState, useMemo, Suspense } from 'react';
 import { useTranslation } from 'react-i18next';
 import EventIcon from '@mui/icons-material/Event';
 import ChecklistIcon from '@mui/icons-material/Checklist';
+import PhoneInTalkIcon from '@mui/icons-material/PhoneInTalk';
 import MenuIcon from '@mui/icons-material/Menu';
 import MoreHorizIcon from '@mui/icons-material/MoreHoriz';
 // Иконки
@@ -70,6 +71,7 @@ const navItems: NavItem[] = [
   { textKey: 'nav.clients', icon: <PeopleIcon />, path: '/clients', resource: 'CLIENT' },
   { textKey: 'nav.applications', icon: <AssignmentIcon />, path: '/applications', resource: 'APPLICATION' },
   { textKey: 'nav.meetings', icon: <EventIcon />, path: '/meetings', resource: 'MEETING' },
+  { textKey: 'nav.calls', icon: <PhoneInTalkIcon />, path: '/calls', resource: 'CALL' },
   { textKey: 'nav.tasks', icon: <ChecklistIcon />, path: '/tasks', resource: 'TASK' },
   { textKey: 'nav.bookings', icon: <BookmarkIcon />, path: '/bookings', resource: 'BOOKING' },
   { textKey: 'nav.deals', icon: <BusinessCenterIcon />, path: '/deals', resource: 'DEAL' },

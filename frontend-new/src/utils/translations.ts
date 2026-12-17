@@ -38,6 +38,10 @@ export const translateApplicationSource = (source: string): string => {
   return i18n.t(`statuses.application_source.${source}`, { defaultValue: source });
 };
 
+/** Источник заявки как его показывать: «Instagram», а если он неизвестен — тип */
+export const applicationSourceLabel = (row: { source: string; lead_source_name?: string | null }): string =>
+  row.lead_source_name || translateApplicationSource(row.source);
+
 // Meeting statuses
 export const translateMeetingStatus = (status: string): string => {
   return i18n.t(`statuses.meeting.${status}`, { defaultValue: status });

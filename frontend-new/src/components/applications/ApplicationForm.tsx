@@ -7,7 +7,8 @@ import { getClients } from '../../api/clients';
 import type { Client } from '../../api/clients';
 import { createApplication } from '../../api/applications';
 import type { ApplicationPayload } from '../../api/applications';
-import { Box, Button, TextField, Stack, Autocomplete, CircularProgress, MenuItem } from '@mui/material';
+import SourceFields from './SourceFields';
+import { Box, Button, TextField, Stack, Autocomplete, CircularProgress } from '@mui/material';
 
 interface ApplicationFormProps {
   onSuccess: () => void;
@@ -15,9 +16,10 @@ interface ApplicationFormProps {
 
 export default function ApplicationForm({ onSuccess }: ApplicationFormProps) {
   const { t } = useTranslation();
-  const { handleSubmit, control, formState: { errors } } = useForm<ApplicationPayload>({
+  const { handleSubmit, control, watch, setValue, formState: { errors } } = useForm<ApplicationPayload>({
     defaultValues: {
       source: 'OFFICE',
+      lead_source: null,
     }
   });
 
@@ -73,18 +75,12 @@ export default function ApplicationForm({ onSuccess }: ApplicationFormProps) {
         {/* Источник обязателен: по нему считается эффективность каналов
             на дашборде. Пока поля не было, каждая заявка записывалась
             как «Офис», и виджет «Источники заявок» ничего не показывал. */}
-        <Controller
-          name="source"
-          control={control}
-          rules={{ required: true }}
-          render={({ field }) => (
-            <TextField {...field} select fullWidth required label={t('applications.source')}>
-              <MenuItem value="INTERNET">{t('statuses.application_source.INTERNET')}</MenuItem>
-              <MenuItem value="SOCIAL_MEDIA">{t('statuses.application_source.SOCIAL_MEDIA')}</MenuItem>
-              <MenuItem value="OFFICE">{t('statuses.application_source.OFFICE')}</MenuItem>
-              <MenuItem value="CALL">{t('statuses.application_source.CALL')}</MenuItem>
-            </TextField>
-          )}
+        <SourceFields
+          value={{ source: watch('source') ?? 'OFFICE', lead_source: watch('lead_source') ?? null }}
+          onChange={(value) => {
+            setValue('source', value.source);
+            setValue('lead_source', value.lead_source);
+          }}
         />
 
         <Controller

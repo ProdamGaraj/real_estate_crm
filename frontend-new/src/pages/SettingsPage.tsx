@@ -14,6 +14,8 @@ import BeneficiaryAccountManager from '../components/settings/BeneficiaryAccount
 import TemplateManager from '../components/settings/TemplateManager';
 import TemplateTagsCheatSheet from '../components/settings/TemplateTagsCheatSheet';
 import PartnerAPIKeyManager from '../components/settings/PartnerAPIKeyManager';
+import MetaLeadsManager from '../components/settings/MetaLeadsManager';
+import LeadSourcesManager from '../components/settings/LeadSourcesManager';
 import CurrencySettingsManager from '../components/settings/CurrencySettingsManager';
 import BookingSettingsManager from '../components/settings/BookingSettingsManager';
 import CompaniesPage from './permissions/CompaniesPage';
@@ -127,6 +129,11 @@ export default function SettingsPage() {
           </Grid>
         </TabPanel>
 
+        {/* Вкладка "Источники": откуда приходят заявки и метки рекламы */}
+        <TabPanel active={activeTabId === 'lead-sources'}>
+          <LeadSourcesManager />
+        </TabPanel>
+
         {/* Вкладка "Недвижимость" */}
         <TabPanel active={activeTabId === 'realty'}>
             <Typography variant="h6" sx={{ mb: 2 }}>{t('pages.settings.building_types')}</Typography>
@@ -171,6 +178,11 @@ export default function SettingsPage() {
         {/* Вкладка "API-ключи" */}
         <TabPanel active={activeTabId === 'api-keys'}>
           <PartnerAPIKeyManager />
+        </TabPanel>
+
+        {/* Вкладка "Реклама Meta": лиды из Instagram и Facebook */}
+        <TabPanel active={activeTabId === 'meta-leads'}>
+          <MetaLeadsManager />
         </TabPanel>
 
       </Paper>

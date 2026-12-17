@@ -107,7 +107,8 @@ export default function DashboardPage() {
   const sourceData = charts?.applicationSources?.map((item, index) => ({
     id: index,
     value: item.count,
-    label: t(`statuses.application_source.${item.source}`, item.source),
+    // «Instagram», а если источник не определён — тип: «Соц.сети»
+    label: item.lead_source_name || t(`statuses.application_source.${item.source}`, item.source ?? ''),
     color: sourceColors[index % sourceColors.length],
   })) || [];
 

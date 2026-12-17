@@ -25,8 +25,7 @@ import LocalizedDataGrid from '../common/LocalizedDataGrid';
 import { useForm, Controller } from 'react-hook-form';
 import { useTranslation } from 'react-i18next';
 import LocalizedDateField from '../common/LocalizedDateField';
-
-type GroupBy = 'created_by' | 'status' | 'project' | 'source';
+import { translateApplicationSource } from '../../utils/translations';
 
 const KpiCard = ({ title, value, color = 'text.primary', linkTo }: { title: string; value: number; color?: string, linkTo?: object }) => (
     <Card sx={{ height: '100%', textDecoration: 'none' }} component={RouterLink} to="/applications" state={linkTo}>
@@ -66,10 +65,31 @@ export default function ApplicationSummary() {
         downloadApplicationSummary(filters);
     };
 
-    const columns: GridColDef[] = useMemo(() => [
-        { field: Object.keys(data?.summary[0] || {})[0], headerName: t('pages.applications.summary_group'), flex: 1 },
-        { field: 'Total Applications', headerName: t('pages.applications.total_applications'), flex: 1 },
-    ], [data, t]);
+    const columns: GridColDef[] = useMemo(() => {
+        // Состав столбцов берём из ответа, а не из выбранного разреза: пока
+        // грузится новый, на экране ещё прежние строки
+        const keys = Object.keys(data?.summary[0] || {});
+        const bySource = keys.includes('Junk');
+        const named = (value: string) => (value === 'N/A' ? t('pages.lead_sources.not_set') : value);
+        const type = (value: string) => translateApplicationSource(value);
+        const group: GridColDef = { field: keys[0], headerName: t('pages.applications.summary_group'), flex: 1, minWidth: 160 };
+        if (bySource) group.valueFormatter = keys[0] === 'Source' ? type : named;
+        const number = (field: string, headerName: string): GridColDef => (
+            { field, headerName, flex: 1, minWidth: 110, type: 'number', align: 'left', headerAlign: 'left' });
+        return [
+            group,
+            ...(bySource && keys[1] === 'Source'
+                ? [{ field: 'Source', headerName: t('pages.lead_sources.type'), flex: 1, minWidth: 120, valueFormatter: type }] : []),
+            ...(bySource && keys[1] === 'Lead Source'
+                ? [{ field: 'Lead Source', headerName: t('pages.lead_sources.source'), flex: 1, minWidth: 120, valueFormatter: named }] : []),
+            { field: 'Total Applications', headerName: t('pages.applications.total_applications'), flex: 1, minWidth: 110 },
+            ...(bySource ? [
+                number('Junk', t('statuses.application.junk')),
+                number('Rejected', t('statuses.application.rejected')),
+                number('Won', t('statuses.application.closed_won')),
+            ] : []),
+        ];
+    }, [data, t]);
 
     // Крутилка вместо содержимого — только пока показывать нечего:
     // условие по данным, а не только по isLoading, иначе раздел снова
@@ -99,7 +119,9 @@ export default function ApplicationSummary() {
                                                 <MenuItem value="created_by">{t('pages.applications.by_user')}</MenuItem>
                                                 <MenuItem value="status">{t('pages.finances.by_status')}</MenuItem>
                                                 <MenuItem value="project">{t('pages.finances.by_project')}</MenuItem>
-                                                <MenuItem value="source">{t('pages.applications.by_source')}</MenuItem>
+                                                <MenuItem value="source">{t('pages.lead_sources.by_type')}</MenuItem>
+                                                <MenuItem value="lead_source">{t('pages.lead_sources.by_source')}</MenuItem>
+                                                <MenuItem value="campaign">{t('pages.lead_sources.by_campaign')}</MenuItem>
                                             </Select>
                                         </FormControl>
                                     )}

@@ -83,6 +83,86 @@ class RejectionReason(models.Model):
         unique_together = ('company', 'name', 'reason_type')
 
 
+class LeadSourceType(models.TextChoices):
+    """ Тип источника — верхний уровень: тип → источник → кампания """
+    INTERNET = 'INTERNET', 'Интернет'
+    SOCIAL_MEDIA = 'SOCIAL_MEDIA', 'Соц.сети'
+    OFFICE = 'OFFICE', 'Офис'
+    CALL = 'CALL', 'Звонок'
+
+
+class LeadSource(models.Model):
+    """ Источник обращений: Instagram, Google, OLX… """
+    # Пустая компания — общесистемная запись, как и в остальных справочниках
+    company = models.ForeignKey(
+        'permissions.Company',
+        on_delete=models.CASCADE,
+        related_name='lead_sources',
+        verbose_name="Компания",
+        null=True,
+        blank=True
+    )
+    name = models.CharField(max_length=100, verbose_name="Название источника")
+    source_type = models.CharField(max_length=20, choices=LeadSourceType.choices, verbose_name="Тип источника")
+    order = models.PositiveIntegerField(default=0, verbose_name="Порядок сортировки")
+    is_active = models.BooleanField(default=True, verbose_name="Активен")
+    created_at = models.DateTimeField(auto_now_add=True, verbose_name="Дата создания")
+
+    class Meta:
+        verbose_name = "Источник обращений"
+        verbose_name_plural = "Источники обращений"
+        unique_together = ('company', 'name')
+        ordering = ['order', 'name']
+
+    def __str__(self):
+        return self.name
+
+
+class LeadSourceTag(models.Model):
+    """
+    Метка, по которой узнаётся источник: значение utm_source или площадка Meta.
+
+    Метка хранится отдельно от источника, чтобы компания могла добавить
+    свою к общесистемному источнику, не меняя его для остальных.
+    """
+    company = models.ForeignKey(
+        'permissions.Company',
+        on_delete=models.CASCADE,
+        related_name='lead_source_tags',
+        verbose_name="Компания",
+        null=True,
+        blank=True
+    )
+    lead_source = models.ForeignKey(LeadSource, on_delete=models.CASCADE, related_name='tags',
+                                    verbose_name="Источник")
+    value = models.CharField(max_length=255, verbose_name="Метка")
+    created_at = models.DateTimeField(auto_now_add=True, verbose_name="Дата создания")
+
+    class Meta:
+        verbose_name = "Метка источника"
+        verbose_name_plural = "Метки источников"
+        ordering = ['value']
+        constraints = [
+            models.UniqueConstraint(fields=['company', 'value'], name='crm_leadsourcetag_company_value'),
+            # NULL в обычном ограничении не равен NULL, поэтому общесистемным
+            # меткам нужно своё: иначе одна метка указала бы на два источника
+            models.UniqueConstraint(fields=['value'], condition=models.Q(company__isnull=True),
+                                    name='crm_leadsourcetag_shared_value'),
+        ]
+
+    def __str__(self):
+        return f'{self.value} → {self.lead_source}'
+
+    @staticmethod
+    def normalize(value):
+        """Метки сравниваются без учёта регистра: «Instagram» и «instagram» — одно."""
+        return str(value or '').strip().lower()
+
+    def save(self, *args, **kwargs):
+        self.value = self.normalize(self.value)
+        super().save(*args, **kwargs)
+
+
 class ApplicationStatus(models.Model):
     """ Статус заявки (настраиваемый справочник) """
     # Справочник принадлежит компании. Пустое значение — общесистемная запись,
@@ -134,11 +214,7 @@ class Application(models.Model):
         CLOSED_WON = 'CLOSED_WON', 'Успешно закрыта'
         CLOSED_LOST = 'CLOSED_LOST', 'Неуспешно закрыта'
 
-    class ApplicationSource(models.TextChoices):
-        INTERNET = 'INTERNET', 'Интернет'
-        SOCIAL_MEDIA = 'SOCIAL_MEDIA', 'Соц.сети'
-        OFFICE = 'OFFICE', 'Офис'
-        CALL = 'CALL', 'Звонок'
+    ApplicationSource = LeadSourceType
 
     # --- Основная информация ---
     client = models.ForeignKey('Client', on_delete=models.CASCADE, related_name='applications', verbose_name="Клиент")
@@ -146,9 +222,21 @@ class Application(models.Model):
                               verbose_name="Статус заявки")
 
     # --- Источник ---
-    source = models.CharField(max_length=20, choices=ApplicationSource.choices, verbose_name="Источник")
+    # Три уровня: тип → источник → кампания. Как они определяются по меткам —
+    # см. apps/crm/attribution.py
+    source = models.CharField(max_length=20, choices=ApplicationSource.choices, verbose_name="Тип источника")
+    # PROTECT: удаление источника обезличило бы историю. Ненужный отключают
+    lead_source = models.ForeignKey('LeadSource', on_delete=models.PROTECT, null=True, blank=True,
+                                    related_name='applications', verbose_name="Источник")
     precise_source = models.ForeignKey('PreciseSource', on_delete=models.SET_NULL, null=True, blank=True,
-                                       verbose_name="Точный источник")
+                                       verbose_name="Кампания")
+    # Метки хранятся как пришли: справочник могут поменять, а исходные данные
+    # рекламы уже не восстановить
+    utm_source = models.CharField(max_length=255, blank=True, verbose_name="utm_source")
+    utm_medium = models.CharField(max_length=255, blank=True, verbose_name="utm_medium")
+    utm_campaign = models.CharField(max_length=255, blank=True, verbose_name="utm_campaign")
+    utm_content = models.CharField(max_length=255, blank=True, verbose_name="utm_content")
+    utm_term = models.CharField(max_length=255, blank=True, verbose_name="utm_term")
 
     # --- Интересы клиента ---
     interested_projects = models.ManyToManyField('realty.Project', blank=True, verbose_name="Интересующие проекты")

@@ -10,6 +10,9 @@ export interface Application {
   status: string;
   source: string;
   client: string; // В списке это просто имя клиента
+  /** Источник из справочника: Instagram, Google… null — известен только тип */
+  lead_source_name: string | null;
+  /** Название кампании */
   precise_source: string | null;
   created_by: string | null;
   created_at: string;
@@ -23,7 +26,16 @@ export interface ApplicationDetail extends Application {
   client: Client; // Здесь уже полный объект клиента
   status: string;
   source: string;
+  lead_source: number | null;
+  lead_source_name: string | null;
   precise_source: number | null; // ID
+  campaign: string | null;
+  /** Метки рекламы в том виде, в каком пришли. Только для чтения */
+  utm_source: string;
+  utm_medium: string;
+  utm_campaign: string;
+  utm_content: string;
+  utm_term: string;
   interested_projects: number[]; // Массив ID
   interested_property_type: string;
   min_area: string | null;
@@ -50,6 +62,7 @@ export interface ApplicationDetail extends Application {
 export interface ApplicationPayload {
   client_id?: number;
   source?: 'INTERNET' | 'SOCIAL_MEDIA' | 'OFFICE' | 'CALL';
+  lead_source?: number | null;
   status?: string;
   notes?: string;
   rejection_reason_id?: number | null;
@@ -129,6 +142,8 @@ export interface ApplicationFilters {
   include_deleted?: boolean;
   status?: string;
   source?: string;
+  lead_source?: number | string;
+  campaign?: string;
   client_id?: number | null;
   interested_projects?: number | null;
   created_at_after?: string;
@@ -137,7 +152,7 @@ export interface ApplicationFilters {
 }
 
 export interface ApplicationSummaryFilters {
-    group_by: 'created_by' | 'status' | 'project' | 'source';
+    group_by: 'created_by' | 'status' | 'project' | 'source' | 'lead_source' | 'campaign';
     days_since_update?: number;
     created_at_after?: string;
     created_at_before?: string;

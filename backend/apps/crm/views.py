@@ -70,6 +70,21 @@ class SoftDeleteMixin:
             )
 
 
+# Разрезы сводки по происхождению заявки: столбец отчёта → поле заявки.
+# Кампания показывается вместе с источником: одна и та же идёт сразу в
+# Instagram и Facebook, а сравнивают именно площадки
+SOURCE_GROUPS = {
+    'source': {'Source': 'source'},
+    'lead_source': {'Lead Source': 'lead_source__name', 'Source': 'source'},
+    'campaign': {'Campaign': 'precise_source__name', 'Lead Source': 'lead_source__name'},
+}
+SOURCE_OUTCOMES = {
+    'Junk': Application.ApplicationStatusChoices.JUNK,
+    'Rejected': Application.ApplicationStatusChoices.REJECTED,
+    'Won': Application.ApplicationStatusChoices.CLOSED_WON,
+}
+
+
 class ApplicationSummaryView(APIView):
     permission_classes = [IsAuthenticated, ReportPermission]
 
@@ -128,10 +143,21 @@ class ApplicationSummaryView(APIView):
             data_for_df = [{'Project': item['interested_projects__name'] or "N/A",
                             'Total Applications': item['total_applications']} for item in summary]
 
-        elif group_by == 'source':
-            summary = queryset.order_by().values('source').annotate(total_applications=Count('id')).order_by('-total_applications')
-            data_for_df = [{'Source': item['source'], 'Total Applications': item['total_applications']} for item in
-                           summary]
+        elif group_by in SOURCE_GROUPS:
+            # Число заявок само по себе о рекламе ничего не говорит: рядом
+            # показываем, сколько из них оказались нецелевыми и сколько закрыто успешно
+            groups = SOURCE_GROUPS[group_by]
+            summary = queryset.order_by().values(*groups.values()).annotate(
+                total_applications=Count('id'), **{
+                    key: Count('id', filter=Q(status=code)) for key, code in SOURCE_OUTCOMES.items()
+                },
+            ).order_by('-total_applications')
+            data_for_df = [
+                {title: item[field] or 'N/A' for title, field in groups.items()}
+                | {'Total Applications': item['total_applications']}
+                | {key: item[key] for key in SOURCE_OUTCOMES}
+                for item in summary
+            ]
 
         else:
             return Response({"error": "Invalid group_by parameter"}, status=status.HTTP_400_BAD_REQUEST)
@@ -345,7 +371,9 @@ class DashboardAnalyticsView(APIView):
         # Charts - используем отфильтрованный queryset
         # .order_by() сбрасывает Meta.ordering, иначе created_at попадает в GROUP BY и дублирует строки
         application_statuses = apps_qs.order_by().values('status').annotate(count=Count('id'))
-        application_sources = apps_qs.order_by().values('source').annotate(count=Count('id'))
+        application_sources = apps_qs.order_by().values(
+            'source', lead_source_name=F('lead_source__name'),
+        ).annotate(count=Count('id')).order_by('-count')
 
         # Динамика заявок по дням за неделю. График с таким названием на дашборде
         # был, но рисовал распределение по статусам — то есть отвечал на другой вопрос.
@@ -506,6 +534,7 @@ class ClientDetailView(generics.RetrieveUpdateDestroyAPIView):
         'phone_numbers',
         'files',
         'applications__precise_source',
+        'applications__lead_source',
         'applications__created_by',
         'meetings__client__phone_numbers',
         'meetings__logs__user',
@@ -589,7 +618,7 @@ class ClientDetailView(generics.RetrieveUpdateDestroyAPIView):
 
 
 class ApplicationListView(generics.ListCreateAPIView):
-    queryset = Application.objects.select_related('client', 'precise_source', 'created_by').all()
+    queryset = Application.objects.select_related('client', 'precise_source', 'lead_source', 'created_by').all()
     permission_classes = [IsAuthenticated, ApplicationPermission]
     filterset_class = ApplicationFilter
 
@@ -635,11 +664,12 @@ class ApplicationDetailView(SoftDeleteMixin, generics.RetrieveUpdateDestroyAPIVi
     # с телефонами, журнал с авторами и справочники: без этих связей
     # карточка заявки делала около 150 запросов
     queryset = Application.objects.select_related(
-        'client__created_by', 'rejection_reason', 'precise_source', 'created_by',
+        'client__created_by', 'rejection_reason', 'precise_source', 'lead_source', 'created_by',
     ).prefetch_related(
         'client__phone_numbers',
         'client__files',
         'client__applications__precise_source',
+        'client__applications__lead_source',
         'client__applications__created_by',
         'client__meetings__client__phone_numbers',
         'client__meetings__logs__user',
@@ -668,10 +698,13 @@ class ApplicationDetailView(SoftDeleteMixin, generics.RetrieveUpdateDestroyAPIVi
         instance = serializer.save()
         new_data = self.get_serializer(instance).data
         changes = []
-        skip_keys = {'updated_at', 'logs', 'client', 'meetings', 'id', 'created_at', 'created_by'}
+        # Источник и кампания в журнале — названием, а не номером записи
+        skip_keys = {'updated_at', 'logs', 'client', 'meetings', 'id', 'created_at', 'created_by',
+                     'lead_source', 'precise_source'}
+        named = {'lead_source_name': 'lead_source', 'campaign': 'precise_source'}
         for key in old_data:
             if key not in skip_keys and old_data[key] != new_data[key]:
-                changes.append(_format_change(Application, key, old_data[key], new_data[key]))
+                changes.append(_format_change(Application, named.get(key, key), old_data[key], new_data[key]))
         if changes:
             action_text = "Заявка обновлена. " + "; ".join(changes)
             ApplicationLog.objects.create(
@@ -689,6 +722,9 @@ class ApplicationDetailView(SoftDeleteMixin, generics.RetrieveUpdateDestroyAPIVi
 **Требует API-ключ партнёра** в заголовке `X-API-Key` с разрешением CREATE_APPLICATION.
 
 Создаёт нового клиента (если не существует по номеру телефона) и заявку.
+
+Источник определяется по UTM-меткам: передайте `utm_source`, `utm_medium`,
+`utm_campaign`, `utm_content`, `utm_term` либо адрес страницы целиком в `page_url`.
 ''',
     responses={
         201: {'description': 'Заявка успешно создана'},
@@ -712,20 +748,19 @@ class PublicApplicationCreateView(generics.CreateAPIView):
     throttle_classes = []
 
     def create(self, request, *args, **kwargs):
-        from .models import ClientPhoneNumber
+        from .leads import register_lead
 
         serializer = self.get_serializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         data = serializer.validated_data
-        phone_number = data.get('phone_number')
-        full_name = data.get('full_name', '')
 
         # Определяем компанию из API-ключа партнёра
+        partner_key = getattr(request, 'partner_api_key', None)
         partner_company = None
-        if hasattr(request, 'partner_api_key') and request.partner_api_key:
+        if partner_key:
             # Порядок задаём явно, иначе при нескольких компаниях у ключа
             # заявки распределялись бы непредсказуемо
-            partner_company = request.partner_api_key.companies.order_by('id').first()
+            partner_company = partner_key.companies.order_by('id').first()
 
         if partner_company is None:
             return Response(
@@ -733,98 +768,18 @@ class PublicApplicationCreateView(generics.CreateAPIView):
                 status=status.HTTP_403_FORBIDDEN
             )
 
-        # Клиента ищем только среди клиентов этой компании. Глобальный поиск
-        # по телефону отдавал партнёру карточку клиента другой компании
-        # и затирал в ней ФИО.
-        # Ищем по любому написанию: сайт партнёра может прислать номер
-        # в своём формате, а в базе он уже приведён к единому виду
-        from django.db.models import Q
-
-        from .phones import normalize_phone, phone_search_variants
-
-        phone_number = normalize_phone(phone_number)
-        phone_condition = Q()
-        for variant in phone_search_variants(phone_number):
-            phone_condition |= Q(phone_number__icontains=variant)
-
-        phone_obj = ClientPhoneNumber.objects.filter(
-            phone_condition,
-            client__company=partner_company,
-        ).select_related('client').first()
-
-        if phone_obj:
-            # Клиент существует
-            client = phone_obj.client
-            # Имя заполняем только если его ещё нет: данные из формы на сайте
-            # партнёра не должны затирать то, что менеджер уточнил вручную
-            if full_name and not client.full_name:
-                client.full_name = full_name
-                client.save(update_fields=['full_name', 'updated_at'])
-        else:
-            # Создаём нового клиента сразу в компании партнёра
-            client = Client.objects.create(full_name=full_name, company=partner_company)
-            ClientPhoneNumber.objects.create(client=client, phone_number=phone_number)
-        
-        # Повторная отправка формы на сайте партнёра не должна плодить заявки:
-        # если по этому клиенту уже есть открытая заявка того же источника,
-        # заведённая только что, дополняем её, а не создаём вторую
-        recent_threshold = timezone.now() - timedelta(hours=24)
-        application = Application.objects.filter(
-            client=client,
+        # Поиск клиента по телефону и защита от повторной отправки формы —
+        # общие для всех внешних источников, см. apps/crm/leads.py
+        register_lead(
             company=partner_company,
+            phone_number=data.get('phone_number'),
+            full_name=data.get('full_name', ''),
             source=data.get('source'),
-            created_at__gte=recent_threshold,
-            is_deleted=False,
-        ).exclude(
-            status__in=(
-                Application.ApplicationStatusChoices.CLOSED_WON,
-                Application.ApplicationStatusChoices.CLOSED_LOST,
-            )
-        ).order_by('-created_at').first()
-
-        duplicate = application is not None
-        if duplicate:
-            extra_notes = data.get('notes', '')
-            if extra_notes and extra_notes not in (application.notes or ''):
-                application.notes = "\n".join(
-                    part for part in (application.notes, extra_notes) if part
-                ).strip()
-                application.save(update_fields=['notes', 'updated_at'])
-        else:
-            application = Application.objects.create(
-                client=client,
-                source=data.get('source'),
-                notes=data.get('notes', ''),
-                company=partner_company
-            )
-
-        # Логируем создание заявки через партнёрский API
-        partner_name = ''
-        if hasattr(request, 'partner_api_key') and request.partner_api_key:
-            partner_name = request.partner_api_key.name
-        if duplicate:
-            log_action = (
-                f"Повторное обращение через партнёрский API (партнёр: {partner_name})."
-                if partner_name else "Повторное обращение через партнёрский API."
-            )
-        else:
-            log_action = (
-                f"Заявка создана через партнёрский API (партнёр: {partner_name})."
-                if partner_name else "Заявка создана через партнёрский API."
-            )
-        ApplicationLog.objects.create(
-            application=application,
-            user=None,
-            action=log_action
+            notes=data.get('notes', ''),
+            utm=data,
+            page_url=data.get('page_url', ''),
+            via=f'через партнёрский API (партнёр: {partner_key.name})',
         )
-
-        # Логируем создание клиента, если он был создан
-        if not phone_obj:
-            ClientLog.objects.create(
-                client=client,
-                user=None,
-                action=f"Клиент создан через партнёрский API (партнёр: {partner_name})." if partner_name else "Клиент создан через партнёрский API."
-            )
 
         return Response({'status': 'success'}, status=status.HTTP_201_CREATED)
 

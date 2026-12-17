@@ -1,3 +1,4 @@
+from django.db.models import Q
 from django_filters import rest_framework as filters
 from .models import Client
 from django.contrib.auth.models import User
@@ -79,6 +80,13 @@ class ApplicationFilter(filters.FilterSet):
     # Фильтр по источнику
     source = filters.ChoiceFilter(choices=Application.ApplicationSource.choices)
 
+    # Источник из справочника: чужого id в выдаче не будет и так — заявки
+    # уже ограничены доступом пользователя
+    lead_source = filters.NumberFilter(field_name='lead_source_id')
+
+    # Кампания: и название из справочника, и исходная метка
+    campaign = filters.CharFilter(method='filter_campaign')
+
     # Фильтр по ID клиента
     client_id = filters.NumberFilter(field_name='client__id')
 
@@ -97,11 +105,17 @@ class ApplicationFilter(filters.FilterSet):
 
     updated_at_before = filters.DateFilter(field_name='updated_at', lookup_expr='date__lte')
 
+    def filter_campaign(self, queryset, name, value):
+        return queryset.filter(
+            Q(precise_source__name__icontains=value) | Q(utm_campaign__icontains=value))
+
     class Meta:
         model = Application
         fields = [
             'status',
             'source',
+            'lead_source',
+            'campaign',
             'client_id',
             'interested_projects',
             'created_at_after',

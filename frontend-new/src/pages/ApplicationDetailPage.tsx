@@ -20,9 +20,11 @@ import RestoreIcon from '@mui/icons-material/Restore';
 import AssignmentIcon from '@mui/icons-material/Assignment';
 import InterestsIcon from '@mui/icons-material/Interests';
 import NotesIcon from '@mui/icons-material/Notes';
+import SourceIcon from '@mui/icons-material/Campaign';
 import ArrowDropDownIcon from '@mui/icons-material/ArrowDropDown';
 import CircleIcon from '@mui/icons-material/Circle';
 import HumanizedLog from '../components/logs/HumanizedLog'; // <-- Импорт HumanizedLog
+import SourceFields from '../components/applications/SourceFields';
 import MeetingForm from '../components/meetings/MeetingForm'; // <-- Импорт MeetingForm
 import type { Meeting } from '../api/meetings'; // <-- Импорт типа Meeting
 import { useAuthStore } from '../store/authStore';
@@ -90,11 +92,13 @@ export default function ApplicationDetailPage() {
     queryFn: () => getApplicationStatuses(true),
   });
 
-  const { register, handleSubmit, control, reset, formState: { errors } } = useForm<ApplicationPayload>();
+  const { register, handleSubmit, control, reset, watch, setValue, formState: { errors } } = useForm<ApplicationPayload>();
 
   useEffect(() => {
     if (app) {
       reset({
+        source: app.source as ApplicationPayload['source'],
+        lead_source: app.lead_source,
         interested_property_type: app.interested_property_type,
         min_area: app.min_area ? Number(app.min_area) : null,
         max_area: app.max_area ? Number(app.max_area) : null,
@@ -164,6 +168,8 @@ export default function ApplicationDetailPage() {
   if (isError || !app) return <Alert severity="error">{t('errors.load_application')}</Alert>;
 
   const isEditable = app.status === 'NEW' || app.status === 'IN_PROGRESS';
+  const utmLabels = (['utm_source', 'utm_medium', 'utm_campaign', 'utm_content', 'utm_term'] as const)
+    .filter((name) => app[name]);
 
   return (
     <Stack spacing={3}>
@@ -245,6 +251,33 @@ export default function ApplicationDetailPage() {
         <TabPanel value={tabValue} index={0}>
             <form onSubmit={handleSubmit(onFormSubmit)}>
                 <Stack spacing={3}>
+                    <Card variant="outlined">
+                        <CardHeader avatar={<SourceIcon />} title={t('pages.lead_sources.card_title')} />
+                        <CardContent>
+                            <Box sx={{ display: 'grid', gap: 2, gridTemplateColumns: { xs: '1fr', sm: 'repeat(3, 1fr)' } }}>
+                              <SourceFields
+                                disabled={!isEditable}
+                                currentName={app.lead_source_name}
+                                value={{
+                                  source: watch('source') ?? (app.source as NonNullable<ApplicationPayload['source']>),
+                                  lead_source: watch('lead_source') ?? null,
+                                }}
+                                onChange={(value) => {
+                                  setValue('source', value.source);
+                                  setValue('lead_source', value.lead_source);
+                                }}
+                              />
+                              <TextField label={t('pages.lead_sources.campaign')} fullWidth disabled value={app.campaign || ''} />
+                            </Box>
+                            {utmLabels.length > 0 && (
+                              <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1, mt: 2 }}>
+                                {utmLabels.map((name) => (
+                                  <Chip key={name} size="small" variant="outlined" label={`${name}: ${app[name]}`} />
+                                ))}
+                              </Box>
+                            )}
+                        </CardContent>
+                    </Card>
                     <Card variant="outlined">
                         <CardHeader avatar={<InterestsIcon />} title={t('pages.applications.client_interests')} />
                         <CardContent>
