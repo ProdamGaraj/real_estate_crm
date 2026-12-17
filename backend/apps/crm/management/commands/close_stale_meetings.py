@@ -38,6 +38,8 @@ class Command(BaseCommand):
         stale = Meeting.objects.filter(
             status=Meeting.MeetingStatus.NEW,
             planned_date__lt=threshold,
+            # Удалённые встречи никто не видит: записи в их журнале ни к чему
+            is_deleted=False,
         ).select_related('client')
 
         if options['dry_run']:

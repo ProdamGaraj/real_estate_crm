@@ -150,13 +150,19 @@ services:
       python manage.py fetch_exchange_rates || true;
       python manage.py check_call_sources || true;
       for i in 1 2 3 4 5 6 7 8 9 10 11 12; do
+      touch /tmp/scheduler-alive;
       python manage.py pull_calls || true;
       python manage.py process_meta_leads || true;
       sleep 300;
       done;
       done"
+    # Сигнал остановки доходит до команды сразу, без ожидания в 10 секунд
+    init: true
     volumes:
       - backend_logs:/app/logs
+      # Записи разговоров скачивает pull_calls — то есть этот контейнер.
+      # Без каталога они оставались бы внутри него и пропадали при обновлении
+      - ./backend/media/calls:/app/media/calls
     environment:
       # База данных
       - USE_SQLITE=False
@@ -179,9 +185,18 @@ services:
         condition: service_healthy
       redis:
         condition: service_healthy
-      # Образ планировщика собирает backend: он должен быть создан раньше
+      # Образ планировщика собирает backend, он же применяет миграции:
+      # до их конца задачи работали бы со старой структурой базы
       backend:
-        condition: service_started
+        condition: service_healthy
+    # Отметка обновляется каждые пять минут. Если проходы прекратились или
+    # команда вовсе не запустилась, контейнер станет unhealthy
+    healthcheck:
+      test: ["CMD-SHELL", "find /tmp/scheduler-alive -mmin -20 | grep -q ."]
+      interval: 60s
+      timeout: 5s
+      retries: 3
+      start_period: 300s
     networks:
       - backend_network
       # Выход в интернет: загрузка курсов ЦБ

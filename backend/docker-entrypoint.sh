@@ -19,6 +19,15 @@ echo "Redis is ready!"
 echo "Fixing volume permissions..."
 chown -R app:app /app/media /app/staticfiles /app/logs
 
+# Передана команда — выполняем её вместо веб-сервера. Так запускается
+# планировщик (см. docker-compose.yml). Раньше команда молча отбрасывалась:
+# контейнер планировщика поднимал второй gunicorn, и регулярные задачи не
+# выполнялись. Миграции и статику готовит backend, здесь они не нужны
+if [ "$#" -gt 0 ]; then
+    echo "Running command: $1"
+    exec gosu app "$@"
+fi
+
 # Применение миграций (от имени app)
 echo "Applying database migrations..."
 gosu app python manage.py migrate --noinput
