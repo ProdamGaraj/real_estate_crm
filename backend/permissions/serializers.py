@@ -626,10 +626,7 @@ class PartnerAPIKeySerializer(serializers.ModelSerializer):
     
     def get_key_masked(self, obj):
         """Возвращает замаскированный ключ: первые 8 символов + ***"""
-        full_key = obj.get_key_display()
-        if full_key and len(full_key) > 8:
-            return full_key[:8] + '***'
-        return '***'
+        return obj.key_masked
     
     def get_is_expired(self, obj):
         from django.utils import timezone
@@ -672,9 +669,31 @@ class OwnPasswordChangeSerializer(ChangePasswordSerializer):
         return value
 
 
-class PartnerAPIKeyCreateSerializer(serializers.ModelSerializer):
+class PartnerKeyCompaniesMixin:
+    """
+    Ключ открывает данные только тех компаний, которые доступны его автору.
+
+    Поле принимало любую компанию: сотрудник одной компании выписывал ключ
+    на другую и читал через партнёрский API её проекты, объекты и цены.
+    """
+
+    def validate_companies(self, value):
+        allowed = accessible_company_ids(self.context.get('request'))
+        if allowed is None:
+            return value
+        if not value:
+            raise serializers.ValidationError(
+                'Укажите компании, к данным которых даётся доступ.')
+        denied = {company.pk for company in value} - set(allowed)
+        if denied:
+            raise serializers.ValidationError(
+                f'Компании {sorted(denied)} недоступны — нельзя открыть их данные партнёру.')
+        return value
+
+
+class PartnerAPIKeyCreateSerializer(PartnerKeyCompaniesMixin, serializers.ModelSerializer):
     """Сериализатор для создания API-ключа (ключ генерируется автоматически)"""
-    key = serializers.SerializerMethodField(help_text="Расшифрованный API-ключ (доступен после создания)")
+    key = serializers.SerializerMethodField(help_text="API-ключ открытым текстом (только в ответе на создание)")
     
     class Meta:
         model = PartnerAPIKey
@@ -697,12 +716,21 @@ class PartnerAPIKeyCreateSerializer(serializers.ModelSerializer):
             )
         return value
     
+    def validate(self, data):
+        # Поле необязательное: без него validate_companies не вызывается
+        if 'companies' not in data:
+            try:
+                self.validate_companies([])
+            except serializers.ValidationError as error:
+                raise serializers.ValidationError({'companies': error.detail})
+        return data
+    
     def get_key(self, obj):
-        """Дешифрует и возвращает оригинальный API-ключ"""
-        return obj.get_key_display()
+        """Ключ открытым текстом: виден только в ответе на создание"""
+        return obj.issued_key
 
 
-class PartnerAPIKeyUpdateSerializer(serializers.ModelSerializer):
+class PartnerAPIKeyUpdateSerializer(PartnerKeyCompaniesMixin, serializers.ModelSerializer):
     """Сериализатор для редактирования API-ключа"""
     
     class Meta:

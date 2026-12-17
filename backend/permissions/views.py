@@ -208,7 +208,7 @@ class RoleViewSet(viewsets.ModelViewSet):
             ).distinct()
         return queryset.none()
     
-    def _validate_permission_scope(self, request, permission_ids):
+    def _validate_permission_scope(self, request, permissions):
         """
         Проверяет что пользователь не назначает разрешения выше своего максимального scope.
         Системные администраторы могут назначать любые разрешения.
@@ -218,13 +218,7 @@ class RoleViewSet(viewsets.ModelViewSet):
         
         from .backends import get_user_max_scope, SCOPE_HIERARCHY
         
-        if not permission_ids:
-            return
-        
-        # Получаем разрешения, которые пытаются назначить
-        perms_to_assign = Permission.objects.filter(id__in=permission_ids)
-        
-        for perm in perms_to_assign:
+        for perm in permissions:
             user_max = get_user_max_scope(request.user, perm.resource)
             if not user_max:
                 from rest_framework.exceptions import PermissionDenied
@@ -284,17 +278,30 @@ class RoleViewSet(viewsets.ModelViewSet):
             from rest_framework.exceptions import PermissionDenied
             raise PermissionDenied('Профиль пользователя не найден')
     
-    def _validate_role_companies(self, request, company_ids):
+    def _validate_role_companies(self, request, companies, current=None):
         """
         Роль без списка компаний применяется во всех компаниях сразу.
         Создавать такие роли и привязывать роль к чужой компании может
         только системный администратор.
+
+        current — нынешние компании роли при правке. Форма присылает список
+        всегда, поэтому неизменённый список не проверяется.
         """
         if _is_request_user_system_admin(request):
             return
 
+        company_ids = {company.pk for company in companies}
+        if current is not None and company_ids == current:
+            return
+
         from rest_framework.exceptions import PermissionDenied
         from .serializers import accessible_company_ids
+
+        if current is not None and not current:
+            raise PermissionDenied(
+                'Роль действует во всей системе: ограничить её компаниями '
+                'может только системный администратор.'
+            )
 
         allowed = accessible_company_ids(request)
         if not company_ids:
@@ -303,20 +310,23 @@ class RoleViewSet(viewsets.ModelViewSet):
                 'роль без компаний применяется во всей системе.'
             )
         if allowed is not None:
-            denied = {int(cid) for cid in company_ids} - set(allowed)
+            # Убрать чужую компанию из роли — такая же правка чужих прав
+            denied = (company_ids ^ (current or set())) - set(allowed)
             if denied:
                 raise PermissionDenied(
-                    f'Компании {sorted(denied)} недоступны — нельзя создать в них роль.'
+                    f'Компании {sorted(denied)} недоступны — нельзя менять в них роль.'
                 )
 
     def perform_create(self, serializer):
-        # Проверяем scope-эскалацию при назначении разрешений
-        permission_ids = self.request.data.get('permission_ids', [])
-        self._validate_permission_scope(self.request, permission_ids)
+        # Проверяем то, что будет записано, а не сырой запрос: в multipart
+        # request.data.get() отдаёт из списка одну строку, и проверка
+        # смотрела не на те записи, которые сохранял сериализатор
+        data = serializer.validated_data
+        self._validate_permission_scope(self.request, data.get('permissions', []))
         # Проверяем scope самой роли
-        role_scope = self.request.data.get('scope')
-        self._validate_role_scope(self.request, role_scope)
-        self._validate_role_companies(self.request, self.request.data.get('company_ids', []))
+        self._validate_role_scope(
+            self.request, data.get('scope', Role._meta.get_field('scope').default))
+        self._validate_role_companies(self.request, data.get('companies', []))
         serializer.save(created_by=self.request.user)
     
     def perform_update(self, serializer):
@@ -327,12 +337,15 @@ class RoleViewSet(viewsets.ModelViewSet):
             from rest_framework.exceptions import PermissionDenied
             raise PermissionDenied('Системные роли не могут быть изменены')
 
-        permission_ids = self.request.data.get('permission_ids', [])
-        self._validate_permission_scope(self.request, permission_ids)
+        data = serializer.validated_data
+        self._validate_permission_scope(self.request, data.get('permissions', []))
         # Проверяем scope самой роли
-        role_scope = self.request.data.get('scope')
-        if role_scope:
-            self._validate_role_scope(self.request, role_scope)
+        if 'scope' in data:
+            self._validate_role_scope(self.request, data['scope'])
+        if 'companies' in data:
+            self._validate_role_companies(
+                self.request, data['companies'],
+                current=set(serializer.instance.companies.values_list('id', flat=True)))
         serializer.save()
 
     def perform_destroy(self, instance):
@@ -389,11 +402,20 @@ class RoleViewSet(viewsets.ModelViewSet):
         permission_ids = serializer.validated_data['permission_ids']
         action_type = serializer.validated_data['action']
         
+        permissions = Permission.objects.filter(id__in=permission_ids)
+        
         # Проверяем scope-эскалацию при назначении разрешений
         if action_type in ('add', 'set'):
-            self._validate_permission_scope(request, permission_ids)
-        
-        permissions = Permission.objects.filter(id__in=permission_ids)
+            self._validate_permission_scope(request, permissions)
+            # То же правило, что и при сохранении роли формой
+            from .backends import SCOPE_HIERARCHY
+            wider = permissions.filter(scope__in=SCOPE_HIERARCHY[:SCOPE_HIERARCHY.index(role.scope)])
+            if wider.exists():
+                return Response(
+                    {'error': 'Область этих разрешений шире области роли: '
+                              + ', '.join(wider.values_list('code', flat=True)[:5])},
+                    status=status.HTTP_400_BAD_REQUEST
+                )
         
         if action_type == 'add':
             role.permissions.add(*permissions)
@@ -456,12 +478,15 @@ class UserProfileViewSet(viewsets.ModelViewSet):
         queryset = super().get_queryset().filter(is_deleted=False)
         return get_filtered_queryset(self.request.user, queryset, 'USER')
     
-    def _validate_role_assignment(self, request, role_ids):
+    def _validate_role_assignment(self, request, roles_to_assign):
         """
         Проверяет что пользователь не назначает роли с scope выше своего.
         Предотвращает эскалацию привилегий через назначение ролей.
+
+        Принимает сами роли, а не номера из запроса: номера в multipart
+        приходили строкой, и проверялись не те роли, что назначались.
         """
-        if not role_ids:
+        if not roles_to_assign:
             return
         
         if _is_request_user_system_admin(request):
@@ -485,7 +510,6 @@ class UserProfileViewSet(viewsets.ModelViewSet):
             user_idx = SCOPE_HIERARCHY.index(user_max_scope)
             
             # Проверяем каждую назначаемую роль
-            roles_to_assign = Role.objects.filter(id__in=role_ids, is_active=True)
             for role in roles_to_assign:
                 role_idx = SCOPE_HIERARCHY.index(role.scope) if role.scope in SCOPE_HIERARCHY else len(SCOPE_HIERARCHY)
                 if role_idx < user_idx:
@@ -494,6 +518,22 @@ class UserProfileViewSet(viewsets.ModelViewSet):
                         f'Нельзя назначить роль "{role.name}" (scope: {role.scope}) — '
                         f'ваш максимальный scope: {user_max_scope}'
                     )
+
+            # Область роли — лишь подпись: доступ дают разрешения внутри неё.
+            # Роль компании с разрешением *_SYSTEM открывала все компании.
+            # То, что есть у самого назначающего, передать он вправе
+            excess = Permission.objects.filter(
+                roles__in=[role.pk for role in roles_to_assign],
+                scope__in=SCOPE_HIERARCHY[:user_idx], is_active=True,
+            ).exclude(
+                pk__in=profile.get_all_permissions().values_list('pk', flat=True)
+            ).order_by('code').values_list('code', flat=True).distinct()
+            if excess:
+                from rest_framework.exceptions import PermissionDenied
+                raise PermissionDenied(
+                    f'Нельзя назначить роль: в ней есть разрешения шире вашей области '
+                    f'({user_max_scope}): {", ".join(excess[:5])}'
+                )
         except UserProfile.DoesNotExist:
             from rest_framework.exceptions import PermissionDenied
             raise PermissionDenied('Профиль пользователя не найден')
@@ -501,15 +541,17 @@ class UserProfileViewSet(viewsets.ModelViewSet):
     def perform_update(self, serializer):
         """Защита от эскалации привилегий при обновлении профиля"""
         request = self.request
+        data = serializer.validated_data
         is_admin = _is_request_user_system_admin(request)
         
         # Только system admin может изменять поле is_system_admin (и назначать, и снимать).
         # Отказ — только при смене значения: форма всегда присылает флаг, и любая
-        # правка сотрудника администратором компании (даже телефона) отклонялась
-        requested_flag = request.data.get('is_system_admin')
+        # правка сотрудника администратором компании (даже телефона) отклонялась.
+        # Значение берём разобранное: сериализатор понимает как «да» ещё и
+        # «yes», «on», «t», а проверка сырой строки их пропускала
         changes_flag = (
-            requested_flag is not None
-            and (str(requested_flag).lower() in ('true', '1')) != serializer.instance.is_system_admin
+            'is_system_admin' in data
+            and data['is_system_admin'] != serializer.instance.is_system_admin
         )
         if changes_flag and not is_admin:
             from rest_framework.exceptions import PermissionDenied
@@ -522,8 +564,7 @@ class UserProfileViewSet(viewsets.ModelViewSet):
             raise PermissionDenied('Нельзя снять флаг системного администратора с самого себя')
         
         # Валидация scope назначаемых ролей
-        role_ids = request.data.get('role_ids', [])
-        self._validate_role_assignment(request, role_ids)
+        self._validate_role_assignment(request, data.get('roles', []))
         
         serializer.save()
     
@@ -534,20 +575,22 @@ class UserProfileViewSet(viewsets.ModelViewSet):
         """
         from .serializers import UserCreateSerializer
         
+        # Контекст обязателен: по нему проверяется доступ к выбранной компании
+        serializer = UserCreateSerializer(data=request.data, context={'request': request})
+        serializer.is_valid(raise_exception=True)
+        data = serializer.validated_data
+        
         # Защита от эскалации привилегий: только sysadmin может создавать других sysadminов
-        if request.data.get('is_system_admin') and not _is_request_user_system_admin(request):
+        if data.get('is_system_admin') and not _is_request_user_system_admin(request):
             return Response(
                 {'error': 'Только системный администратор может создавать других системных администраторов'},
                 status=status.HTTP_403_FORBIDDEN
             )
         
         # Валидация scope назначаемых ролей
-        role_ids = request.data.get('role_ids', [])
-        self._validate_role_assignment(request, role_ids)
+        self._validate_role_assignment(
+            request, Role.objects.filter(id__in=data.get('role_ids', [])))
         
-        # Контекст обязателен: по нему проверяется доступ к выбранной компании
-        serializer = UserCreateSerializer(data=request.data, context={'request': request})
-        serializer.is_valid(raise_exception=True)
         profile = serializer.save()
         
         # Логируем создание пользователя

@@ -475,7 +475,7 @@ class ProjectDetailSerializer(serializers.ModelSerializer):
         """
         if value is None and not self.instance:
             raise serializers.ValidationError("Необходимо указать компанию для проекта.")
-        if self.instance is None or value == self.instance.company:
+        if self.instance is not None and value == self.instance.company:
             return value
 
         # Импорт внутри метода: views импортирует этот модуль, на уровне
@@ -483,7 +483,15 @@ class ProjectDetailSerializer(serializers.ModelSerializer):
         from .views import sees_all_companies
 
         request = self.context.get('request')
-        if not sees_all_companies(getattr(request, 'user', None), 'PROJECT'):
+        user = getattr(request, 'user', None)
+        sees_all = sees_all_companies(user, 'PROJECT')
+        if self.instance is None:
+            own_id = getattr(getattr(user, 'profile', None), 'company_id', None)
+            if not sees_all and value.pk != own_id:
+                raise serializers.ValidationError('Создать проект можно только в своей компании.')
+            return value
+
+        if not sees_all:
             raise serializers.ValidationError(
                 'Передать проект другой компании может только тот, кто видит обе компании.')
 

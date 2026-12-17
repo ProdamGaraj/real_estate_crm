@@ -159,19 +159,13 @@ export const useAuthStore = create<AuthState>()(
     }),
     {
       name: 'auth-storage',
-      version: 2,
-      // Токены не сохраняются: access живёт в памяти, refresh — в httpOnly-cookie.
-      // В localStorage остаётся только профиль, чтобы интерфейс не мигал при старте.
-      partialize: (state) => ({
-        user: state.user,
-      }),
-      migrate: (persistedState: any, version: number) => {
-        if (version < 2) {
-          // В старых версиях здесь лежали токены — вычищаем их
-          return { user: persistedState?.user ?? null };
-        }
-        return persistedState as AuthState;
-      },
+      version: 3,
+      // Не сохраняется ничего: токены живут в памяти и httpOnly-cookie, а
+      // профиль с правами при старте запрашивает restoreSession. Сохранённую
+      // копию можно было подправить и увидеть чужие пункты меню.
+      // persist оставлен, чтобы стереть данные, записанные прежними версиями
+      partialize: () => ({}),
+      migrate: () => ({} as AuthState),
     }
   )
 );

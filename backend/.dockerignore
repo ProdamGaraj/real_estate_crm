@@ -41,6 +41,11 @@ create_*.py
 fix_*.py
 add_*.py
 data_dump*.json
+verify_*.py
+manual_*.py
+prepare_prod_db.py
+import_data_from_sqlite.py
+permissions/management/commands/create_test_users.py
 
 # Загруженные файлы: в контейнер они приходят монтированием каталогов
 # (см. docker-compose.yml), а в контексте сборки это были 23 МБ, которые

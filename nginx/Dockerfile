@@ -12,6 +12,7 @@ RUN mkdir -p /etc/nginx/ssl \
 
 # Копирование основной конфигурации
 COPY nginx.conf /etc/nginx/nginx.conf
+COPY security-headers.conf /etc/nginx/security-headers.conf
 
 # Копирование шаблонов конфигурации
 COPY conf.d/default-http.conf /etc/nginx/templates/default-http.conf

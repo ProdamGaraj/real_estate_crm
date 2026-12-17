@@ -1,7 +1,7 @@
 from django.contrib import admin
 from .models import (
     Client, Application, ApplicationStatus, PreciseSource, 
-    RejectionReason, Meeting, ClientPhoneNumber, ClientFile, LeadSource, LeadSourceTag
+    RejectionReason, Meeting, ClientPhoneNumber, ClientFile, LeadSource, LeadSourceTag, ClientAccessLog
 )
 
 
@@ -17,6 +17,25 @@ class ApplicationStatusAdmin(admin.ModelAdmin):
 class ClientAdmin(admin.ModelAdmin):
     list_display = ['id', 'full_name', 'email', 'status', 'created_at']
     search_fields = ['full_name', 'email']
+
+
+@admin.register(ClientAccessLog)
+class ClientAccessLogAdmin(admin.ModelAdmin):
+    """Журнал только читают: правка лишила бы его смысла."""
+    list_display = ['created_at', 'user', 'client', 'section', 'ip_address']
+    list_filter = ['section', 'created_at', 'user']
+    search_fields = ['client__full_name', 'user__username', 'user__last_name', 'ip_address']
+    list_select_related = ['user', 'client']
+    date_hierarchy = 'created_at'
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
 
 
 @admin.register(Application)

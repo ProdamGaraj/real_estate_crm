@@ -2,6 +2,7 @@ from decimal import ROUND_HALF_UP, Decimal
 
 from django.db import models
 from django.conf import settings
+from real_estate_project.uploads import validate_upload
 
 # Поле модели `property` перекрывает встроенный `property` внутри тела класса,
 # поэтому декоратор вычисляемых полей берём под другим именем
@@ -164,6 +165,7 @@ class Deal(models.Model):
         upload_to='deals/signed_documents/',
         null=True,
         blank=True,
+        validators=[validate_upload],
         verbose_name="Скан подписанного документа"
     )
     client_signature_date = models.DateField(null=True, blank=True, verbose_name="Дата подписания клиентом")
@@ -173,6 +175,7 @@ class Deal(models.Model):
         upload_to='deals/termination_documents/',
         null=True,
         blank=True,
+        validators=[validate_upload],
         verbose_name="Скан документа о расторжении"
     )
     termination_date = models.DateField(null=True, blank=True, verbose_name="Дата расторжения")
@@ -301,6 +304,7 @@ class Booking(models.Model):
                                        verbose_name="Номер договора брони")
     contract_date = models.DateField(null=True, blank=True, verbose_name="Дата договора брони")
     signed_scan = models.FileField(upload_to='bookings/signed_documents/', null=True, blank=True,
+                                   validators=[validate_upload],
                                    verbose_name="Скан подписанного договора брони")
     cancellation_reason = models.TextField(blank=True, null=True, verbose_name="Причина снятия")
 

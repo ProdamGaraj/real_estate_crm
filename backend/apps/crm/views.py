@@ -5,7 +5,8 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework import status
 from drf_spectacular.utils import extend_schema
-from .models import Client, Application, ClientLog, RejectionReason, ApplicationLog, Meeting, MeetingLog, ClientFile, ApplicationStatus
+from .models import Client, Application, ClientLog, RejectionReason, ApplicationLog, Meeting, MeetingLog, ClientFile, ApplicationStatus, ClientAccessLog
+from .access_log import record_client_access
 from .serializers import (
     ClientListSerializer, ClientDetailSerializer,
     ApplicationListSerializer, ApplicationDetailSerializer,
@@ -454,6 +455,7 @@ class ClientFileView(APIView):
         client_qs = get_filtered_queryset(request.user, Client.objects.all(), 'CLIENT')
         if not client_qs.filter(pk=pk).exists():
             return Response({"error": "Клиент не найден или нет доступа."}, status=status.HTTP_404_NOT_FOUND)
+        record_client_access(request, pk, ClientAccessLog.Section.FILES)
         files = ClientFile.objects.filter(client_id=pk)
         serializer = ClientFileSerializer(files, many=True)
         return Response(serializer.data)
@@ -549,6 +551,12 @@ class ClientDetailView(generics.RetrieveUpdateDestroyAPIView):
         if self.request.query_params.get('include_archived') != 'true':
             queryset = queryset.exclude(status=Client.ClientStatus.ARCHIVED)
         return get_filtered_queryset(self.request.user, queryset, 'CLIENT')
+
+    def retrieve(self, request, *args, **kwargs):
+        response = super().retrieve(request, *args, **kwargs)
+        # Карточка содержит паспорт, ПИНФЛ и адрес: просмотр фиксируется
+        record_client_access(request, self.kwargs['pk'], ClientAccessLog.Section.CARD)
+        return response
 
     def perform_destroy(self, instance):
         """

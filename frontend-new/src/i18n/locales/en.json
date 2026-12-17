@@ -1174,7 +1174,7 @@
       "confirm_regenerate": "Regenerate key? The old key will stop working.",
       "companies_access": "Companies Access",
       "select_companies": "Select companies",
-      "companies_hint": "Leave empty for access to all companies",
+      "companies_hint": "Without selected companies the key gives access to no data",
       "allowed_actions": "Allowed Actions",
       "scope_hint": "Select what actions the partner can perform",
       "allowed_ips": "Allowed IP Addresses",

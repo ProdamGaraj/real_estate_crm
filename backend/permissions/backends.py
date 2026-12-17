@@ -127,6 +127,18 @@ def get_user_max_scope(user, resource_type):
         return None
 
 
+def _own_or_unknown_company(model, profile):
+    """
+    Условие «запись своей компании или без компании» для фильтров по автору.
+
+    Автора могли перевести из другой компании, и по нему одному записи прежней
+    компании уходили бы за ним. Пустой Q — когда сравнивать не с чем.
+    """
+    if profile.company_id is None or not hasattr(model, 'company'):
+        return Q()
+    return Q(company=profile.company_id) | Q(company__isnull=True)
+
+
 def get_filtered_queryset(user, queryset, resource_type, max_scope=None):
     """
     Фильтрация queryset на основе разрешений пользователя
@@ -216,9 +228,15 @@ def get_filtered_queryset(user, queryset, resource_type, max_scope=None):
             
             if has_department_view and profile.department:
                 # Клиент виден если создан пользователем из этого отдела
-                filters |= Q(created_by__profile__department=profile.department)
-                # ИЛИ хотя бы одна заявка создана пользователем из этого отдела
-                filters |= Q(applications__created_by__profile__department=profile.department)
+                filters |= (Q(created_by__profile__department=profile.department)
+                            & _own_or_unknown_company(queryset.model, profile))
+                # ИЛИ хотя бы одна заявка создана пользователем из этого отдела.
+                # Заявка тоже должна быть своей компании: автора могли перевести
+                by_application = Q(applications__created_by__profile__department=profile.department)
+                if profile.company_id is not None:
+                    by_application &= (Q(applications__company=profile.company_id)
+                                       | Q(applications__company__isnull=True))
+                filters |= by_application
             
             if has_own_view:
                 # Клиент виден если создан этим пользователем
@@ -244,7 +262,8 @@ def get_filtered_queryset(user, queryset, resource_type, max_scope=None):
             
             if has_department_view and profile.department:
                 # Встреча видна если creator или executor из этого отдела
-                filters |= Q(creator__profile__department=profile.department)
+                filters |= (Q(creator__profile__department=profile.department)
+                            & _own_or_unknown_company(queryset.model, profile))
                 filters |= Q(executor__profile__department=profile.department)
             
             if has_own_view:
@@ -278,7 +297,8 @@ def get_filtered_queryset(user, queryset, resource_type, max_scope=None):
                     filters |= Q(department__id__in=dept_ids)
                 # Проверяем через created_by
                 elif hasattr(queryset.model, 'created_by'):
-                    filters |= Q(created_by__profile__department__id__in=dept_ids)
+                    filters |= (Q(created_by__profile__department__id__in=dept_ids)
+                                & _own_or_unknown_company(queryset.model, profile))
             
             # Разрешение OWN - видит только свои объекты
             if has_own_view:
@@ -365,6 +385,52 @@ def can_user_perform_action(user, action, resource_type, obj=None, scope=None):
         return False
 
 
+def _record_company_id(obj):
+    """
+    Компания, которой принадлежит запись: своя, через проект или через дом.
+    None — запись компанию не знает (данные до разделения на компании).
+    """
+    company_id = getattr(obj, 'company_id', None)
+    if company_id is not None:
+        return company_id
+    project = getattr(obj, 'project', None)
+    if project is None:
+        project = getattr(getattr(obj, 'building', None), 'project', None)
+    return getattr(project, 'company_id', None)
+
+
+def _author_profile(obj):
+    return getattr(getattr(obj, 'created_by', None), 'profile', None)
+
+
+def _is_in_company(profile, obj):
+    """
+    Принадлежит ли запись компании пользователя.
+
+    Если запись знает свою компанию, решает только она. Автор учитывается
+    лишь у записей без компании — ровно как в get_filtered_queryset. Раньше
+    автор учитывался всегда, и после его перевода новые коллеги могли
+    расторгать сделки прежней компании, которых в списке не видели.
+    """
+    if not profile.company_id:
+        return False
+    owner_id = _record_company_id(obj)
+    if owner_id is not None:
+        return owner_id == profile.company_id
+    return getattr(_author_profile(obj), 'company_id', None) == profile.company_id
+
+
+def _is_in_department(profile, obj):
+    """Принадлежит ли запись отделу пользователя — сама или через автора."""
+    if not profile.department_id:
+        return False
+    if getattr(obj, 'department_id', None) == profile.department_id:
+        return True
+    if profile.company_id is not None and _record_company_id(obj) not in (None, profile.company_id):
+        return False
+    return getattr(_author_profile(obj), 'department_id', None) == profile.department_id
+
+
 def _determine_scope(user, obj):
     """
     Определение области видимости объекта относительно пользователя
@@ -383,31 +449,10 @@ def _determine_scope(user, obj):
         if hasattr(obj, 'executor') and obj.executor == user:
             return 'OWN'
         
-        # Проверяем принадлежность отделу
-        if profile.department:
-            if hasattr(obj, 'department') and obj.department == profile.department:
-                return 'DEPARTMENT'
-            if hasattr(obj, 'created_by') and hasattr(obj.created_by, 'profile'):
-                if obj.created_by.profile.department == profile.department:
-                    return 'DEPARTMENT'
-        
-        # Проверяем принадлежность компании
-        if profile.company:
-            # Прямое поле company
-            if hasattr(obj, 'company') and obj.company == profile.company:
-                return 'COMPANY'
-            # Через project.company (для Building)
-            if hasattr(obj, 'project') and hasattr(obj.project, 'company'):
-                if obj.project.company == profile.company:
-                    return 'COMPANY'
-            # Через building.project.company (для Property, Layout)
-            if hasattr(obj, 'building') and hasattr(obj.building, 'project'):
-                if obj.building.project.company == profile.company:
-                    return 'COMPANY'
-            # Через created_by
-            if hasattr(obj, 'created_by') and hasattr(obj.created_by, 'profile'):
-                if obj.created_by.profile.company == profile.company:
-                    return 'COMPANY'
+        if _is_in_department(profile, obj):
+            return 'DEPARTMENT'
+        if _is_in_company(profile, obj):
+            return 'COMPANY'
         
         # По умолчанию - системный уровень
         return 'SYSTEM'
@@ -435,32 +480,10 @@ def _is_object_in_scope(user, obj, scope):
                 return True
             return False
         
-        if scope == 'DEPARTMENT' and profile.department:
-            if hasattr(obj, 'department') and obj.department == profile.department:
-                return True
-            if hasattr(obj, 'created_by') and hasattr(obj.created_by, 'profile'):
-                if obj.created_by.profile.department == profile.department:
-                    return True
-            return False
-        
-        if scope == 'COMPANY' and profile.company:
-            # Прямое поле company
-            if hasattr(obj, 'company') and obj.company == profile.company:
-                return True
-            # Через project.company (для Building, Property, Layout и т.д.)
-            if hasattr(obj, 'project') and hasattr(obj.project, 'company'):
-                if obj.project.company == profile.company:
-                    return True
-            # Через building.project.company (для Property, Layout)
-            if hasattr(obj, 'building') and hasattr(obj.building, 'project'):
-                if obj.building.project.company == profile.company:
-                    return True
-            # Через created_by
-            if hasattr(obj, 'created_by') and hasattr(obj.created_by, 'profile'):
-                if obj.created_by.profile.company == profile.company:
-                    return True
-            return False
-        
+        if scope == 'DEPARTMENT':
+            return _is_in_department(profile, obj)
+        if scope == 'COMPANY':
+            return _is_in_company(profile, obj)
         return False
         
     except (UserProfile.DoesNotExist, AttributeError):

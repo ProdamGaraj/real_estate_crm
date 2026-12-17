@@ -4,6 +4,7 @@
 """
 from django.db import models
 from django.conf import settings
+from real_estate_project.uploads import validate_upload
 from django.utils import timezone
 
 
@@ -224,6 +225,7 @@ class TaskComment(models.Model):
         upload_to='tasks/comments/',
         null=True,
         blank=True,
+        validators=[validate_upload],
         verbose_name="Вложение"
     )
 

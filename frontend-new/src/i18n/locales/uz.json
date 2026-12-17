@@ -1174,7 +1174,7 @@
       "confirm_regenerate": "Kalitni qayta yaratasizmi? Eski kalit ishlamay qoladi.",
       "companies_access": "Kompaniyalarga ruxsat",
       "select_companies": "Kompaniyalarni tanlang",
-      "companies_hint": "Barcha kompaniyalarga ruxsat uchun bo'sh qoldiring",
+      "companies_hint": "Kompaniya tanlanmasa, kalit hech qanday ma'lumotni ochmaydi",
       "allowed_actions": "Ruxsat berilgan amallar",
       "scope_hint": "Hamkor qanday amallarni bajara olishini tanlang",
       "allowed_ips": "Ruxsat berilgan IP-manzillar",

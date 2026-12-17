@@ -18,6 +18,7 @@ from .booking import (
 )
 from .occupancy import company_of_property, property_holder
 from .filters import DealFilter
+from real_estate_project.uploads import upload_error
 from apps.finances.models import Payment
 from apps.finances.currency import RateUnavailable, company_base_currency, cross_rate, money, stored_rate
 from apps.finances.services import cancel_unpaid_payments
@@ -413,11 +414,17 @@ class DealCancelOrTerminateView(APIView):
         with transaction.atomic():
             if is_closed_won or has_paid_payments or is_signed:
                 # --- ЛОГИКА РАСТОРЖЕНИЯ ---
-                document = request.data.get('termination_document_scan')
+                # Только из файлов: request.data отдаёт и обычный текст, а путь
+                # вида client_files/… привязал бы к сделке чужой документ, на
+                # который API сам подписал бы ссылку
+                document = request.FILES.get('termination_document_scan')
                 date = request.data.get('termination_date')
                 if not document or not date:
                     return Response({"error": "Для расторжения необходимо загрузить документ и указать дату."},
                                     status=status.HTTP_400_BAD_REQUEST)
+                file_error = upload_error(document)
+                if file_error:
+                    return Response({"error": file_error}, status=status.HTTP_400_BAD_REQUEST)
 
                 deal.status = Deal.DealStatus.TERMINATED
                 deal.termination_document_scan = document
@@ -572,6 +579,9 @@ class DealScanView(APIView):
         upload = request.FILES.get('file')
         if not upload or not upload.size:
             return Response({"error": "Выберите файл скана."}, status=status.HTTP_400_BAD_REQUEST)
+        file_error = upload_error(upload)
+        if file_error:
+            return Response({"error": file_error}, status=status.HTTP_400_BAD_REQUEST)
 
         scan = getattr(deal, field)
         old_name = os.path.basename(scan.name) if scan else None

@@ -12,6 +12,7 @@ import pandas as pd
 
 from apps.common import excel_ready
 import io
+import logging
 import calendar
 from decimal import Decimal
 
@@ -23,6 +24,9 @@ from apps.realty.models import Project
 from django.contrib.auth.models import User
 from permissions.permissions import ReportPermission, PlanPermission
 from permissions.backends import get_filtered_queryset, get_user_max_scope, can_user_perform_action
+from real_estate_project.import_errors import import_error_message
+
+logger = logging.getLogger(__name__)
 
 
 def active_crm_employees():
@@ -248,7 +252,8 @@ class PlanUploadView(APIView):
                 )
             return Response({'status': 'План успешно загружен'}, status=status.HTTP_200_OK)
         except Exception as e:
-            return Response({'error': str(e)}, status=status.HTTP_400_BAD_REQUEST)
+            logger.exception('Загрузка плана из Excel не удалась')
+            return Response({'error': import_error_message(e)}, status=status.HTTP_400_BAD_REQUEST)
 
 
 # --- Employee Report Views ---
@@ -451,4 +456,5 @@ class EmployeePlanUploadView(APIView):
                 )
             return Response({'status': 'План по сотрудникам успешно загружен'}, status=status.HTTP_200_OK)
         except Exception as e:
-            return Response({'error': str(e)}, status=status.HTTP_400_BAD_REQUEST)
+            logger.exception('Загрузка плана из Excel не удалась')
+            return Response({'error': import_error_message(e)}, status=status.HTTP_400_BAD_REQUEST)

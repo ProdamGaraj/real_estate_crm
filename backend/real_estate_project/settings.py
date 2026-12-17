@@ -212,8 +212,6 @@ CORS_ALLOWED_ORIGINS = [
     # Production domain
     'https://dvgroup.uz',
     'https://www.dvgroup.uz',
-    'http://dvgroup.uz',
-    'http://www.dvgroup.uz',
 ] + [o.strip() for o in _cors_origins_env.split(',') if o.strip()]
 
 # Devtunnel origins — только для разработки
@@ -266,6 +264,16 @@ REST_FRAMEWORK = {
     ],
     'DEFAULT_SCHEMA_CLASS': 'drf_spectacular.openapi.AutoSchema',
     # Пагинация включается запросом (?page=N) — см. real_estate_project/pagination.py
+    # HTML-интерфейс DRF — только для разработки: в продакшене он показывал
+    # устройство API и давал формы для изменения данных
+    'DEFAULT_RENDERER_CLASSES': [
+        'rest_framework.renderers.JSONRenderer',
+        *(['rest_framework.renderers.BrowsableAPIRenderer'] if DEBUG else []),
+    ],
+    # Сколько прокси перед приложением дописывают X-Forwarded-For. Без этого
+    # DRF брал заголовок целиком, а его начало присылает клиент: меняя его,
+    # можно было обходить лимит попыток входа
+    'NUM_PROXIES': config('NUM_PROXIES', default=1, cast=int),
     'DEFAULT_PAGINATION_CLASS': 'real_estate_project.pagination.OptionalPageNumberPagination',
     'PAGE_SIZE': 50,
     # Ограничение частоты запросов. Лимиты разведены по назначению:
@@ -414,8 +422,13 @@ DATA_UPLOAD_MAX_NUMBER_FILES = 100
 # Максимальный размер файла в памяти перед использованием диска (32 MB)
 DATA_UPLOAD_MAX_MEMORY_SIZE = 33554432  # 32 * 1024 * 1024
 
-# Максимальный размер одного поля при загрузке (100 MB)
-FILE_UPLOAD_MAX_MEMORY_SIZE = 104857600  # 100 * 1024 * 1024
+# Файлы крупнее этого размера пишутся во временный файл, а не держатся в
+# памяти процесса: при 100 МБ несколько параллельных загрузок занимали бы
+# сотни мегабайт. Предел размера самих файлов — MAX_UPLOAD_SIZE
+FILE_UPLOAD_MAX_MEMORY_SIZE = 2621440  # 2.5 * 1024 * 1024
+
+# Наибольший размер документа. Не больше client_max_body_size в nginx
+MAX_UPLOAD_SIZE = config('MAX_UPLOAD_SIZE', default=100 * 1024 * 1024, cast=int)
 
 # CSRF_TRUSTED_ORIGINS для production (из переменной окружения)
 _csrf_trusted_env = config('CSRF_TRUSTED_ORIGINS', default='')

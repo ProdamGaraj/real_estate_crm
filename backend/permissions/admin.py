@@ -1,7 +1,7 @@
 """
 Административная панель для управления разрешениями
 """
-from django.contrib import admin
+from django.contrib import admin, messages
 from .models import Company, Department, Permission, Role, UserProfile, PermissionLog, PartnerAPIKey
 
 
@@ -83,7 +83,7 @@ class PartnerAPIKeyAdmin(admin.ModelAdmin):
         }),
         ('API Ключ', {
             'fields': ('key_display',),
-            'description': 'Ключ генерируется автоматически при создании. Хранится в зашифрованном виде.'
+            'description': 'Ключ генерируется автоматически и показывается один раз — сразу после создания. В базе хранится только его хеш.'
         }),
         ('Разрешённые действия', {
             'fields': ('allowed_scopes',),
@@ -99,15 +99,17 @@ class PartnerAPIKeyAdmin(admin.ModelAdmin):
     @admin.display(description='API Ключ (маскированный)')
     def key_display(self, obj):
         """Отображает маскированный API-ключ в админке"""
-        if obj.pk and obj.key_encrypted:
-            try:
-                full_key = obj.get_key_display()
-                if full_key and len(full_key) > 8:
-                    return f'{full_key[:8]}{"*" * 24}'
-                return full_key
-            except Exception:
-                return '<ошибка дешифровки>'
+        if obj.pk:
+            return obj.key_masked
         return '(будет сгенерирован при сохранении)'
+    
+    def save_model(self, request, obj, form, change):
+        super().save_model(request, obj, form, change)
+        if not change and obj.issued_key:
+            self.message_user(
+                request,
+                f'API-ключ: {obj.issued_key} — скопируйте его сейчас, больше он не будет показан.',
+                messages.WARNING)
     
     @admin.display(description='Компании')
     def get_companies(self, obj):

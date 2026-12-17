@@ -214,7 +214,6 @@ ${applied ? `<div class="note">${escapeHtml(t('installments.discounts_applied', 
 <th>${escapeHtml(t('installments.col_balance'))}</th></tr></thead><tbody>${scheduleBody}</tbody>
 <tfoot><tr><th class="l" colspan="3">${escapeHtml(t('installments.total'))}</th><th>${escapeHtml(money(selected.price))}</th><th></th></tr></tfoot></table>
 <div class="foot">${escapeHtml(t('installments.disclaimer', { date: dateText(todayIso()) }))}</div>
-<script>window.onload=function(){window.print()}</script>
 </body></html>`;
     const win = window.open('', '_blank');
     if (!win) {
@@ -224,6 +223,12 @@ ${applied ? `<div class="note">${escapeHtml(t('installments.discounts_applied', 
     win.document.open();
     win.document.write(html);
     win.document.close();
+    // Печать вызывается отсюда, а не скриптом внутри окна: политика
+    // безопасности (CSP) запрещает скрипты, вписанные в страницу
+    win.setTimeout(() => {
+      win.focus();
+      win.print();
+    }, 250);
   };
 
   const handleCreate = () => {

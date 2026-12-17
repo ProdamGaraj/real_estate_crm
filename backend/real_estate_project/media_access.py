@@ -19,6 +19,9 @@ from urllib.parse import quote
 from django.conf import settings
 from django.core import signing
 from django.http import FileResponse, Http404, HttpResponse, HttpResponseForbidden
+from django.utils.http import content_disposition_header
+
+from .uploads import DOWNLOAD_EXTENSIONS, INLINE_TYPES, file_extension
 
 MEDIA_TOKEN_SALT = 'crm.media.access'
 
@@ -79,6 +82,23 @@ def _token_matches(token: str, relative_path: str) -> bool:
     return signed_path == relative_path
 
 
+def _delivery(relative_path: str) -> tuple[str, bool]:
+    """
+    Тип содержимого и признак «только скачать».
+
+    Раньше тип подсказывало расширение, и загруженный .html открывался как
+    страница нашего же сайта: его скрипт мог обменять cookie сотрудника на
+    токен доступа. Теперь открывается только заведомо безвредное.
+    """
+    extension = file_extension(relative_path)
+    if extension in INLINE_TYPES:
+        return INLINE_TYPES[extension], False
+    if extension in DOWNLOAD_EXTENSIONS:
+        guessed, _ = mimetypes.guess_type(relative_path)
+        return guessed or 'application/octet-stream', True
+    return 'application/octet-stream', True
+
+
 def serve_media(request, path: str):
     """
     Отдаёт файл из MEDIA_ROOT с проверкой доступа.
@@ -104,6 +124,9 @@ def serve_media(request, path: str):
     if not os.path.isfile(absolute_path):
         raise Http404
 
+    content_type, as_attachment = _delivery(relative_path)
+    filename = posixpath.basename(relative_path)
+
     if settings.MEDIA_USE_ACCEL_REDIRECT:
         response = HttpResponse()
         # nginx подставит файл сам из internal-локации.
@@ -113,10 +136,17 @@ def serve_media(request, path: str):
         response['X-Accel-Redirect'] = quote(
             posixpath.join(settings.MEDIA_ACCEL_LOCATION, relative_path)
         )
-        content_type, _ = mimetypes.guess_type(relative_path)
-        response['Content-Type'] = content_type or 'application/octet-stream'
+        # Эти два заголовка nginx сохраняет при внутреннем перенаправлении
+        response['Content-Type'] = content_type
+        response['Content-Disposition'] = content_disposition_header(as_attachment, filename)
         # Иначе nginx унаследует пустое тело ответа Django
         del response['Content-Length']
-        return response
+    else:
+        response = FileResponse(
+            open(absolute_path, 'rb'), content_type=content_type,
+            as_attachment=as_attachment, filename=filename,
+        )
 
-    return FileResponse(open(absolute_path, 'rb'))
+    # Запрещает браузеру угадывать тип по содержимому
+    response['X-Content-Type-Options'] = 'nosniff'
+    return response

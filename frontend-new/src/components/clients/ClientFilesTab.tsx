@@ -3,6 +3,7 @@ import { getClientFiles, uploadClientFile } from '../../api/clients';
 import { useForm } from 'react-hook-form';
 import { useTranslation } from 'react-i18next';
 import {
+    Alert,
     Box,
     Button,
     CircularProgress,
@@ -14,6 +15,7 @@ import {
 } from '@mui/material';
 import type { GridColDef } from '@mui/x-data-grid';
 import LocalizedDataGrid from '../common/LocalizedDataGrid';
+import { extractApiError } from '../../utils/apiError';
 
 interface ClientFilesTabProps {
     clientId: number;
@@ -94,6 +96,9 @@ export default function ClientFilesTab({ clientId }: ClientFilesTabProps) {
                         rows={2}
                         {...register('comment')}
                     />
+                    {mutation.isError && (
+                        <Alert severity="error">{extractApiError(mutation.error, t('errors.update_error'))}</Alert>
+                    )}
                     <Box>
                         <Button type="submit" variant="contained" disabled={mutation.isPending}>
                             {mutation.isPending ? t('files.uploading') : t('common.upload')}

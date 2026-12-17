@@ -19,6 +19,7 @@ from permissions.permissions import (
     HasPartnerViewProjectsScope, HasPartnerViewBuildingsScope, HasPartnerViewLayoutsScope
 )
 from permissions.backends import can_user_perform_action
+from real_estate_project.import_errors import import_error_message
 from .serializers import (
     PublicProjectListSerializer, PublicProjectDetailSerializer, PublicBuildingDetailSerializer
 )
@@ -633,7 +634,12 @@ class PropertyUploadView(APIView):
                 }
             }, status=status.HTTP_200_OK)
         except Exception as e:
-            return Response({'error': f"Произошла ошибка: {str(e)}"}, status=status.HTTP_400_BAD_REQUEST)
+            logger.exception('Загрузка объектов из Excel не удалась')
+            return Response({'error': import_error_message(e)}, status=status.HTTP_400_BAD_REQUEST)
+
+
+class LayoutFileRejected(ValueError):
+    """Файл планировки отклонён; текст предназначен пользователю."""
 
 
 class LayoutBulkUploadView(APIView):
@@ -821,9 +827,9 @@ class LayoutBulkUploadView(APIView):
                         # запись за пределы MEDIA_ROOT.
                         safe_name = get_valid_filename(os.path.basename(filename))
                         if not safe_name or safe_name in ('.', '..'):
-                            raise ValueError(f'Недопустимое имя файла: {filename}')
+                            raise LayoutFileRejected(f'Недопустимое имя файла: {filename}')
                         if file_ext not in self.ALLOWED_EXTENSIONS:
-                            raise ValueError(
+                            raise LayoutFileRejected(
                                 f'Недопустимый тип файла ".{file_ext}". '
                                 f'Разрешены: {", ".join(sorted(self.ALLOWED_EXTENSIONS))}'
                             )
@@ -840,7 +846,7 @@ class LayoutBulkUploadView(APIView):
                         abs_path = os.path.realpath(os.path.join(media_root, rel_path))
                         # Страховка на случай, если санитайзер что-то пропустит
                         if os.path.commonpath([media_root, abs_path]) != media_root:
-                            raise ValueError('Путь файла выходит за пределы каталога медиа')
+                            raise LayoutFileRejected('Недопустимое имя файла')
                         os.makedirs(os.path.dirname(abs_path), exist_ok=True)
 
                         # Пишем файл по частям
@@ -864,8 +870,10 @@ class LayoutBulkUploadView(APIView):
                     })
                     
                 except Exception as e:
-                    error_msg = f"Ошибка при обработке файла: {str(e)}"
-                    logger.error(f"[LayoutBulkUpload] {error_msg}\n{tb.format_exc()}")
+                    logger.error(f"[LayoutBulkUpload] Ошибка при обработке файла {filename}: {e}\n{tb.format_exc()}")
+                    # Свои отказы понятны и безопасны, остальное — только в журнал
+                    error_msg = (str(e) if isinstance(e, LayoutFileRejected)
+                                 else 'Не удалось обработать файл. Подробности — в журнале сервера.')
                     results['errors'].append({
                         'file': filename,
                         'error': error_msg
@@ -896,8 +904,8 @@ class LayoutBulkUploadView(APIView):
             }, status=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE)
             
         except Exception as e:
-            error_msg = f"Критическая ошибка при загрузке: {str(e)}"
-            logger.critical(f"[LayoutBulkUpload] {error_msg}\n{tb.format_exc()}")
+            error_msg = 'Загрузка не удалась из-за ошибки на сервере.'
+            logger.critical(f"[LayoutBulkUpload] Критическая ошибка: {e}\n{tb.format_exc()}")
             return Response({
                 'error': error_msg,
                 'detail': 'Проверьте логи сервера для подробной информации'

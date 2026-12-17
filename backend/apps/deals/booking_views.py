@@ -22,6 +22,7 @@ from apps.deals.occupancy import company_of_property
 from apps.realty.models import Property
 from permissions.backends import can_user_perform_action, get_filtered_queryset
 from permissions.permissions import BookingPermission, ReportPermission, SettingsPermission
+from real_estate_project.uploads import upload_error
 
 from .booking import (
     BookingError, activate_booking, booking_settings, extend_booking, finish_booking,
@@ -311,6 +312,9 @@ class BookingScanView(BookingActionView):
         upload = request.FILES.get('file')
         if not upload or not upload.size:
             return Response({"error": "Выберите файл скана."}, status=status.HTTP_400_BAD_REQUEST)
+        file_error = upload_error(upload)
+        if file_error:
+            return Response({"error": file_error}, status=status.HTTP_400_BAD_REQUEST)
 
         old_name = os.path.basename(booking.signed_scan.name) if booking.signed_scan else None
         booking.signed_scan.save(upload.name, upload, save=False)

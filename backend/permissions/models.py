@@ -580,7 +580,9 @@ class PartnerAPIKey(models.Model):
     
     Безопасность хранения:
     - key_hash: SHA-256 хеш ключа для быстрого поиска в БД (индексирован)
-    - key_encrypted: Fernet-зашифрованный оригинальный ключ (для отображения в админке)
+    - key_prefix: первые символы ключа, чтобы различать ключи в списке
+
+    Сам ключ не хранится: его показывают один раз, при выпуске.
     - Оригинальный ключ в открытом виде НЕ хранится в БД
     """
     
@@ -598,9 +600,21 @@ class PartnerAPIKey(models.Model):
         max_length=64, unique=True, verbose_name="Хеш API ключа",
         db_index=True, editable=False
     )
-    # Fernet-зашифрованный оригинальный ключ (для отображения на сайте)
+    # Начало ключа: по нему партнёров различают в списке
+    key_prefix = models.CharField(
+        max_length=8,
+        blank=True,
+        default='',
+        verbose_name="Начало API ключа",
+        editable=False
+    )
+    # Больше не заполняется: обратимая копия означала, что дамп базы вместе
+    # с SECRET_KEY раскрывает все ключи. Столбец оставлен пустым, чтобы после
+    # обновления можно было вернуться на предыдущую версию
     key_encrypted = models.TextField(
-        verbose_name="Зашифрованный API ключ",
+        verbose_name="Зашифрованный API ключ (не используется)",
+        blank=True,
+        default='',
         editable=False
     )
     
@@ -658,22 +672,25 @@ class PartnerAPIKey(models.Model):
     
     def set_key(self, plaintext_key):
         """
-        Устанавливает API-ключ: сохраняет хеш и зашифрованную версию.
+        Устанавливает API-ключ: в базу попадают только хеш и начало ключа.
         Вызывается при создании и перегенерации ключа.
         """
-        from .crypto import hash_api_key, encrypt_api_key
+        from .crypto import hash_api_key
         self.key_hash = hash_api_key(plaintext_key)
-        self.key_encrypted = encrypt_api_key(plaintext_key)
+        self.key_prefix = plaintext_key[:8]
+        self.key_encrypted = ''
+        # Сам ключ живёт только в этом объекте — чтобы показать его один раз
+        self._issued_key = plaintext_key
     
-    def get_key_display(self):
-        """
-        Возвращает расшифрованный оригинальный ключ для отображения.
-        """
-        from .crypto import decrypt_api_key
-        try:
-            return decrypt_api_key(self.key_encrypted)
-        except ValueError:
-            return '<ошибка дешифровки>'
+    @property
+    def issued_key(self):
+        """Ключ открытым текстом — только у объекта, который его выпустил."""
+        return getattr(self, '_issued_key', '')
+    
+    @property
+    def key_masked(self):
+        """Начало ключа для списков: «1a2b3c4d***»."""
+        return f'{self.key_prefix}***'
     
     def save(self, *args, **kwargs):
         is_new = not self.pk

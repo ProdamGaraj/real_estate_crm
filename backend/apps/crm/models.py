@@ -3,6 +3,7 @@ from django.utils import timezone
 from django.db import models
 from django.conf import settings  # Используем для ссылки на модель User
 from apps.realty.models import Property, Building
+from real_estate_project.uploads import validate_upload
 
 
 class PreciseSource(models.Model):
@@ -451,7 +452,7 @@ class Client(models.Model):
 
 class ClientFile(models.Model):
     client = models.ForeignKey(Client, on_delete=models.CASCADE, related_name='files', verbose_name="Клиент")
-    file = models.FileField(upload_to='client_files/', verbose_name="Файл")
+    file = models.FileField(upload_to='client_files/', validators=[validate_upload], verbose_name="Файл")
     comment = models.TextField(blank=True, verbose_name="Комментарий")
     uploaded_at = models.DateTimeField(auto_now_add=True, verbose_name="Дата загрузки")
     uploaded_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, verbose_name="Кем загружен")
@@ -481,6 +482,35 @@ class ClientLog(models.Model):
 
     def __str__(self):
         return f"Лог для {self.client} в {self.created_at.strftime('%Y-%m-%d %H:%M')}"
+
+
+class ClientAccessLog(models.Model):
+    """ Кто и когда открывал персональные данные клиента (см. access_log.py) """
+
+    class Section(models.TextChoices):
+        CARD = 'CARD', 'Карточка'
+        FILES = 'FILES', 'Файлы'
+
+    client = models.ForeignKey(Client, on_delete=models.CASCADE, related_name='access_logs', verbose_name="Клиент")
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        related_name='client_access_logs',
+        verbose_name="Сотрудник"
+    )
+    section = models.CharField(max_length=10, choices=Section.choices, verbose_name="Что открыто")
+    ip_address = models.CharField(max_length=45, blank=True, verbose_name="IP-адрес")
+    created_at = models.DateTimeField(auto_now_add=True, db_index=True, verbose_name="Время")
+
+    class Meta:
+        verbose_name = "Просмотр клиента"
+        verbose_name_plural = "Журнал просмотра клиентов"
+        ordering = ['-created_at']
+
+    def __str__(self):
+        return f"Просмотр клиента #{self.client_id} ({self.get_section_display()})"
+
 
 class Meeting(models.Model):
     """ Встреча с клиентом """

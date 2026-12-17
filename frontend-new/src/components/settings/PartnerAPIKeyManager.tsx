@@ -27,6 +27,7 @@ import {
   type PartnerAPIKeyPayload, type PartnerAPIKey, type AllowedScope
 } from '../../api/partnerApiKeys';
 import { getCompanies, type Company } from '../../api/permissions';
+import { extractApiError } from '../../utils/apiError';
 
 interface FormData {
   name: string;
@@ -138,10 +139,14 @@ export default function PartnerAPIKeyManager() {
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ['partnerApiKeys'] })
   });
 
+  const saveError = createMutation.error || updateMutation.error;
+
   // Обработчики
   const closeModal = () => {
     setIsModalOpen(false);
     setEditingKey(null);
+    createMutation.reset();
+    updateMutation.reset();
     reset({
       name: '',
       description: '',
@@ -357,6 +362,9 @@ export default function PartnerAPIKeyManager() {
           <DialogTitle>{editingKey ? t('pages.api_keys.edit_key') : t('pages.api_keys.create_key')}</DialogTitle>
           <DialogContent>
             <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2, mt: 1 }}>
+              {saveError && (
+                <Alert severity="error">{extractApiError(saveError, t('errors.update_error'))}</Alert>
+              )}
               <Controller
                 name="name"
                 control={control}

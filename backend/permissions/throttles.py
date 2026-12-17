@@ -86,8 +86,17 @@ def check_account_lockout(username: str) -> tuple[bool, int | None]:
 def record_failed_login(username: str) -> None:
     """Увеличивает счётчик неудачных попыток."""
     key = _lockout_cache_key(username)
-    attempts = cache.get(key, 0)
-    cache.set(key, attempts + 1, LOCKOUT_DURATION)
+    # add и incr атомарны. Пара get + set теряла попытки, пришедшие
+    # одновременно: двадцать параллельных запросов считались за один-два
+    if cache.add(key, 1, LOCKOUT_DURATION):
+        return
+    try:
+        cache.incr(key)
+        # Срок отсчитывается от последней неудачи, как и раньше
+        cache.touch(key, LOCKOUT_DURATION)
+    except ValueError:
+        # Ключ истёк между add и incr
+        cache.add(key, 1, LOCKOUT_DURATION)
 
 
 def reset_failed_logins(username: str) -> None:

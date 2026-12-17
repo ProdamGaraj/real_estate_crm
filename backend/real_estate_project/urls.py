@@ -12,6 +12,7 @@ from drf_spectacular.views import (
     SpectacularSwaggerView,
     SpectacularRedocView,
 )
+from permissions.admin_login import GuardedAdminAuthenticationForm
 from permissions.throttles import LoginRateThrottle
 from .media_access import serve_media
 from permissions.token_serializers import GuardedTokenObtainPairSerializer
@@ -64,6 +65,9 @@ class CookieTokenRefreshView(TokenRefreshView):
             if rotated:
                 set_refresh_cookie(response, rotated)
         return response
+
+# Вход в админку — с тем же лимитом попыток и блокировкой, что и в CRM
+admin.site.login_form = GuardedAdminAuthenticationForm
 
 urlpatterns = [
     path('api/health/', health_check, name='health_check'),
