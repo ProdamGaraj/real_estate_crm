@@ -76,6 +76,8 @@ export interface Deal {
   payment_terms?: PaymentTerms;
   /** Может ли текущий пользователь менять и отменять сделку (null — сервер не сообщил) */
   can_edit?: boolean | null;
+  /** Отменить или расторгнуть договор — отдельное право */
+  can_cancel?: boolean | null;
   /**
    * Незаполненные паспортные данные клиента (коды полей). Без них сделку
    * не оформить и не закрыть
@@ -95,7 +97,13 @@ export interface Deal {
   cancellation_reason: string | null;
   termination_document_scan: string | null;
   termination_date: string | null;
-  logs: DealLog[];
+  /** Проект и дом объекта — для блока «Объект» в карточке */
+  property_location?: {
+    project_id: number | null;
+    project: string | null;
+    building_id: number;
+    building: string;
+  } | null;
 }
 
 export interface DealListItem {
@@ -112,12 +120,32 @@ export interface DealListItem {
 
 export interface DealFilters {
     client_name?: string;
+    /** Клиент (имя или телефон) или номер договора */
+    search?: string;
+    project_id?: number | '';
+    /** Есть просроченные платежи */
+    has_debt?: boolean;
+    price_min?: number | '';
+    price_max?: number | '';
     contract_number?: string;
     property_id?: number | null;
-    created_by_id?: number | null;
+    /** Один или несколько id через запятую — кружки менеджеров */
+    created_by_id?: number | string | null;
     status?: string;
     contract_date_after?: string;
     contract_date_before?: string;
+    building_id?: number | '';
+    created_at_after?: string;
+    created_at_before?: string;
+    property_type?: string;
+    currency?: string;
+    /** План оплаты — тип платежа из «Финансов» */
+    payment_plan?: number | '';
+    /** overdue — есть просрочка, on_track — платит по графику, paid — оплачено полностью, no_schedule — графика нет */
+    payment_state?: '' | 'overdue' | 'on_track' | 'paid' | 'no_schedule';
+    /** Подписан клиентом */
+    signed?: '' | 'true' | 'false';
+    has_discount?: '' | 'true' | 'false';
 }
 
 
@@ -270,7 +298,7 @@ export interface DealLog {
 
 export const getDeals = async (filters: DealFilters): Promise<DealListItem[]> => {
     const params = Object.fromEntries(
-      Object.entries(filters).filter(([_, v]) => v != null && v !== '')
+      Object.entries(filters).filter(([, v]) => v != null && v !== '')
     );
     const response = await apiClient.get('/deals/', { params });
     return response.data;

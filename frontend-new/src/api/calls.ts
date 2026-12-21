@@ -73,7 +73,8 @@ export interface CallFilters {
   direction?: CallDirection | '';
   status?: CallStatus | '';
   source?: CallSource | '';
-  user?: number | '';
+  /** Один или несколько id через запятую — кружки сотрудников */
+  user?: number | string;
   client?: number | '';
   result?: number | '';
   department?: number | '';

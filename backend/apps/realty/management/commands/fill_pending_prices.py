@@ -47,14 +47,14 @@ class Command(BaseCommand):
         try:
             rows = json.load(open(source, encoding='utf-8'))
         except (OSError, ValueError) as error:
-            raise CommandError(f'Не удалось прочитать {source}: {error}')
+            raise CommandError(f'Не удалось прочитать {source}: {error}') from error
         if not isinstance(rows, list):
             raise CommandError('Ожидается список записей с полями num и price.')
 
         try:
             house = Building.objects.select_related('project').get(pk=building)
         except Building.DoesNotExist:
-            raise CommandError(f'Дом {building} не найден.')
+            raise CommandError(f'Дом {building} не найден.') from None
 
         objects = {prop.unit_number: prop for prop in Property.objects.filter(building=house)}
         self.stdout.write(

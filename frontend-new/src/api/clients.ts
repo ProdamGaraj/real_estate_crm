@@ -1,5 +1,6 @@
 import apiClient from './axios';
 import type { Application } from './applications';
+import type { Meeting } from './meetings';
 
 // Интерфейс для одного номера телефона
 export interface ClientPhoneNumber {
@@ -15,6 +16,9 @@ export interface Client {
   primary_phone_number: string | null;
   email: string | null;
   created_at: string;
+  /** Только в списке раздела «Клиенты» */
+  status?: 'ACTIVE' | 'INACTIVE' | 'ARCHIVED';
+  created_by?: string | null;
 }
 
 // Тип для лога изменений
@@ -37,6 +41,8 @@ export interface ClientFile {
 // Полный тип для детальной карточки
 export interface ClientDetail {
   id: number;
+  /** Встречи клиента (сериализатор карточки) */
+  meetings?: Meeting[];
   full_name: string;
   email: string | null;
   date_of_birth: string | null;
@@ -117,6 +123,8 @@ export type ClientUpdatePayload = Partial<Omit<ClientDetail, 'id' | 'created_at'
 // Тип для объекта с параметрами фильтрации
 export interface ClientFilters {
   full_name?: string;
+  /** Имя или телефон в любом написании */
+  search?: string;
   phone_number?: string;
   email?: string;
   status?: 'ACTIVE' | 'INACTIVE' | 'ARCHIVED' | '';
@@ -124,13 +132,14 @@ export interface ClientFilters {
   pinfl?: string;
   created_at_after?: string;
   created_at_before?: string;
-  created_by?: number | null;
+  /** Один или несколько id через запятую — кружки менеджеров */
+  created_by?: number | string | null;
 }
 
 // Функция получения списка (без изменений)
 export const getClients = async (filters: ClientFilters = {}): Promise<Client[]> => {
   const params = Object.fromEntries(
-    Object.entries(filters).filter(([_, v]) => v != null && v !== '')
+    Object.entries(filters).filter(([, v]) => v != null && v !== '')
   );
   const response = await apiClient.get('/clients/', { params });
   return response.data;

@@ -31,7 +31,7 @@ export default function DiscountForm({ onSubmit, isPending, initialData }: Disco
     reset(initialData || {});
   }, [initialData, reset]);
 
-  const { data: projects, isLoading } = useQuery<Project[]>({ queryKey: ['projects'], queryFn: getProjects });
+  const { data: projects, isLoading } = useQuery<Project[]>({ queryKey: ['projects'], queryFn: () => getProjects() });
 
   const buildings = projects?.flatMap(p => p.buildings ? p.buildings.map(b => ({ ...b, projectName: p.name })) : []) || [];
 
@@ -58,7 +58,6 @@ export default function DiscountForm({ onSubmit, isPending, initialData }: Disco
       property_type: data.property_type || null,
     };
     
-    console.log('DiscountForm submitting:', payload);
     onSubmit(payload);
   };
 

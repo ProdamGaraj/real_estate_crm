@@ -22,6 +22,7 @@ import {
   type Department,
 } from '../../api/permissions';
 import { useState } from 'react';
+import { extractApiError } from '../../utils/apiError';
 
 interface DepartmentFormProps {
   department?: Department;
@@ -51,7 +52,7 @@ export default function DepartmentForm({
 
   const { data: companies } = useQuery({
     queryKey: ['companies'],
-    queryFn: getCompanies,
+    queryFn: () => getCompanies(),
   });
 
   const { data: departments } = useQuery({
@@ -92,13 +93,8 @@ export default function DepartmentForm({
       setErrorMsg(null);
       onSuccess();
     },
-    onError: (error: any) => {
-      const message =
-        error.response?.data?.detail ||
-        error.response?.data?.message ||
-        error.message ||
-        t('errors.unknown_error');
-      setErrorMsg(message);
+    onError: (error: unknown) => {
+      setErrorMsg(extractApiError(error, t('errors.unknown_error')));
     },
   });
 

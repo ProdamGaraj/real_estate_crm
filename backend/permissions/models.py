@@ -3,7 +3,6 @@
 """
 from django.db import models
 from django.conf import settings
-from django.contrib.auth.models import User
 
 
 def default_supported_currencies():
@@ -123,6 +122,8 @@ class Permission(models.Model):
         REOPEN = 'REOPEN', 'Возврат отменённой задачи'
         FORCE_EDIT = 'FORCE_EDIT', 'Принудительное редактирование (завершенные/отмененные задачи)'
         DELETE_LOG = 'DELETE_LOG', 'Удаление логов'
+        SEARCH = 'SEARCH', 'Поиск по чужим записям'
+        CANCEL = 'CANCEL', 'Отмена и расторжение'
 
     class Resource(models.TextChoices):
         # CRM модуль
@@ -177,6 +178,30 @@ class Permission(models.Model):
         DEPARTMENT = 'DEPARTMENT', 'Объекты своего отдела'
         COMPANY = 'COMPANY', 'Объекты своей компании'
         SYSTEM = 'SYSTEM', 'Все объекты системы'
+
+    # Права сверх просмотра, добавления, редактирования и удаления — у каких
+    # разделов какие. По этому списку init_permissions заводит разрешения, а
+    # редактор роли показывает галочки (ResourcePermissionSelector.tsx).
+    #
+    # * EXPORT — выгрузка списка в Excel;
+    # * ASSIGN у заявок — передача другому менеджеру: «свои» — отдать свою,
+    #   «компания» — перераспределить любую;
+    # * SEARCH у заявок — находить поиском заявки коллег (без карточки), чтобы
+    #   не завести клиента второй раз;
+    # * CANCEL у сделок — отмена и расторжение договора отдельно от правки.
+    #
+    # Расширенные права задач заведены раньше миграцией и здесь не перечислены.
+    EXTRA_ACTIONS = {
+        Resource.APPLICATION: (Action.EXPORT, Action.ASSIGN, Action.SEARCH),
+        Resource.CLIENT: (Action.EXPORT,),
+        Resource.MEETING: (Action.EXPORT,),
+        Resource.CALL: (Action.EXPORT,),
+        Resource.TASK: (Action.EXPORT,),
+        Resource.PROPERTY: (Action.EXPORT,),
+        Resource.BOOKING: (Action.EXPORT,),
+        Resource.DEAL: (Action.EXPORT, Action.CANCEL),
+        Resource.PAYMENT: (Action.EXPORT,),
+    }
 
     # Основные поля разрешения
     code = models.CharField(
@@ -592,7 +617,11 @@ class PartnerAPIKey(models.Model):
         VIEW_BUILDINGS = 'VIEW_BUILDINGS', 'Просмотр зданий'
         VIEW_LAYOUTS = 'VIEW_LAYOUTS', 'Просмотр планировок'
         CREATE_APPLICATION = 'CREATE_APPLICATION', 'Создание заявок'
-    
+        # Ключ офисной АТС: она сама присылает звонки и записи разговоров
+        # (apps/calls/pbx.py). Отдельное разрешение, а не CREATE_APPLICATION:
+        # ключ сайта-партнёра не должен уметь подкладывать звонки
+        UPLOAD_CALLS = 'UPLOAD_CALLS', 'Загрузка звонков с АТС'
+
     name = models.CharField(max_length=255, verbose_name="Название партнёра")
     
     # SHA-256 хеш ключа для поиска (64 hex символа)
@@ -776,8 +805,6 @@ class PartnerAPIKey(models.Model):
             tuple: (allowed: bool, retry_after: int or None)
         """
         from django.core.cache import cache
-        from django.utils import timezone
-        import time
         
         key_id = self.pk
         

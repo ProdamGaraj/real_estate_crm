@@ -12,7 +12,7 @@ os.environ.setdefault('DJANGO_SETTINGS_MODULE', 'real_estate_project.settings')
 django.setup()
 
 from django.contrib.auth.models import User
-from permissions.models import UserProfile, Company, Department
+from permissions.models import UserProfile
 from apps.crm.models import Client, Application
 from apps.deals.models import Deal
 from apps.realty.models import Property, Project
@@ -74,7 +74,7 @@ for user in users_to_test:
                 print(f"    - {action}")
         
         # Проверяем конкретные разрешения
-        print(f"\n✅ ПРОВЕРКА КОНКРЕТНЫХ РАЗРЕШЕНИЙ:")
+        print("\n✅ ПРОВЕРКА КОНКРЕТНЫХ РАЗРЕШЕНИЙ:")
         
         # Клиенты
         can_view_clients = profile.has_permission_for_action('VIEW', 'CLIENT', 'COMPANY')
@@ -107,7 +107,7 @@ for user in users_to_test:
         print(f"  • Экспорт отчетов (COMPANY): {'✅' if can_export_reports else '❌'}")
         
         # Считаем фактические данные в системе
-        print(f"\n📊 СТАТИСТИКА ДАННЫХ В СИСТЕМЕ:")
+        print("\n📊 СТАТИСТИКА ДАННЫХ В СИСТЕМЕ:")
         total_clients = Client.objects.count()
         total_applications = Application.objects.count()
         total_deals = Deal.objects.count()
@@ -160,6 +160,6 @@ for user in users_to_test:
         profile = user.profile
         roles_str = ', '.join([r.name for r in profile.roles.all()])
         print(f"Username: {user.username:15} | Password: password123 | Роль: {roles_str}")
-    except:
+    except Exception:
         pass
 print("="*80)

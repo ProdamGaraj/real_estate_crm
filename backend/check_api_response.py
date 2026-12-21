@@ -31,5 +31,5 @@ for profile in profiles:
     print(f"   API ответ - roles: {data.get('roles', 'НЕТ ПОЛЯ')}")
     
     # Полный JSON
-    print(f"\n   Полный JSON:")
+    print("\n   Полный JSON:")
     print(f"   {json.dumps(data, indent=2, ensure_ascii=False)}")

@@ -20,7 +20,7 @@ from urllib.parse import parse_qs, urlsplit
 from django.db.models import Count, F, Max, Q
 from django.db.models.functions import Lower
 
-from .models import Application, LeadSource, LeadSourceTag, PreciseSource
+from .models import Application, LeadSourceTag, PreciseSource
 
 UTM_FIELDS = ('utm_source', 'utm_medium', 'utm_campaign', 'utm_content', 'utm_term')
 MAX_LENGTH = 255

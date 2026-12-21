@@ -12,7 +12,6 @@ django.setup()
 
 from django.contrib.auth.models import User
 from permissions.serializers import UserProfileListSerializer
-import json
 
 print("="*80)
 print("ТЕСТ API ЛОГИНА ДЛЯ MANAGER3")
@@ -29,7 +28,7 @@ print(f"\n👤 Пользователь: {user.get_full_name()}")
 print(f"📍 Компания: {data.get('company_name')}")
 print(f"📍 Роли: {data.get('roles_names')}")
 
-print(f"\n📋 Структура данных roles[0]:")
+print("\n📋 Структура данных roles[0]:")
 if data.get('roles'):
     role = data['roles'][0]
     print(f"   id: {role.get('id')}")
@@ -37,7 +36,7 @@ if data.get('roles'):
     print(f"   code: {role.get('code')}")
     print(f"   permissions (всего): {len(role.get('permissions', []))}")
     
-    print(f"\n📋 Разрешения роли:")
+    print("\n📋 Разрешения роли:")
     for perm in role.get('permissions', [])[:5]:  # Первые 5
         print(f"   • {perm['code']} ({perm['action']} {perm['resource']})")
     

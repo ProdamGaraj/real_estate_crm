@@ -19,6 +19,7 @@ import {
   Paper,
   SwipeableDrawer,
   CircularProgress,
+  Collapse,
 } from '@mui/material';
 import { Link, Outlet, useNavigate, useLocation } from 'react-router-dom';
 import { useState, useMemo, Suspense } from 'react';
@@ -28,6 +29,8 @@ import ChecklistIcon from '@mui/icons-material/Checklist';
 import PhoneInTalkIcon from '@mui/icons-material/PhoneInTalk';
 import MenuIcon from '@mui/icons-material/Menu';
 import MoreHorizIcon from '@mui/icons-material/MoreHoriz';
+import ExpandLessIcon from '@mui/icons-material/ExpandLess';
+import ExpandMoreIcon from '@mui/icons-material/ExpandMore';
 // Иконки
 import DashboardIcon from '@mui/icons-material/Dashboard';
 import PeopleIcon from '@mui/icons-material/People';
@@ -53,8 +56,14 @@ import { useIsMobile, DRAWER_WIDTH, BOTTOM_NAV_HEIGHT } from '../hooks/useMobile
 
 const drawerWidth = DRAWER_WIDTH;
 
+// Группы бокового меню: разделы по смыслу, а не одним длинным списком
+type NavGroup = 'sales' | 'money' | 'objects' | 'analytics' | null;
+const NAV_GROUPS: Exclude<NavGroup, null>[] = ['sales', 'money', 'objects', 'analytics'];
+const COLLAPSED_GROUPS_KEY = 'nav:collapsedGroups';
+
 interface NavItem {
   textKey: string; // i18n key for translation
+  group: NavGroup;
   icon: React.ReactElement;
   path: string;
   resource?: ResourceType; // Ресурс для проверки прав
@@ -67,19 +76,19 @@ interface NavItem {
 }
 
 const navItems: NavItem[] = [
-  { textKey: 'nav.dashboard', icon: <DashboardIcon />, path: '/dashboard', resource: 'DASHBOARD' },
-  { textKey: 'nav.clients', icon: <PeopleIcon />, path: '/clients', resource: 'CLIENT' },
-  { textKey: 'nav.applications', icon: <AssignmentIcon />, path: '/applications', resource: 'APPLICATION' },
-  { textKey: 'nav.meetings', icon: <EventIcon />, path: '/meetings', resource: 'MEETING' },
-  { textKey: 'nav.calls', icon: <PhoneInTalkIcon />, path: '/calls', resource: 'CALL' },
-  { textKey: 'nav.tasks', icon: <ChecklistIcon />, path: '/tasks', resource: 'TASK' },
-  { textKey: 'nav.bookings', icon: <BookmarkIcon />, path: '/bookings', resource: 'BOOKING' },
-  { textKey: 'nav.deals', icon: <BusinessCenterIcon />, path: '/deals', resource: 'DEAL' },
-  { textKey: 'nav.projects', icon: <AccountBalanceIcon />, path: '/projects', resource: 'PROJECT' },
-  { textKey: 'nav.finances', icon: <PaymentsIcon />, path: '/finances', resource: 'PAYMENT' },
-  { textKey: 'nav.reports', icon: <AssessmentIcon />, path: '/reports', resource: 'REPORT' },
-  { textKey: 'nav.discounts', icon: <LocalOfferIcon />, path: '/discounts', resource: 'DISCOUNT' },
-  { textKey: 'nav.settings', icon: <SettingsIcon />, path: '/settings', canAccess: canAccessSettings },
+  { textKey: 'nav.dashboard', group: 'sales', icon: <DashboardIcon />, path: '/dashboard', resource: 'DASHBOARD' },
+  { textKey: 'nav.clients', group: 'sales', icon: <PeopleIcon />, path: '/clients', resource: 'CLIENT' },
+  { textKey: 'nav.applications', group: 'sales', icon: <AssignmentIcon />, path: '/applications', resource: 'APPLICATION' },
+  { textKey: 'nav.meetings', group: 'sales', icon: <EventIcon />, path: '/meetings', resource: 'MEETING' },
+  { textKey: 'nav.calls', group: 'sales', icon: <PhoneInTalkIcon />, path: '/calls', resource: 'CALL' },
+  { textKey: 'nav.tasks', group: 'sales', icon: <ChecklistIcon />, path: '/tasks', resource: 'TASK' },
+  { textKey: 'nav.bookings', group: 'money', icon: <BookmarkIcon />, path: '/bookings', resource: 'BOOKING' },
+  { textKey: 'nav.deals', group: 'money', icon: <BusinessCenterIcon />, path: '/deals', resource: 'DEAL' },
+  { textKey: 'nav.finances', group: 'money', icon: <PaymentsIcon />, path: '/finances', resource: 'PAYMENT' },
+  { textKey: 'nav.projects', group: 'objects', icon: <AccountBalanceIcon />, path: '/projects', resource: 'PROJECT' },
+  { textKey: 'nav.discounts', group: 'objects', icon: <LocalOfferIcon />, path: '/discounts', resource: 'DISCOUNT' },
+  { textKey: 'nav.reports', group: 'analytics', icon: <AssessmentIcon />, path: '/reports', resource: 'REPORT' },
+  { textKey: 'nav.settings', group: null, icon: <SettingsIcon />, path: '/settings', canAccess: canAccessSettings },
 ];
 
 export default function RootLayout() {
@@ -91,6 +100,20 @@ export default function RootLayout() {
   const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
   const isMobile = useIsMobile();
+  const [collapsedGroups, setCollapsedGroups] = useState<string[]>(() => {
+    try {
+      return JSON.parse(localStorage.getItem(COLLAPSED_GROUPS_KEY) || '[]');
+    } catch {
+      return [];
+    }
+  });
+  const toggleGroup = (group: string) => {
+    setCollapsedGroups((current) => {
+      const next = current.includes(group) ? current.filter((g) => g !== group) : [...current, group];
+      localStorage.setItem(COLLAPSED_GROUPS_KEY, JSON.stringify(next));
+      return next;
+    });
+  };
 
   // Фильтруем пункты меню на основе прав доступа
   const visibleNavItems = useMemo(() => {
@@ -192,27 +215,57 @@ export default function RootLayout() {
     return 'UN';
   };
 
-  // Контент drawer (общий для desktop и mobile)
+  // Текущий раздел — подпись в шапке («— ЗАЯВКИ»)
+  const currentItem = visibleNavItems.find((item) => location.pathname.startsWith(item.path.split('?')[0]));
+
+  const renderNavItem = (item: NavItem) => {
+    const itemPath = item.path.split('?')[0];
+    const isActive = location.pathname.startsWith(itemPath);
+    return (
+      <ListItem key={item.textKey} disablePadding sx={{ px: 1 }}>
+        <ListItemButton
+          component={Link}
+          to={item.path}
+          selected={isActive}
+          onClick={isMobile ? handleMobileDrawerClose : undefined}
+          sx={{ borderRadius: 2, py: 0.75, '&.Mui-selected .MuiListItemText-primary': { fontWeight: 700 } }}
+        >
+          <ListItemIcon sx={{ minWidth: 36, '& svg': { fontSize: 20 } }}>{item.icon}</ListItemIcon>
+          <ListItemText primary={t(item.textKey)} slotProps={{ primary: { variant: 'body2' } }} />
+        </ListItemButton>
+      </ListItem>
+    );
+  };
+
+  // Контент drawer (общий для desktop и mobile): разделы сгруппированы,
+  // группу можно свернуть — выбор запоминается
   const drawerContent = (
-    <Box sx={{ overflow: 'auto' }}>
-      <List>
-        {visibleNavItems.map((item) => {
-          const itemPath = item.path.split('?')[0];
-          const isActive = location.pathname.startsWith(itemPath);
-          return (
-            <ListItem key={item.textKey} disablePadding>
-              <ListItemButton 
-                component={Link} 
-                to={item.path}
-                selected={isActive}
-                onClick={isMobile ? handleMobileDrawerClose : undefined}
+    <Box sx={{ overflow: 'auto', py: 1 }}>
+      {NAV_GROUPS.map((group) => {
+        const items = visibleNavItems.filter((item) => item.group === group);
+        if (items.length === 0) return null;
+        const collapsed = collapsedGroups.includes(group);
+        const hasActive = items.some((item) => location.pathname.startsWith(item.path.split('?')[0]));
+        return (
+          <Box key={group} sx={{ mb: 0.5 }}>
+            <ListItemButton onClick={() => toggleGroup(group)} sx={{ py: 0.5, px: 2.5, minHeight: 32 }}>
+              <Typography
+                variant="overline"
+                sx={{ flex: 1, fontSize: '0.68rem', lineHeight: 2, color: hasActive ? 'primary.main' : 'text.secondary' }}
               >
-                <ListItemIcon>{item.icon}</ListItemIcon>
-                <ListItemText primary={t(item.textKey)} />
-              </ListItemButton>
-            </ListItem>
-          );
-        })}
+                {t(`nav.groups.${group}`)}
+              </Typography>
+              {collapsed ? <ExpandMoreIcon sx={{ fontSize: 18, color: 'text.secondary' }} />
+                : <ExpandLessIcon sx={{ fontSize: 18, color: 'text.secondary' }} />}
+            </ListItemButton>
+            <Collapse in={!collapsed || hasActive}>
+              <List disablePadding dense>{items.map(renderNavItem)}</List>
+            </Collapse>
+          </Box>
+        );
+      })}
+      <List disablePadding dense sx={{ mt: 1 }}>
+        {visibleNavItems.filter((item) => item.group === null).map(renderNavItem)}
       </List>
     </Box>
   );
@@ -254,6 +307,18 @@ export default function RootLayout() {
             }}
           >
             {t('nav.app_title')}
+            {/* Раздел, в котором находимся: подсказка, где ты, при открытой панели */}
+            {!isMobile && currentItem && (
+              <Typography
+                component="span"
+                variant="overline"
+                sx={{ ml: 3, color: 'text.secondary', fontSize: '0.75rem', verticalAlign: 'middle',
+                  '&::before': { content: '""', display: 'inline-block', width: 22, height: 2, bgcolor: 'primary.main',
+                    mr: 1.25, verticalAlign: 'middle' } }}
+              >
+                {t(currentItem.textKey)}
+              </Typography>
+            )}
           </Typography>
 
           {/* Theme Switcher - скрыт на очень маленьких экранах */}
@@ -383,7 +448,10 @@ export default function RootLayout() {
         component="main" 
         sx={{
           flexGrow: 1,
-          p: isMobile ? 2 : 3,
+          // Сверху и по бокам плотнее: на ноутбуке календари и доски
+          // должны помещаться без прокрутки страницы
+          px: isMobile ? 2 : 3,
+          pt: isMobile ? 2 : 2,
           pb: isMobile ? `${BOTTOM_NAV_HEIGHT + 16}px` : 3,
           bgcolor: 'background.default',
           overflow: 'auto',

@@ -27,12 +27,11 @@ import LocalizedDataGrid from '../common/LocalizedDataGrid';
 import { useForm, Controller } from 'react-hook-form';
 import { LocalizedDateField } from '../common/LocalizedDateField';
 
-type GroupBy = 'status' | 'project' | 'manager';
 
 const KpiCard = ({ title, value, color = 'text.primary', linkTo }: { title: string; value: number; color?: string, linkTo?: object }) => {
     const { i18n } = useTranslation();
     return (
-        <Card sx={{ height: '100%', textDecoration: 'none' }} component={RouterLink} to="/finances" state={linkTo}>
+        <Card sx={{ height: '100%', display: 'block', textDecoration: 'none' }} component={RouterLink} to="/finances" state={linkTo}>
             <CardContent sx={{ textAlign: 'center' }}>
                 <Typography color="text.secondary">{title}</Typography>
                 <Typography variant="h4" component="div" color={color}>
@@ -59,9 +58,9 @@ export default function FinanceSummary() {
 
     useDebouncedWatch(watch, (value) => {
         const cleanedFilters = Object.fromEntries(
-            Object.entries(value).filter(([_, v]) => v !== '' && v !== null)
+            Object.entries(value).filter(([, v]) => v !== '' && v !== null)
         );
-        setFilters(cleanedFilters as FinanceSummaryFilters);
+        setFilters(cleanedFilters as unknown as FinanceSummaryFilters);
     }, 500);
 
     const { data, isLoading, isError } = useQuery({
@@ -150,7 +149,7 @@ export default function FinanceSummary() {
             <Paper sx={{ p: 2 }}>
                 <Typography variant="h6" sx={{ mb: 2 }}>{t('common.filters')}</Typography>
                 <Grid container spacing={2} alignItems="center">
-                     <Grid item xs={12} sm={6}>
+                     <Grid size={{ xs: 12, sm: 6 }}>
                         <Controller
                             name="group_by"
                             control={control}
@@ -166,7 +165,7 @@ export default function FinanceSummary() {
                             )}
                         />
                     </Grid>
-                    <Grid item xs={6} sm={3}>
+                    <Grid size={{ xs: 12, sm: 6, md: 3 }}>
                         <Controller name="due_date_after" control={control} render={({ field }) => (
                             <LocalizedDateField
                                 label={t('pages.finances.due_date_from')}
@@ -175,7 +174,7 @@ export default function FinanceSummary() {
                             />
                         )}/>
                     </Grid>
-                    <Grid item xs={6} sm={3}>
+                    <Grid size={{ xs: 12, sm: 6, md: 3 }}>
                         <Controller name="due_date_before" control={control} render={({ field }) => (
                             <LocalizedDateField
                                 label={t('pages.finances.due_date_to')}
@@ -184,7 +183,7 @@ export default function FinanceSummary() {
                             />
                         )}/>
                     </Grid>
-                    <Grid item xs={6} sm={3}>
+                    <Grid size={{ xs: 12, sm: 6, md: 3 }}>
                         <Controller name="payment_date_after" control={control} render={({ field }) => (
                             <LocalizedDateField
                                 label={t('pages.finances.payment_date_from')}
@@ -193,7 +192,7 @@ export default function FinanceSummary() {
                             />
                         )}/>
                     </Grid>
-                    <Grid item xs={6} sm={3}>
+                    <Grid size={{ xs: 12, sm: 6, md: 3 }}>
                         <Controller name="payment_date_before" control={control} render={({ field }) => (
                             <LocalizedDateField
                                 label={t('pages.finances.payment_date_to')}
@@ -202,7 +201,7 @@ export default function FinanceSummary() {
                             />
                         )}/>
                     </Grid>
-                     <Grid item xs={12} sm={6}>
+                     <Grid size={{ xs: 12, sm: 6 }}>
                         <Button variant="contained" onClick={handleDownload} fullWidth>
                             {t('pages.finances.export_excel')}
                         </Button>

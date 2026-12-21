@@ -1,4 +1,5 @@
 import { useState, useMemo } from 'react';
+import type { ReactNode } from 'react';
 import { useQuery, keepPreviousData } from '@tanstack/react-query';
 import { useDebouncedWatch } from '../../hooks/useDebounce';
 import { getApplicationSummary, downloadApplicationSummary, type ApplicationSummaryFilters } from '../../api/applications';
@@ -27,13 +28,15 @@ import { useTranslation } from 'react-i18next';
 import LocalizedDateField from '../common/LocalizedDateField';
 import { translateApplicationSource } from '../../utils/translations';
 
-const KpiCard = ({ title, value, color = 'text.primary', linkTo }: { title: string; value: number; color?: string, linkTo?: object }) => (
-    <Card sx={{ height: '100%', textDecoration: 'none' }} component={RouterLink} to="/applications" state={linkTo}>
+const KpiCard = ({ title, value, color = 'text.primary', linkTo, children }: { title: string; value: number; color?: string, linkTo?: object, children?: ReactNode }) => (
+    <Card sx={{ height: '100%', display: 'block', textDecoration: 'none' }} component={RouterLink} to="/applications" state={linkTo}>
         <CardContent sx={{ textAlign: 'center' }}>
             <Typography color="text.secondary">{title}</Typography>
             <Typography variant="h3" component="div" color={color}>
                 {value}
             </Typography>
+            {/* Элементы внутри карточки-ссылки не должны переходить по ссылке при клике */}
+            {children && <Box onClick={(e) => e.preventDefault()}>{children}</Box>}
         </CardContent>
     </Card>
 );
@@ -48,9 +51,9 @@ export default function ApplicationSummary() {
 
     useDebouncedWatch(watch, (value) => {
         const cleanedFilters = Object.fromEntries(
-            Object.entries(value).filter(([_, v]) => v !== '' && v !== null)
+            Object.entries(value).filter(([, v]) => v !== '' && v !== null)
         );
-        setFilters(cleanedFilters as ApplicationSummaryFilters);
+        setFilters(cleanedFilters as unknown as ApplicationSummaryFilters);
     }, 500);
 
     const { data, isLoading, isError } = useQuery({
@@ -104,11 +107,11 @@ export default function ApplicationSummary() {
     return (
         <Stack spacing={2}>
             <Grid container spacing={2}>
-                <Grid item xs={12} md={9}>
+                <Grid size={{ xs: 12, md: 9 }}>
                     <Paper sx={{ p: 2 }}>
                         <Typography variant="h6" sx={{ mb: 2 }}>{t('common.filters')}</Typography>
                         <Grid container spacing={2} alignItems="center">
-                             <Grid item xs={12} sm={4}>
+                             <Grid size={{ xs: 12, sm: 4 }}>
                                 <Controller
                                     name="group_by"
                                     control={control}
@@ -127,17 +130,17 @@ export default function ApplicationSummary() {
                                     )}
                                 />
                             </Grid>
-                            <Grid item xs={6} sm={4}>
+                            <Grid size={{ xs: 12, sm: 4 }}>
                                 <Controller name="created_at_after" control={control} render={({ field }) => (
                                     <LocalizedDateField {...field} label={t('pages.applications.created_from')} size="small" fullWidth />
                                 )}/>
                             </Grid>
-                            <Grid item xs={6} sm={4}>
+                            <Grid size={{ xs: 12, sm: 4 }}>
                                 <Controller name="created_at_before" control={control} render={({ field }) => (
                                     <LocalizedDateField {...field} label={t('pages.applications.created_to')} size="small" fullWidth />
                                 )}/>
                             </Grid>
-                             <Grid item xs={12} sm={4}>
+                             <Grid size={{ xs: 12, sm: 4 }}>
                                 <Button variant="contained" onClick={handleDownload} fullWidth>
                                     {t('pages.finances.export_excel')}
                                 </Button>
@@ -145,7 +148,7 @@ export default function ApplicationSummary() {
                         </Grid>
                     </Paper>
                 </Grid>
-                <Grid item xs={12} md={3}>
+                <Grid size={{ xs: 12, md: 3 }}>
                      <KpiCard
                         title={t('pages.applications.forgotten_applications')}
                         value={data?.forgotten_count || 0}
@@ -164,7 +167,7 @@ export default function ApplicationSummary() {
                                         {...field}
                                         type="number"
                                         size="small"
-                                        sx={{width: '60px'}}
+                                        sx={{ width: 80, flexShrink: 0, '& input': { px: 1, textAlign: 'center' } }}
                                     />
                                 )}
                             />

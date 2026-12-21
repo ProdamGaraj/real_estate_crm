@@ -1,7 +1,7 @@
 // dieforglory/ai_crm/ai_crm-dc675b046852a3892be2ee583ae8e7595c235597/real_estate_crm/frontend-new/src/components/meetings/MeetingDetailModal.tsx
 import { useState, useEffect } from 'react';
 import { useForm } from 'react-hook-form';
-import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useMutation } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { updateMeeting, type Meeting, type MeetingPayload } from '../../api/meetings';
 import {
@@ -9,6 +9,7 @@ import {
   Typography, TextField, Alert, Grid
 } from '@mui/material';
 import { extractApiError } from '../../utils/apiError';
+import LinkedTasks from '../tasks/LinkedTasks';
 
 interface Props {
   meeting: Meeting | null;
@@ -28,11 +29,10 @@ type CloseFormInputs = {
 };
 
 export default function MeetingDetailModal({ meeting, open, onClose, onUpdate }: Props) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const { register: registerMain, handleSubmit: handleSubmitMain, reset: resetMain } = useForm<MainFormInputs>();
   const { register: registerClose, handleSubmit: handleSubmitClose, reset: resetClose, formState: { errors: closeErrors } } = useForm<CloseFormInputs>();
 
-  const queryClient = useQueryClient();
   const [isCloseModalOpen, setIsCloseModalOpen] = useState(false);
   const [targetStatus, setTargetStatus] = useState<'COMPLETED' | 'CANCELLED' | null>(null);
 
@@ -94,7 +94,7 @@ export default function MeetingDetailModal({ meeting, open, onClose, onUpdate }:
         <DialogTitle>{t('pages.meetings.meeting_number', { id: meeting.id })}</DialogTitle>
         <DialogContent>
           <Grid container spacing={3} sx={{ mt: 1 }}>
-              <Grid item xs={12} md={6}>
+              <Grid size={{ xs: 12, md: 6 }}>
                   <Stack spacing={2}>
                       <Typography variant="h6">{t('pages.meetings.meeting_details')}</Typography>
                       <Typography><strong>{t('pages.meetings.client')}:</strong> {meeting.client.full_name}</Typography>
@@ -106,7 +106,7 @@ export default function MeetingDetailModal({ meeting, open, onClose, onUpdate }:
                       {meeting.comment && <Typography><strong>{t('forms.comment')}:</strong> {meeting.comment}</Typography>}
                   </Stack>
               </Grid>
-              <Grid item xs={12} md={6}>
+              <Grid size={{ xs: 12, md: 6 }}>
                   <Stack spacing={2}>
                       <Typography variant="h6">{t('pages.meetings.result')}</Typography>
                       {/* Показываем форму редактирования, только если встреча уже закрыта */}
@@ -128,6 +128,11 @@ export default function MeetingDetailModal({ meeting, open, onClose, onUpdate }:
                           <Alert severity="info">{t('pages.meetings.fill_result_after')}</Alert>
                       )}
                   </Stack>
+              </Grid>
+              {/* Задачи по встрече: напомнить, подготовить подборку, перезвонить после */}
+              <Grid size={{ xs: 12 }}>
+                <LinkedTasks filter={{ meeting: meeting.id }}
+                  label={`${t('task_link.meeting')} ${new Date(meeting.planned_date).toLocaleString(i18n.language, { dateStyle: 'short', timeStyle: 'short' })}`} />
               </Grid>
           </Grid>
         </DialogContent>

@@ -82,9 +82,9 @@ class Command(BaseCommand):
                 rate = cross_rate(source, target, on_date, company)
                 rate_note = f'на {on_date:%d.%m.%Y}'
         except (ValueError, InvalidOperation) as error:
-            raise CommandError(f'Неверный параметр: {error}')
+            raise CommandError(f'Неверный параметр: {error}') from error
         except RateUnavailable as error:
-            raise CommandError(str(error))
+            raise CommandError(str(error)) from error
         if rate <= 0:
             raise CommandError('Курс должен быть больше нуля.')
 

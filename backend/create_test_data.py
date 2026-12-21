@@ -6,7 +6,6 @@ import django
 django.setup()
 
 from django.contrib.auth.models import User
-from permissions.models import Company
 from crm.models import Client, Application, ApplicationSource, ApplicationStatus
 
 # Get manager_company2 and set password  

@@ -21,7 +21,7 @@ import json
 import logging
 import ssl
 import urllib.request
-from datetime import date, datetime, timedelta
+from datetime import datetime, timedelta
 from decimal import ROUND_HALF_UP, Decimal
 
 from django.db import transaction

@@ -1,0 +1,11 @@
+[Unit]
+Description=Отправка звонков офисной АТС в CRM
+After=network-online.target asterisk.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=asterisk
+Group=asterisk
+ExecStart=/usr/local/bin/crm-pbx upload
+Nice=10

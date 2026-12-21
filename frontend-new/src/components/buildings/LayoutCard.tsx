@@ -12,6 +12,7 @@ import { hasPermission } from '../../utils/permissions';
 
 interface LayoutCardProps {
   layout: Layout;
+  projectId: number;
   buildingId: number;
 }
 
@@ -104,7 +105,7 @@ const ImageUploader = ({
   );
 };
 
-export default function LayoutCard({ layout, buildingId }: LayoutCardProps) {
+export default function LayoutCard({ layout, projectId, buildingId }: LayoutCardProps) {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
 
@@ -132,12 +133,12 @@ export default function LayoutCard({ layout, buildingId }: LayoutCardProps) {
   const handleFileUpdate = (fieldName: string, file: File) => {
     const formData = new FormData();
     formData.append(fieldName, file);
-    mutation.mutate({ buildingId, layoutId: layout.id, formData });
+    mutation.mutate({ projectId, buildingId, layoutId: layout.id, formData });
   };
 
   const handleFileDelete = (fieldName: string) => {
     if (confirm(t('common.confirm_delete') || 'Are you sure?')) {
-      deleteMutation.mutate({ buildingId, layoutId: layout.id, fieldName });
+      deleteMutation.mutate({ projectId, buildingId, layoutId: layout.id, fieldName });
     }
   };
 

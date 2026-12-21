@@ -2,12 +2,12 @@ import { useState, useEffect } from 'react';
 import { useParams, useNavigate, Link as RouterLink } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
-import { getApplicationById, updateApplication, getRejectionReasons, deleteApplication, restoreApplication } from '../api/applications';
+import { getApplicationById, updateApplication, deleteApplication, restoreApplication } from '../api/applications';
 import { getApplicationStatuses } from '../api/settings';
 import type { ApplicationPayload } from '../api/applications';
 import {
     Typography, CircularProgress, Alert, Paper, Grid, Box, Tabs, Tab, Button,
-    Dialog, DialogTitle, DialogContent, DialogActions, Autocomplete, TextField, Chip, Link as MuiLink,
+    Dialog, DialogTitle, DialogContent, DialogActions, TextField, Chip, Link as MuiLink,
     Stack, FormControl, InputLabel, Select, MenuItem, Card, CardHeader, CardContent, Avatar,
     Menu, ListItemIcon, ListItemText
 } from '@mui/material';
@@ -28,7 +28,16 @@ import SourceFields from '../components/applications/SourceFields';
 import MeetingForm from '../components/meetings/MeetingForm'; // <-- Импорт MeetingForm
 import type { Meeting } from '../api/meetings'; // <-- Импорт типа Meeting
 import { useAuthStore } from '../store/authStore';
-import { hasPermission } from '../utils/permissions';
+import { getMaxScope, hasPermission } from '../utils/permissions';
+import CardFeed from '../components/feed/CardFeed';
+import CreateBookingDialog from '../components/deals/CreateBookingDialog';
+import LeadFields from '../components/applications/LeadFields';
+import TransferDialog from '../components/applications/TransferDialog';
+import { useStageChange } from '../components/applications/useStageChange';
+import { LEAD_FIELDS, type LeadValues } from '../api/leadOptions';
+import { extractApiError } from '../utils/apiError';
+import AssignmentIndIcon from '@mui/icons-material/AssignmentInd';
+import BookmarkAddIcon from '@mui/icons-material/BookmarkAdd';
 
 // Вспомогательный компонент для панели вкладок
 interface TabPanelProps {
@@ -41,7 +50,7 @@ function TabPanel(props: TabPanelProps) {
   const { children, value, index, ...other } = props;
   return (
     <div role="tabpanel" hidden={value !== index} {...other}>
-      {value === index && <Box sx={{ p: 3 }}>{children}</Box>}
+      {value === index && <Box sx={{ py: 2 }}>{children}</Box>}
     </div>
   );
 }
@@ -52,13 +61,18 @@ export default function ApplicationDetailPage() {
   const navigate = useNavigate();
   const { t, i18n } = useTranslation();
   const [tabValue, setTabValue] = useState(0);
-  const [isReasonModalOpen, setIsReasonModalOpen] = useState(false);
   const [isDeleteDialogOpen, setIsDeleteDialogOpen] = useState(false);
   const [isMeetingModalOpen, setIsMeetingModalOpen] = useState(false); // <-- Состояние для модального окна встречи
-  const [targetStatus, setTargetStatus] = useState<'JUNK' | 'REJECTED' | null>(null);
+  const [isTransferOpen, setTransferOpen] = useState(false);
+  const [leadValues, setLeadValues] = useState<LeadValues>({});
+  const [stageError, setStageError] = useState<string | null>(null);
   const [statusMenuAnchor, setStatusMenuAnchor] = useState<null | HTMLElement>(null);
   const { user } = useAuthStore();
   const canDelete = hasPermission(user, 'DELETE', 'APPLICATION');
+  const canEdit = hasPermission(user, 'EDIT', 'APPLICATION');
+  const canBook = hasPermission(user, 'ADD', 'BOOKING');
+  const canAssign = hasPermission(user, 'ASSIGN', 'APPLICATION');
+  const [isBookingOpen, setBookingOpen] = useState(false);
 
   const getDateLocale = () => {
     const localeMap: Record<string, string> = { ru: 'ru-RU', en: 'en-US', uz: 'uz-UZ' };
@@ -80,19 +94,13 @@ export default function ApplicationDetailPage() {
     enabled: !!applicationId,
   });
 
-  const { data: reasons, isLoading: isLoadingReasons } = useQuery({
-    queryKey: ['rejectionReasons'],
-    queryFn: () => getRejectionReasons(),
-    enabled: !!targetStatus,
-  });
-
   // Загружаем статусы заявок
   const { data: applicationStatuses } = useQuery({
     queryKey: ['applicationStatuses', true],
     queryFn: () => getApplicationStatuses(true),
   });
 
-  const { register, handleSubmit, control, reset, watch, setValue, formState: { errors } } = useForm<ApplicationPayload>();
+  const { register, handleSubmit, control, reset, watch, setValue } = useForm<ApplicationPayload>();
 
   useEffect(() => {
     if (app) {
@@ -106,6 +114,7 @@ export default function ApplicationDetailPage() {
         max_floor: app.max_floor,
         notes: app.notes,
       });
+      setLeadValues(Object.fromEntries(LEAD_FIELDS.map((field) => [field, app[field] ?? null])));
     }
   }, [app, reset]);
 
@@ -113,8 +122,16 @@ export default function ApplicationDetailPage() {
     mutationFn: updateApplication,
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['application', applicationId] });
-      setIsReasonModalOpen(false);
+      // Доска и лента за панелью должны сразу показать новый статус
+      queryClient.invalidateQueries({ queryKey: ['applications'] });
+      queryClient.invalidateQueries({ queryKey: ['feed', 'application', Number(applicationId)] });
     },
+  });
+
+  // Этап меняется тем же окном, что и на доске: спросит недостающие поля
+  const { changeStage, dialog: stageDialog } = useStageChange({
+    onMove: () => setStageError(null),
+    onFail: (_, message) => setStageError(message),
   });
 
   // Удаление мягкое, поэтому рядом с ним живёт и возврат заявки в работу
@@ -135,15 +152,11 @@ export default function ApplicationDetailPage() {
     },
   });
 
-  const handleOpenReasonModal = (status: 'JUNK' | 'REJECTED') => {
-    setTargetStatus(status);
-    setIsReasonModalOpen(true);
-  };
-
   const handleStatusChange = (newStatus: string) => {
-    if (applicationId) {
-      updateMutation.mutate({ id: Number(applicationId), payload: { status: newStatus } });
-    }
+    // Варианты, выбранные в форме, но ещё не сохранённые, уходят вместе с этапом
+    if (app) changeStage(app, newStatus, Object.fromEntries(
+      LEAD_FIELDS.filter((field) => (leadValues[field] ?? null) !== (app[field] ?? null))
+        .map((field) => [field, leadValues[field] ?? null])));
     setStatusMenuAnchor(null);
   };
 
@@ -151,35 +164,36 @@ export default function ApplicationDetailPage() {
   const currentStatus = applicationStatuses?.find(s => s.code === app?.status);
   const availableStatuses = applicationStatuses?.filter(s => s.code !== app?.status && s.is_active) || [];
 
-  const onReasonSubmit = (data: ApplicationPayload) => {
-    if (targetStatus && applicationId && data.rejection_reason_id) {
-      const payload: ApplicationPayload = { status: targetStatus, rejection_reason_id: data.rejection_reason_id };
-      updateMutation.mutate({ id: Number(applicationId), payload });
-    }
-  };
+  // Сохранить новую заявку — значит взять её в работу; на остальных этапах
+  // правка данных этап не меняет
+  const takesToWork = app?.status === 'NEW' && Boolean(app.created_by_id);
 
   const onFormSubmit = (data: ApplicationPayload) => {
     if (!applicationId) return;
-    const payload: ApplicationPayload = { ...data, status: 'IN_PROGRESS' };
+    const payload: ApplicationPayload = { ...data, ...leadValues, ...(takesToWork ? { status: 'IN_PROGRESS' } : {}) };
     updateMutation.mutate({ id: Number(applicationId), payload });
   };
 
   if (isLoading) return <CircularProgress />;
   if (isError || !app) return <Alert severity="error">{t('errors.load_application')}</Alert>;
 
-  const isEditable = app.status === 'NEW' || app.status === 'IN_PROGRESS';
+  // Раньше форма запиралась на всех этапах, кроме первых двух: у заявки
+  // «Думают» нельзя было поправить даже комментарий
+  const isEditable = canEdit && !app.is_deleted;
+  const isFinal = Boolean(currentStatus?.is_final);
+  const missing = app.missing_fields ?? [];
   const utmLabels = (['utm_source', 'utm_medium', 'utm_campaign', 'utm_content', 'utm_term'] as const)
     .filter((name) => app[name]);
 
   return (
-    <Stack spacing={3}>
+    <Stack spacing={2}>
       <Paper sx={{ p: 2 }}>
-        <Stack direction="row" spacing={2} alignItems="center">
-            <Avatar sx={{ width: 64, height: 64 }} variant="rounded">
-                <AssignmentIcon fontSize="large" />
+        <Stack direction="row" spacing={2} alignItems="center" flexWrap="wrap" useFlexGap>
+            <Avatar sx={{ width: 48, height: 48 }} variant="rounded">
+                <AssignmentIcon />
             </Avatar>
             <Box>
-                <Typography variant="h4" gutterBottom>
+                <Typography variant="h5" gutterBottom>
                     {t('pages.applications.application_number', { number: app.id })}
                     {' '}
                     <Chip 
@@ -190,8 +204,8 @@ export default function ApplicationDetailPage() {
                         cursor: 'pointer'
                       }}
                       size="small"
-                      onClick={(e) => setStatusMenuAnchor(e.currentTarget)}
-                      onDelete={(e) => setStatusMenuAnchor(e.currentTarget)}
+                      onClick={(e) => isEditable && setStatusMenuAnchor(e.currentTarget)}
+                      onDelete={(e) => isEditable && setStatusMenuAnchor(e.currentTarget)}
                       deleteIcon={<ArrowDropDownIcon sx={{ color: 'white !important' }} />}
                     />
                     <Menu
@@ -215,9 +229,25 @@ export default function ApplicationDetailPage() {
                 <Typography color="text.secondary">
                     {t('pages.applications.client')}: <MuiLink component={RouterLink} to={`/clients/${app.client.id}`}>{app.client.full_name}</MuiLink>
                 </Typography>
+                <Stack direction="row" spacing={1} alignItems="center" flexWrap="wrap" useFlexGap>
+                    <Typography color="text.secondary">
+                        {t('lead_fields.responsible')}: {app.created_by_id ? app.created_by : t('lead_fields.nobody')}
+                    </Typography>
+                    {canAssign && !app.is_deleted && (
+                      <Button size="small" onClick={() => setTransferOpen(true)}>
+                        {app.created_by_id ? t('transfer.action') : t('transfer.assign')}
+                      </Button>
+                    )}
+                </Stack>
             </Box>
             <Box sx={{ flexGrow: 1 }} />
-            <Stack direction="row" spacing={2}>
+            <Stack direction="row" spacing={1}>
+                {/* Бронь прямо из заявки: клиент и заявка уже известны */}
+                {canBook && isEditable && !isFinal && (
+                  <Button variant="contained" startIcon={<BookmarkAddIcon />} onClick={() => setBookingOpen(true)}>
+                    {t('booking_dialog.open')}
+                  </Button>
+                )}
                 {app.is_deleted ? (
                   <Button
                     variant="contained"
@@ -239,7 +269,21 @@ export default function ApplicationDetailPage() {
       {app.is_deleted && (
         <Alert severity="warning" sx={{ mb: 2 }}>{t('pages.applications.deleted_banner')}</Alert>
       )}
+      {stageError && <Alert severity="error" onClose={() => setStageError(null)}>{stageError}</Alert>}
+      {updateMutation.isError && (
+        <Alert severity="error" onClose={() => updateMutation.reset()}>
+          {extractApiError(updateMutation.error, t('errors.update_error'))}
+        </Alert>
+      )}
+      {/* На этап заявка могла попасть сама (клиент пришёл), а данных ещё нет */}
+      {missing.length > 0 && !app.is_deleted && (
+        <Alert severity="warning">
+          {t('lead_fields.missing_banner', { fields: missing.map((key) => t(`lead_fields.${key}`)).join(', ') })}
+        </Alert>
+      )}
 
+      <Box sx={{ display: 'grid', gap: 2, gridTemplateColumns: { xs: '1fr', md: 'minmax(0, 1fr) minmax(0, 1fr)' }, alignItems: 'start' }}>
+      <Box>
       <Box>
         <Tabs value={tabValue} onChange={(_, newValue) => setTabValue(newValue)} sx={{ borderBottom: 1, borderColor: 'divider' }}>
           <Tab label={t('pages.applications.details_tab')} />
@@ -276,6 +320,13 @@ export default function ApplicationDetailPage() {
                                 ))}
                               </Box>
                             )}
+                        </CardContent>
+                    </Card>
+                    <Card variant="outlined">
+                        <CardHeader avatar={<AssignmentIndIcon />} title={t('lead_fields.title')} />
+                        <CardContent>
+                            <LeadFields fields={LEAD_FIELDS} values={leadValues} missing={missing} disabled={!isEditable}
+                              onChange={(field, value) => setLeadValues((current) => ({ ...current, [field]: value }))} />
                         </CardContent>
                     </Card>
                     <Card variant="outlined">
@@ -321,7 +372,8 @@ export default function ApplicationDetailPage() {
                     {isEditable && (
                       <Box>
                           <Button type="submit" variant="contained" disabled={updateMutation.isPending}>
-                            {updateMutation.isPending ? t('common.saving') : t('pages.applications.save_and_process')}
+                            {updateMutation.isPending ? t('common.saving')
+                              : takesToWork ? t('pages.applications.save_and_process') : t('common.save')}
                           </Button>
                       </Box>
                     )}
@@ -357,33 +409,33 @@ export default function ApplicationDetailPage() {
         </Timeline>
       </TabPanel>
 
-      <Dialog open={isReasonModalOpen} onClose={() => setIsReasonModalOpen(false)} fullWidth maxWidth="xs">
-        <form onSubmit={handleSubmit(onReasonSubmit)}>
-          <DialogTitle>{t('pages.applications.specify_reason')}</DialogTitle>
-          <DialogContent>
-            <Controller
-              name="rejection_reason_id"
-              control={control}
-              rules={{ required: t('pages.applications.reason_required') }}
-              render={({ field }) => (
-                <Autocomplete
-                  options={reasons || []}
-                  loading={isLoadingReasons}
-                  getOptionLabel={(option) => option.name}
-                  onChange={(_, data) => field.onChange(data?.id)}
-                  renderInput={(params) => <TextField {...params} sx={{ mt: 1 }} label={t('pages.applications.reason')} required error={!!errors.rejection_reason_id} helperText={errors.rejection_reason_id?.message} />}
-                />
-              )}
-            />
-          </DialogContent>
-          <DialogActions>
-            <Button onClick={() => setIsReasonModalOpen(false)}>{t('common.cancel')}</Button>
-            <Button type="submit" variant="contained" disabled={updateMutation.isPending}>
-              {t('common.confirm')}
-            </Button>
-          </DialogActions>
-        </form>
-      </Dialog>
+      </Box>
+
+      {/* Лента: звонки, задачи, заметки и журнал по времени; заметку и задачу — прямо отсюда */}
+      <Box sx={{ position: { md: 'sticky' }, top: { md: 56 } }}>
+        <CardFeed target={{ kind: 'application', id: app.id }} canWrite={canEdit && !app.is_deleted} />
+      </Box>
+      </Box>
+
+      <CreateBookingDialog
+        open={isBookingOpen}
+        onClose={() => setBookingOpen(false)}
+        clientId={app.client.id}
+        clientName={app.client.full_name}
+        applicationId={app.id}
+      />
+
+      {stageDialog}
+      {isTransferOpen && (
+        <TransferDialog
+          ids={[app.id]} currentId={app.created_by_id} onClose={() => setTransferOpen(false)}
+          onDone={() => {
+            setTransferOpen(false);
+            // Отдав свою заявку, менеджер её больше не видит — карточку закрываем
+            if (getMaxScope(user, 'VIEW', 'APPLICATION') === 'OWN') navigate('/applications');
+          }}
+        />
+      )}
 
       <Dialog open={isDeleteDialogOpen} onClose={() => setIsDeleteDialogOpen(false)}>
         <DialogTitle>{t('common.confirm_delete')}</DialogTitle>
@@ -408,6 +460,8 @@ export default function ApplicationDetailPage() {
                       onSuccess={() => {
                           setIsMeetingModalOpen(false);
                           queryClient.invalidateQueries({ queryKey: ['application', applicationId] });
+                          // Встреча сама переводит заявку на «Назначение встречи»
+                          for (const key of ['applications', 'feed']) queryClient.invalidateQueries({ queryKey: [key] });
                       }}
                   />
               )}

@@ -83,7 +83,7 @@ def check_login_throttle():
     print(f"Fresh user locked: {is_locked} (expected False)")
     
     # Record 5 failed attempts
-    for i in range(5):
+    for _ in range(5):
         record_failed_login(test_user)
     
     is_locked, retry = check_account_lockout(test_user)

@@ -15,6 +15,7 @@ import django_filters
 from django.db.models import Q
 
 from apps.crm.phones import phone_search_variants
+from apps.people_filter import NumberInFilter
 
 from .models import Call
 
@@ -26,6 +27,8 @@ class CallFilter(django_filters.FilterSet):
     has_recording = django_filters.BooleanFilter(method='filter_has_recording')
     has_result = django_filters.BooleanFilter(method='filter_has_result')
     phone = django_filters.CharFilter(method='filter_phone')
+    # Один или несколько сотрудников через запятую — кружки над списком
+    user = NumberInFilter(field_name='user_id')
 
     class Meta:
         model = Call

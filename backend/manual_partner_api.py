@@ -2,7 +2,6 @@
 Тестирование партнёрского API - все сценарии
 """
 import os
-import sys
 import django
 import requests
 
@@ -20,7 +19,6 @@ def print_test(name, passed, details=""):
         print(f"       {details}")
 
 def test_api():
-    from permissions.models import PartnerAPIKey
     
     # Получаем тестовый ключ
     key = PartnerAPIKey.objects.first()
@@ -173,7 +171,6 @@ def test_api():
     print("-" * 40)
     
     # Создаём ключ с ограниченными scopes
-    from permissions.models import PartnerAPIKey
     limited_key = PartnerAPIKey.objects.create(
         name="Test Limited Key",
         description="Только для теста",

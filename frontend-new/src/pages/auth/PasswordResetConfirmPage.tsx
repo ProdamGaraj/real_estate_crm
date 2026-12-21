@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { extractApiError } from '../../utils/apiError';
 import { useTranslation } from 'react-i18next';
 import {
   Box,
@@ -70,8 +71,8 @@ export default function PasswordResetConfirmPage() {
       setTimeout(() => {
         navigate('/login');
       }, 3000);
-    } catch (err: any) {
-      setError(err.response?.data?.error || t('auth.password_reset.change_error'));
+    } catch (err) {
+      setError(extractApiError(err, t('auth.password_reset.change_error')));
     } finally {
       setIsLoading(false);
     }

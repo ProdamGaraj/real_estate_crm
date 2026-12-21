@@ -56,6 +56,9 @@ export const LocalizedDateField: React.FC<LocalizedDateFieldProps> = ({
           textField: {
             size,
             fullWidth,
+            // Подпись на рамке (как у всех полей, см. theme.ts), а в пустом
+            // поле — бледный образец «ДД.ММ.ГГГГ»
+            InputLabelProps: { shrink: true },
           },
         }}
       />

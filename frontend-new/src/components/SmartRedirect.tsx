@@ -46,18 +46,15 @@ export default function SmartRedirect() {
     for (const route of routes) {
         if (route.requireAdmin) {
             if (isSystemAdmin(user)) {
-                console.log('SmartRedirect: redirecting to', route.path, '(admin)');
                 return <Navigate to={route.path} replace />;
             }
         } else if (route.resource) {
             if (hasAnyViewPermission(user, route.resource)) {
-                console.log('SmartRedirect: redirecting to', route.path, 'for resource', route.resource);
                 return <Navigate to={route.path} replace />;
             }
         }
     }
 
     // Если нет доступных маршрутов, показываем клиентов по умолчанию
-    console.log('SmartRedirect: no matching routes, fallback to /clients');
     return <Navigate to="/clients" replace />;
 }

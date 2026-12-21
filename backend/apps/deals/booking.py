@@ -19,6 +19,7 @@ from datetime import timedelta
 
 from django.utils import timezone
 
+from apps.common import local_stamp
 from apps.realty.models import Property
 from apps.realty.services import apply_pending_price, log_property, release_property
 
@@ -150,7 +151,7 @@ def activate_booking(booking, actor=None, reason='', prop=None):
     payment = create_fee_payment(booking, actor)
 
     action = (
-        f"Бронь активирована до {booking.end_date:%d.%m.%Y %H:%M} "
+        f"Бронь активирована до {local_stamp(booking.end_date)} "
         f"(срок {booking.duration_days} дн.). Цена объекта зафиксирована: "
         f"{booking.price} {booking.currency}."
     )
@@ -301,7 +302,7 @@ def extend_booking(booking, duration_days, actor=None):
 
     action = f"Срок брони изменён: {was} → {duration_days} дн."
     if booking.end_date:
-        action += f" Новая дата окончания: {booking.end_date:%d.%m.%Y %H:%M}."
+        action += f" Новая дата окончания: {local_stamp(booking.end_date)}."
     BookingLog.objects.create(booking=booking, user=actor, action=action)
     return booking
 

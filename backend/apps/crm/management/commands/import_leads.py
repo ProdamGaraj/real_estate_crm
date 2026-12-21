@@ -264,13 +264,13 @@ class Command(BaseCommand):
         try:
             import pandas as pd
         except ImportError as error:  # pragma: no cover
-            raise CommandError(f'Нужна библиотека pandas: {error}')
+            raise CommandError(f'Нужна библиотека pandas: {error}') from error
         try:
             frame = pd.read_excel(path, sheet_name=sheet if sheet else 0)
         except FileNotFoundError:
-            raise CommandError(f'Файл не найден: {path}')
+            raise CommandError(f'Файл не найден: {path}') from None
         except Exception as error:
-            raise CommandError(f'Не удалось прочитать файл: {error}')
+            raise CommandError(f'Не удалось прочитать файл: {error}') from error
 
         frame.columns = [str(c).strip() for c in frame.columns]
         found = {}

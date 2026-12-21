@@ -10,8 +10,14 @@ import {
   DialogActions,
   FormControlLabel,
   Switch,
-  IconButton,
+  Alert,
+  Checkbox,
   Chip,
+  FormControl,
+  FormHelperText,
+  InputLabel,
+  MenuItem,
+  Select,
 } from '@mui/material';
 import { GridActionsCellItem } from '@mui/x-data-grid';
 import type { GridColDef } from '@mui/x-data-grid';
@@ -25,6 +31,8 @@ import {
   deleteApplicationStatus,
 } from '../../api/settings';
 import type { ApplicationStatus, ApplicationStatusPayload } from '../../api/settings';
+import { REQUIRABLE_FIELDS, type RequirableField } from '../../api/leadOptions';
+import { extractApiError } from '../../utils/apiError';
 import EditIcon from '@mui/icons-material/Edit';
 import DeleteIcon from '@mui/icons-material/Delete';
 import AddIcon from '@mui/icons-material/Add';
@@ -37,6 +45,8 @@ interface StatusFormData {
   order: number;
   is_active: boolean;
   is_final: boolean;
+  required_fields: RequirableField[];
+  auto_callbacks: boolean;
 }
 
 const defaultFormValues: StatusFormData = {
@@ -46,6 +56,8 @@ const defaultFormValues: StatusFormData = {
   order: 0,
   is_active: true,
   is_final: false,
+  required_fields: [],
+  auto_callbacks: false,
 };
 
 export default function ApplicationStatusManager() {
@@ -96,6 +108,8 @@ export default function ApplicationStatusManager() {
         order: status.order,
         is_active: status.is_active,
         is_final: status.is_final,
+        required_fields: status.required_fields ?? [],
+        auto_callbacks: status.auto_callbacks ?? false,
       });
     } else {
       setEditingStatus(null);
@@ -104,7 +118,11 @@ export default function ApplicationStatusManager() {
     setIsDialogOpen(true);
   };
 
+  const saveError = createMutation.error || updateMutation.error;
+
   const handleCloseDialog = () => {
+    createMutation.reset();
+    updateMutation.reset();
     setIsDialogOpen(false);
     setEditingStatus(null);
     reset(defaultFormValues);
@@ -118,6 +136,8 @@ export default function ApplicationStatusManager() {
       order: formData.order,
       is_active: formData.is_active,
       is_final: formData.is_final,
+      required_fields: formData.required_fields,
+      auto_callbacks: formData.auto_callbacks,
     };
 
     if (editingStatus) {
@@ -150,6 +170,15 @@ export default function ApplicationStatusManager() {
       ),
     },
     { field: 'order', headerName: t('pages.settings.application_statuses.order'), width: 100 },
+    {
+      field: 'required_fields',
+      headerName: t('stage_rules.required'),
+      flex: 1.4,
+      sortable: false,
+      valueGetter: (value: RequirableField[]) => (value?.length === REQUIRABLE_FIELDS.length
+        ? t('stage_rules.all')
+        : (value ?? []).map((key) => t(`lead_fields.${key}`)).join(', ') || '—'),
+    },
     {
       field: 'is_active',
       headerName: t('common.status'),
@@ -220,6 +249,7 @@ export default function ApplicationStatusManager() {
         </DialogTitle>
         <DialogContent>
           <Box component="form" sx={{ display: 'flex', flexDirection: 'column', gap: 2, mt: 1 }}>
+            {saveError && <Alert severity="error">{extractApiError(saveError, t('errors.update_error'))}</Alert>}
             <Controller
               name="code"
               control={control}
@@ -291,6 +321,41 @@ export default function ApplicationStatusManager() {
                   fullWidth
                   onChange={(e) => field.onChange(parseInt(e.target.value) || 0)}
                 />
+              )}
+            />
+            <Controller
+              name="required_fields"
+              control={control}
+              render={({ field }) => (
+                <FormControl fullWidth>
+                  <InputLabel id="required-fields">{t('stage_rules.required')}</InputLabel>
+                  <Select
+                    {...field} multiple labelId="required-fields" label={t('stage_rules.required')}
+                    renderValue={(keys) => (keys as RequirableField[]).map((key) => t(`lead_fields.${key}`)).join(', ')
+                      || t('stage_rules.none')}
+                  >
+                    {REQUIRABLE_FIELDS.map((key) => (
+                      <MenuItem key={key} value={key}>
+                        <Checkbox size="small" checked={field.value.includes(key)} sx={{ p: 0.5, mr: 1 }} />
+                        {t(`lead_fields.${key}`)}
+                      </MenuItem>
+                    ))}
+                  </Select>
+                  <FormHelperText>{t('stage_rules.required_hint')}</FormHelperText>
+                </FormControl>
+              )}
+            />
+            <Controller
+              name="auto_callbacks"
+              control={control}
+              render={({ field }) => (
+                <Box>
+                  <FormControlLabel
+                    control={<Switch checked={field.value} onChange={field.onChange} />}
+                    label={t('stage_rules.callbacks')}
+                  />
+                  <FormHelperText sx={{ mt: 0 }}>{t('stage_rules.callbacks_hint')}</FormHelperText>
+                </Box>
               )}
             />
             <Controller

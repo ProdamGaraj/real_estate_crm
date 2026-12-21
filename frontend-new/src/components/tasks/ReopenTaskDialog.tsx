@@ -14,6 +14,7 @@ import {
   Stack,
 } from '@mui/material';
 import { DatePicker } from '@mui/x-date-pickers/DatePicker';
+import { extractApiError } from '../../utils/apiError';
 import { LocalizationProvider } from '@mui/x-date-pickers/LocalizationProvider';
 import { AdapterDateFns } from '@mui/x-date-pickers/AdapterDateFns';
 import { getDateFnsLocale } from '../../utils/translations';
@@ -106,60 +107,21 @@ export const ReopenTaskDialog: React.FC<ReopenTaskDialogProps> = ({ open, onClos
     mutationFn: reopenTask,
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['tasks'] });
-      queryClient.invalidateQueries({ queryKey: ['task', taskId] });
-      queryClient.invalidateQueries({ queryKey: ['kanbanData'] });
-      queryClient.invalidateQueries({ queryKey: ['calendarData'] });
-      queryClient.invalidateQueries({ queryKey: ['taskStats'] });
+      // Карточка задачи держит id строкой, окно — числом: сбрасываем обе
+      queryClient.invalidateQueries({ queryKey: ['task'] });
       onClose();
       // Сбросить форму
       setStartedAt(getDefaultStartTime());
       setDeadline(null);
       setApiError(null);
     },
-    onError: (error: any) => {
-      console.error('Reopen task error:', error);
-      const errorMessage = extractErrorMessage(error);
-      setApiError(errorMessage);
+    onError: (error: unknown) => {
+      setApiError(extractErrorMessage(error));
     },
   });
 
-  const extractErrorMessage = (error: any): string => {
-    if (error.response?.data) {
-      const data = error.response.data;
-
-      // Если это объект с полями ошибок
-      if (typeof data === 'object' && !Array.isArray(data)) {
-        const messages: string[] = [];
-        for (const [, errors] of Object.entries(data)) {
-          if (Array.isArray(errors)) {
-            messages.push(...errors);
-          } else if (typeof errors === 'string') {
-            messages.push(errors);
-          }
-        }
-        if (messages.length > 0) {
-          return messages.join('. ');
-        }
-      }
-
-      // Если это строка
-      if (typeof data === 'string') {
-        return data;
-      }
-
-      // Если есть поле detail
-      if (data.detail) {
-        return data.detail;
-      }
-
-      // Если есть поле error
-      if (data.error) {
-        return data.error;
-      }
-    }
-
-    return t('pages.tasks.reopen_error');
-  };
+  const extractErrorMessage = (error: unknown): string =>
+    extractApiError(error, t('pages.tasks.reopen_error'));
 
   const handleReopen = async () => {
     setApiError(null);
@@ -218,7 +180,7 @@ export const ReopenTaskDialog: React.FC<ReopenTaskDialogProps> = ({ open, onClos
         started_at: startedAt?.toISOString(),
         deadline: deadline.toISOString(),
       });
-    } catch (error: any) {
+    } catch (error) {
       const errorMessage = extractErrorMessage(error);
       setApiError(errorMessage);
     }

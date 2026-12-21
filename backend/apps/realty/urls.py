@@ -9,7 +9,7 @@ from .views import (
     BuildingListViewAll
 )
 from .views import DiscountListView, DiscountDetailView, PropertyAvailableDiscountsView
-from .views import PropertyDetailView
+from .views import PropertyDetailView, PropertyListView, PropertyLogListView
 from .views import LayoutListView, LayoutDetailView, LayoutBulkUploadView
 from .views import PropertyTemplateDownloadView, PropertyUploadView, ProjectImageCreateView,ProjectImageDetailView,BuildingImageCreateView,BuildingImageDetailView
 
@@ -27,7 +27,11 @@ urlpatterns = [
     # Building Types
     path('building-types/', BuildingTypeListView.as_view(), name='building-type-list'),
     path('building-types/<int:pk>/', BuildingTypeDetailView.as_view(), name='building-type-detail'),
-    path('projects/<int>/buildings/<int:building_pk>/properties/<int:pk>/', PropertyDetailView.as_view(), name='property-detail'),
+    path('projects/<int:project_pk>/buildings/<int:building_pk>/properties/', PropertyListView.as_view(),
+         name='property-list'),
+    path('projects/<int:project_pk>/buildings/<int:building_pk>/properties/<int:pk>/', PropertyDetailView.as_view(), name='property-detail'),
+    path('projects/<int:project_pk>/buildings/<int:building_pk>/properties/<int:pk>/logs/', PropertyLogListView.as_view(),
+         name='property-logs'),
     path('projects/<int:project_pk>/buildings/<int:building_pk>/download-template/', PropertyTemplateDownloadView.as_view(), name='property-template-download'),
     path('discounts/', DiscountListView.as_view(), name='discount-list'),
     path('properties/<int:property_pk>/available-discounts/', PropertyAvailableDiscountsView.as_view(),

@@ -1,7 +1,6 @@
 from django.contrib import admin
 from django.urls import path, include
 from django.conf import settings
-from django.conf.urls.static import static
 from django.http import JsonResponse
 from rest_framework_simplejwt.views import (
     TokenObtainPairView,
@@ -17,7 +16,6 @@ from permissions.throttles import LoginRateThrottle
 from .media_access import serve_media
 from permissions.token_serializers import GuardedTokenObtainPairSerializer
 from permissions.token_cookies import get_refresh_token, set_refresh_cookie
-from rest_framework.decorators import throttle_classes as throttle_decorator
 
 
 def health_check(request):
@@ -86,6 +84,8 @@ urlpatterns = [
     path('api/', include('apps.tasks.urls')),  # Система управления задачами
     path('api/', include('apps.calls.urls')),  # Звонки колл-центра
     path('api/', include('apps.meta_leads.urls')),  # Лиды из рекламы Meta
+    path('api/', include('apps.dashboards.urls')),  # Настраиваемый дашборд
+    path('api/', include('apps.sms.urls')),  # SMS через Eskiz и SMS Xabar
     path('api/permissions/', include('permissions.urls')),  # Система разрешений
 
 

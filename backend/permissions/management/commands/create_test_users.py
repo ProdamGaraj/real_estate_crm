@@ -59,7 +59,7 @@ class Command(BaseCommand):
             }
         )
         
-        self.stdout.write(f'✓ Отделы созданы')
+        self.stdout.write('✓ Отделы созданы')
 
         # Получаем разрешения
         all_permissions = Permission.objects.filter(is_active=True)

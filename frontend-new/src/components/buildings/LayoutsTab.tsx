@@ -35,11 +35,11 @@ export default function LayoutsTab({ projectId, buildingId }: LayoutsTabProps) {
   
   const { data: layouts, isLoading, isError } = useQuery({
     queryKey: ['layouts', buildingId],
-    queryFn: () => getLayouts(buildingId),
+    queryFn: () => getLayouts({ projectId, buildingId }),
   });
 
   const bulkUploadMutation = useMutation({
-    mutationFn: (files: File[]) => bulkUploadLayoutImages({ buildingId, files }),
+    mutationFn: (files: File[]) => bulkUploadLayoutImages({ projectId, buildingId, files }),
     onSuccess: (result) => {
       queryClient.invalidateQueries({ queryKey: ['layouts', buildingId] });
       setUploadResult(result);
@@ -122,7 +122,7 @@ export default function LayoutsTab({ projectId, buildingId }: LayoutsTabProps) {
 
       {layouts && layouts.length > 0 ? (
         layouts.map((layout) => (
-          <LayoutCard key={layout.id} layout={layout} buildingId={buildingId} />
+          <LayoutCard key={layout.id} layout={layout} projectId={projectId} buildingId={buildingId} />
         ))
       ) : (
         <Stack spacing={2} alignItems="flex-start">

@@ -27,7 +27,7 @@ export default function ProjectForm({ onSuccess }: ProjectFormProps) {
   // Загрузка компаний (только для системного админа)
   const { data: companies } = useQuery({
     queryKey: ['companies'],
-    queryFn: getCompanies,
+    queryFn: () => getCompanies(),
     enabled: isSystemAdmin,
   });
 

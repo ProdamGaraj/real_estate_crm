@@ -10,7 +10,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 os.environ.setdefault('DJANGO_SETTINGS_MODULE', 'real_estate_project.settings')
 django.setup()
 
-from permissions.models import Permission, Role, UserProfile
+from permissions.models import Permission, Role
 from django.contrib.auth.models import User
 
 print("="*80)

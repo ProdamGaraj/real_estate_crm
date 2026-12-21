@@ -1,9 +1,8 @@
 import { useMemo, useState } from 'react';
 import {
-  Box, Chip, Collapse, FormControl, Grid, IconButton, InputLabel,
+  Box, Chip, FormControl, Grid, InputLabel,
   MenuItem, Paper, Select, Stack, TextField, Tooltip, Typography,
 } from '@mui/material';
-import FilterListIcon from '@mui/icons-material/FilterList';
 import CallMadeIcon from '@mui/icons-material/CallMade';
 import CallReceivedIcon from '@mui/icons-material/CallReceived';
 import MicIcon from '@mui/icons-material/Mic';
@@ -16,8 +15,11 @@ import ResponsiveDataView from '../components/common/ResponsiveDataView';
 import type { MobileCardField } from '../components/common/MobileCardList';
 import CallDetailModal from '../components/calls/CallDetailModal';
 import { useDebouncedWatch } from '../hooks/useDebounce';
-import { useIsMobile } from '../hooks/useMobile';
-import { getUsers, type User } from '../api/users';
+import FilterBar from '../components/common/FilterBar';
+import ExportButton from '../components/common/ExportButton';
+import { asDate, buildChips, byId } from '../utils/filterChips';
+import PeopleFilter from '../components/common/PeopleFilter';
+import { joinPeople, peopleNames, splitPeople, usePeopleOptions } from '../hooks/usePeopleOptions';
 import {
   getCalls, getCallStats, getCallResults, formatDuration,
   type Call, type CallFilters, type CallResult,
@@ -49,27 +51,39 @@ function StatTile({ label, value }: { label: string; value: string | number }) {
 
 export default function CallsPage() {
   const { t } = useTranslation();
-  const isMobile = useIsMobile();
   const [filters, setFilters] = useState<CallFilters>({});
-  const [filtersOpen, setFiltersOpen] = useState(!isMobile);
   const [selectedId, setSelectedId] = useState<number | null>(null);
 
-  const { control, watch } = useForm<CallFilters>({ defaultValues: {} });
+  const { control, watch, reset, setValue } = useForm<CallFilters>({ defaultValues: {} });
   // Без задержки каждый набранный символ в поиске по номеру уходил бы
   // отдельным запросом и перерисовывал таблицу
   useDebouncedWatch(watch, (value) => setFilters(value as CallFilters));
 
-  const { data: users } = useQuery<User[]>({
-    queryKey: ['users'],
-    queryFn: getUsers,
-    staleTime: 5 * 60 * 1000,
-  });
+
+  // Кружки сотрудников — из самих звонков, которые видит пользователь
+  const people = usePeopleOptions('/calls/');
 
   const { data: results } = useQuery<CallResult[]>({
     queryKey: ['call-results'],
     queryFn: getCallResults,
     staleTime: 5 * 60 * 1000,
   });
+
+  // Метки включённых отборов
+  const filterChips = buildChips(filters as Record<string, unknown>, [
+    { key: 'user', label: t('people.employees'), format: (value) => peopleNames(people, value) },
+    { key: 'direction', label: t('calls.col_direction'), format: (value) => t(`calls.direction_${value}`) },
+    { key: 'status', label: t('calls.col_status'), format: (value) => t(`calls.status_${value}`) },
+    { key: 'source', label: t('calls_ext.source'), format: (value) => t(`calls_ext.source_${value}`) },
+    { key: 'result', label: t('calls.col_result'), format: byId(results, (row) => row.name) },
+    { key: 'date_from', label: t('calls.filter_date_from'), format: asDate },
+    { key: 'date_to', label: t('calls.filter_date_to'), format: asDate },
+    { key: 'min_talk', label: t('calls_ext.min_talk') },
+    { key: 'has_recording', label: t('calls.col_recording'),
+      format: (value) => (String(value) === 'true' ? t('calls.recording_yes') : t('calls.recording_no')) },
+    { key: 'has_result', label: t('calls.filter_has_result'),
+      format: (value) => (String(value) === 'true' ? t('calls.result_set') : t('calls.result_empty')) },
+  ], (key) => setValue(key as keyof CallFilters, '' as never));
 
   const { data, isLoading, isError } = useQuery({
     queryKey: ['calls', filters],
@@ -171,11 +185,9 @@ export default function CallsPage() {
 
   return (
     <Box>
-      <Stack direction="row" alignItems="center" justifyContent="space-between" sx={{ mb: 2 }}>
+      {/* Заголовок; поиск, «Фильтры», сотрудники и Excel — строкой ниже */}
+      <Stack direction="row" alignItems="center" columnGap={3} rowGap={1} flexWrap="wrap" useFlexGap sx={{ mb: 2 }}>
         <Typography variant="h5">{t('calls.title')}</Typography>
-        <IconButton onClick={() => setFiltersOpen((v) => !v)} aria-label={t('common.filters')}>
-          <FilterListIcon color={filtersOpen ? 'primary' : 'inherit'} />
-        </IconButton>
       </Stack>
 
       {stats && (
@@ -201,41 +213,29 @@ export default function CallsPage() {
         </Grid>
       )}
 
-      <Collapse in={filtersOpen}>
-        <Paper variant="outlined" sx={{ p: 2, mb: 2 }}>
-          <Grid container spacing={2}>
-            <Grid size={{ xs: 12, sm: 6, md: 3 }}>
-              <Controller
+      {/* Фильтры одной строкой: поиск на виду, остальное — окном, включённые отборы — метками */}
+      <FilterBar
+          quick={<Controller
                 name="phone"
                 control={control}
                 render={({ field }) => (
                   <TextField {...field} value={field.value ?? ''} size="small" fullWidth
                     label={t('calls.filter_phone')} />
                 )}
-              />
-            </Grid>
+              />}
+          // Кто выбран — видно на кнопке сотрудников; метка остаётся только в окне выгрузки
+          chips={filterChips.filter((chip) => chip.key !== 'user')}
+          people={<PeopleFilter label={t('people.employees')} options={people} value={splitPeople(watch('user'))}
+              onChange={(keys) => setValue('user', (joinPeople(keys) ?? '') as never)} storageKey="calls" />}
+          onReset={() => reset({ phone: '', user: watch('user') ?? '', direction: '', status: '', source: '', result: '', date_from: '', date_to: '', min_talk: '', has_recording: '', has_result: '' })}
+          resultCount={data?.length}
+          title={t('calls_ext.filters_title')}
+          actions={<ExportButton resource="CALL" endpoint="/calls/" filters={filters} storageKey="calls"
+            chips={filterChips} search={filters.phone} />}
+      >
+          <Grid container spacing={2}>
+            
             <Grid size={{ xs: 12, sm: 6, md: 3 }}>
-              <Controller
-                name="user"
-                control={control}
-                render={({ field }) => (
-                  <FormControl fullWidth size="small">
-                    <InputLabel>{t('calls.col_user')}</InputLabel>
-                    <Select {...field} value={field.value ?? ''} label={t('calls.col_user')}>
-                      <MenuItem value=""><em>{t('common.all')}</em></MenuItem>
-                      {(users || []).map((u) => (
-                        <MenuItem key={u.id} value={u.id}>
-                          {u.first_name || u.last_name
-                            ? `${u.first_name} ${u.last_name}`.trim()
-                            : u.username}
-                        </MenuItem>
-                      ))}
-                    </Select>
-                  </FormControl>
-                )}
-              />
-            </Grid>
-            <Grid size={{ xs: 12, sm: 6, md: 2 }}>
               <Controller
                 name="direction"
                 control={control}
@@ -251,7 +251,7 @@ export default function CallsPage() {
                 )}
               />
             </Grid>
-            <Grid size={{ xs: 12, sm: 6, md: 2 }}>
+            <Grid size={{ xs: 12, sm: 6, md: 3 }}>
               <Controller
                 name="status"
                 control={control}
@@ -269,7 +269,7 @@ export default function CallsPage() {
                 )}
               />
             </Grid>
-            <Grid size={{ xs: 12, sm: 6, md: 2 }}>
+            <Grid size={{ xs: 12, sm: 6, md: 3 }}>
               <Controller
                 name="result"
                 control={control}
@@ -310,6 +310,33 @@ export default function CallsPage() {
             </Grid>
             <Grid size={{ xs: 12, sm: 6, md: 3 }}>
               <Controller
+                name="source"
+                control={control}
+                render={({ field }) => (
+                  <FormControl fullWidth size="small">
+                    <InputLabel>{t('calls_ext.source')}</InputLabel>
+                    <Select {...field} value={field.value ?? ''} label={t('calls_ext.source')}>
+                      <MenuItem value=""><em>{t('common.all')}</em></MenuItem>
+                      <MenuItem value="mobile">{t('calls_ext.source_mobile')}</MenuItem>
+                      <MenuItem value="pbx">{t('calls_ext.source_pbx')}</MenuItem>
+                      <MenuItem value="manual">{t('calls_ext.source_manual')}</MenuItem>
+                    </Select>
+                  </FormControl>
+                )}
+              />
+            </Grid>
+            <Grid size={{ xs: 12, sm: 6, md: 3 }}>
+              <Controller
+                name="min_talk"
+                control={control}
+                render={({ field }) => (
+                  <TextField {...field} value={field.value ?? ''} size="small" fullWidth type="number"
+                    label={t('calls_ext.min_talk')} helperText={t('calls_ext.min_talk_hint')} />
+                )}
+              />
+            </Grid>
+            <Grid size={{ xs: 12, sm: 6, md: 3 }}>
+              <Controller
                 name="has_recording"
                 control={control}
                 render={({ field }) => (
@@ -341,8 +368,7 @@ export default function CallsPage() {
               />
             </Grid>
           </Grid>
-        </Paper>
-      </Collapse>
+      </FilterBar>
 
       <ResponsiveDataView<Call>
         data={data || []}

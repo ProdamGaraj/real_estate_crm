@@ -12,6 +12,7 @@ import {
   Box,
   Alert,
   Stack,
+  Typography,
 } from '@mui/material';
 import { useForm, Controller } from 'react-hook-form';
 import type { Task, TaskPayload, TaskUpdatePayload } from '../../api/tasks';
@@ -19,15 +20,27 @@ import type { User } from '../../api/users';
 import { useMutation, useQueryClient, useQuery } from '@tanstack/react-query';
 import { createTask, updateTask } from '../../api/tasks';
 import { getUsers } from '../../api/users';
+import { getApplications } from '../../api/applications';
+import { getClients } from '../../api/clients';
 import { DatePicker } from '@mui/x-date-pickers/DatePicker';
 import { LocalizationProvider } from '@mui/x-date-pickers/LocalizationProvider';
 import { AdapterDateFns } from '@mui/x-date-pickers/AdapterDateFns';
 import { getDateFnsLocale } from '../../utils/translations';
+import { extractApiError } from '../../utils/apiError';
 
 interface TaskFormDialogProps {
   open: boolean;
   onClose: () => void;
   task?: Task | null;
+  /** Новая задача по заявке или клиенту: поля заполнены заранее */
+  defaultApplicationId?: number | null;
+  defaultClientId?: number | null;
+  /**
+   * Новая задача из карточки сделки, брони, встречи или платежа: связь
+   * задаётся карточкой и в форме не меняется, клиента подставит сервер.
+   * `label` — что показать в форме («Сделка A-77»)
+   */
+  link?: { deal?: number; booking?: number; meeting?: number; payment?: number; label: string } | null;
 }
 
 interface TaskFormData {
@@ -39,9 +52,14 @@ interface TaskFormData {
   priority: Task['priority'];
   tags: string;
   watcher_ids: number[];
+  /** Карточка задачи: заявка и клиент. По заявке клиент подставляется сам */
+  application: number | null;
+  client: number | null;
 }
 
-export const TaskFormDialog: React.FC<TaskFormDialogProps> = ({ open, onClose, task }) => {
+export const TaskFormDialog: React.FC<TaskFormDialogProps> = ({
+  open, onClose, task, defaultApplicationId = null, defaultClientId = null, link = null,
+}) => {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
   const [apiError, setApiError] = React.useState<string | null>(null);
@@ -57,6 +75,17 @@ export const TaskFormDialog: React.FC<TaskFormDialogProps> = ({ open, onClose, t
     queryKey: ['users'],
     queryFn: getUsers,
   });
+  // Заявки и клиенты для привязки — только пока окно открыто
+  const { data: applications = [] } = useQuery({
+    queryKey: ['applications', {}],
+    queryFn: () => getApplications({}),
+    enabled: open,
+  });
+  const { data: clients = [] } = useQuery({
+    queryKey: ['clients'],
+    queryFn: () => getClients(),
+    enabled: open,
+  });
 
   // Проверяем статус задачи
   // Если задача в работе, завершена или отменена - блокируем большинство полей
@@ -66,6 +95,7 @@ export const TaskFormDialog: React.FC<TaskFormDialogProps> = ({ open, onClose, t
     control,
     handleSubmit,
     reset,
+    setValue,
     formState: { errors },
   } = useForm<TaskFormData>({
     defaultValues: {
@@ -77,6 +107,8 @@ export const TaskFormDialog: React.FC<TaskFormDialogProps> = ({ open, onClose, t
       priority: 'NORMAL',
       tags: '',
       watcher_ids: [],
+      application: null,
+      client: null,
     },
   });
 
@@ -91,6 +123,8 @@ export const TaskFormDialog: React.FC<TaskFormDialogProps> = ({ open, onClose, t
         priority: task.priority,
         tags: task.tags || '',
         watcher_ids: task.watchers?.map((w) => w.id) || [],
+        application: task.application ?? null,
+        client: task.client ?? null,
       });
     } else {
       // При создании новой задачи округляем к следующему 5-минутному интервалу + 5 минут
@@ -111,24 +145,22 @@ export const TaskFormDialog: React.FC<TaskFormDialogProps> = ({ open, onClose, t
         priority: 'NORMAL',
         tags: '',
         watcher_ids: [],
+        application: defaultApplicationId,
+        client: defaultClientId,
       });
     }
     setApiError(null);
-  }, [task, reset, open]);
+  }, [task, reset, open, defaultApplicationId, defaultClientId]);
 
   const createMutation = useMutation({
     mutationFn: createTask,
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['tasks'] });
-      queryClient.invalidateQueries({ queryKey: ['kanbanData'] });
-      queryClient.invalidateQueries({ queryKey: ['calendarData'] });
-      queryClient.invalidateQueries({ queryKey: ['taskStats'] });
+      queryClient.invalidateQueries({ queryKey: ['task'] });
       onClose();
     },
-    onError: (error: any) => {
-      console.error('Create task error:', error);
-      const errorMessage = extractErrorMessage(error);
-      setApiError(errorMessage);
+    onError: (error: unknown) => {
+      setApiError(extractErrorMessage(error));
     },
   });
 
@@ -136,50 +168,16 @@ export const TaskFormDialog: React.FC<TaskFormDialogProps> = ({ open, onClose, t
     mutationFn: ({ id, payload }: { id: number; payload: TaskUpdatePayload }) => updateTask({ id, payload }),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['tasks'] });
-      queryClient.invalidateQueries({ queryKey: ['kanbanData'] });
-      queryClient.invalidateQueries({ queryKey: ['calendarData'] });
-      queryClient.invalidateQueries({ queryKey: ['taskStats'] });
+      queryClient.invalidateQueries({ queryKey: ['task'] });
       onClose();
     },
-    onError: (error: any) => {
-      console.error('Update task error:', error);
-      const errorMessage = extractErrorMessage(error);
-      setApiError(errorMessage);
+    onError: (error: unknown) => {
+      setApiError(extractErrorMessage(error));
     },
   });
 
-  const extractErrorMessage = (error: any): string => {
-    if (error.response?.data) {
-      const data = error.response.data;
-
-      // Если это объект с полями ошибок
-      if (typeof data === 'object' && !Array.isArray(data)) {
-        const messages: string[] = [];
-        for (const [, errors] of Object.entries(data)) {
-          if (Array.isArray(errors)) {
-            messages.push(...errors);
-          } else if (typeof errors === 'string') {
-            messages.push(errors);
-          }
-        }
-        if (messages.length > 0) {
-          return messages.join('. ');
-        }
-      }
-
-      // Если это строка
-      if (typeof data === 'string') {
-        return data;
-      }
-
-      // Если есть поле detail
-      if (data.detail) {
-        return data.detail;
-      }
-    }
-
-    return t('pages.tasks.task_save_error');
-  };
+  const extractErrorMessage = (error: unknown): string =>
+    extractApiError(error, t('pages.tasks.task_save_error'));
 
   const onSubmit = (data: TaskFormData) => {
     setApiError(null);
@@ -203,6 +201,12 @@ export const TaskFormDialog: React.FC<TaskFormDialogProps> = ({ open, onClose, t
         .filter((t) => t.length > 0)
         .join(','),
       watcher_ids: data.watcher_ids,
+      application: data.application,
+      // По заявке клиента подставит сервер; без заявки — тот, что выбран
+      client: data.application || link ? null : data.client,
+      // Задача из карточки сделки, брони, встречи, платежа — только при создании
+      ...(!task && link ? { deal: link.deal ?? null, booking: link.booking ?? null,
+        meeting: link.meeting ?? null, payment: link.payment ?? null } : {}),
     };
 
     if (task) {
@@ -291,6 +295,63 @@ export const TaskFormDialog: React.FC<TaskFormDialogProps> = ({ open, onClose, t
                   />
                 )}
               />
+
+              {/* Задача из карточки сделки, брони, встречи: связь задана карточкой */}
+              {!task && link && (
+                <Alert severity="info" icon={false}>{t('task_link.from_card', { label: link.label })}</Alert>
+              )}
+              {/* Связи существующей задачи со сделкой, бронью, встречей, платежом */}
+              {task && (task.links ?? []).some((item) => !['application', 'client'].includes(item.kind)) && (
+                <Typography variant="body2" color="text.secondary">
+                  {t('task_link.linked_to')}{' '}
+                  {(task.links ?? []).filter((item) => !['application', 'client'].includes(item.kind))
+                    .map((item) => `${t(`task_link.${item.kind}`)} ${item.label}`).join(', ')}
+                </Typography>
+              )}
+
+              {/* К какой заявке и клиенту относится задача: по ней доска заявок
+                  показывает «ближайшую задачу», а лента карточки — саму задачу */}
+              {!link && (
+              <Box sx={{ display: 'flex', gap: 2, flexDirection: { xs: 'column', sm: 'row' } }}>
+                <Controller
+                  name="application"
+                  control={control}
+                  render={({ field: { onChange, value } }) => (
+                    <Autocomplete
+                      sx={{ flex: 1 }}
+                      options={applications}
+                      getOptionLabel={(option) => `№${option.id} · ${option.client}`}
+                      value={applications.find((row) => row.id === value) || null}
+                      onChange={(_, row) => {
+                        onChange(row?.id ?? null);
+                        if (row?.client_id) setValue('client', row.client_id);
+                      }}
+                      disabled={!isEditable}
+                      renderInput={(params) => <TextField {...params} label={t('task_link.application')} />}
+                    />
+                  )}
+                />
+                <Controller
+                  name="client"
+                  control={control}
+                  render={({ field: { onChange, value } }) => (
+                    <Autocomplete
+                      sx={{ flex: 1 }}
+                      options={clients}
+                      getOptionLabel={(option) => option.full_name}
+                      value={clients.find((row) => row.id === value) || null}
+                      onChange={(_, row) => {
+                        onChange(row?.id ?? null);
+                        // Другой клиент — заявка прежнего к задаче больше не относится
+                        setValue('application', null);
+                      }}
+                      disabled={!isEditable}
+                      renderInput={(params) => <TextField {...params} label={t('task_link.client')} />}
+                    />
+                  )}
+                />
+              </Box>
+              )}
 
               {/* Время начала и дедлайн */}
               <Box sx={{ display: 'flex', gap: 2 }}>

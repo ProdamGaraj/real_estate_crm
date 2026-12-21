@@ -86,9 +86,9 @@ class Command(BaseCommand):
             profile.is_system_admin = True
             profile.is_active = True
             profile.save()
-            self.stdout.write(f'✓ Обновлен профиль пользователя')
+            self.stdout.write('✓ Обновлен профиль пользователя')
         else:
-            self.stdout.write(f'✓ Создан профиль пользователя')
+            self.stdout.write('✓ Создан профиль пользователя')
 
         # Назначить роль системного администратора
         if system_admin_role is None:

@@ -421,7 +421,7 @@ class BulkPermissionAssignSerializer(serializers.Serializer):
                 )
             return value
         except Role.DoesNotExist:
-            raise serializers.ValidationError("Роль не найдена")
+            raise serializers.ValidationError("Роль не найдена") from None
     
     def validate_permission_ids(self, value):
         existing_ids = Permission.objects.filter(
@@ -499,7 +499,7 @@ class UserCreateSerializer(serializers.Serializer):
         try:
             validate_password(value)
         except DjangoValidationError as e:
-            raise serializers.ValidationError(e.messages)
+            raise serializers.ValidationError(e.messages) from e
         return value
     
     def validate_username(self, value):
@@ -521,7 +521,7 @@ class UserCreateSerializer(serializers.Serializer):
             try:
                 Company.objects.get(id=value, is_active=True)
             except Company.DoesNotExist:
-                raise serializers.ValidationError("Компания не найдена")
+                raise serializers.ValidationError("Компания не найдена") from None
             # Проверка доступа: без неё пользователя можно завести в чужой компании
             allowed = accessible_company_ids(self.context.get('request'))
             if allowed is not None and value not in allowed:
@@ -535,7 +535,7 @@ class UserCreateSerializer(serializers.Serializer):
             try:
                 Department.objects.get(id=value, is_active=True)
             except Department.DoesNotExist:
-                raise serializers.ValidationError("Отдел не найден")
+                raise serializers.ValidationError("Отдел не найден") from None
         return value
 
     def validate(self, data):
@@ -722,7 +722,7 @@ class PartnerAPIKeyCreateSerializer(PartnerKeyCompaniesMixin, serializers.ModelS
             try:
                 self.validate_companies([])
             except serializers.ValidationError as error:
-                raise serializers.ValidationError({'companies': error.detail})
+                raise serializers.ValidationError({'companies': error.detail}) from error
         return data
     
     def get_key(self, obj):

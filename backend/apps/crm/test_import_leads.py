@@ -10,7 +10,6 @@
 import io
 import os
 import tempfile
-from decimal import Decimal
 
 import pandas as pd
 from django.contrib.auth import get_user_model

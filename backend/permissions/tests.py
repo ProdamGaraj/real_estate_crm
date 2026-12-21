@@ -173,9 +173,7 @@ class SharedReferenceVisibilityTests(TestCase):
         self.assertEqual(self._ids(response), {self.tpl_shared.id, self.tpl_own.id})
 
     def test_shared_template_is_offered_in_own_deal(self):
-        from datetime import timedelta
         from decimal import Decimal
-        from django.utils import timezone
         from apps.crm.models import Client
         from apps.deals.models import Deal
         from apps.realty.models import Building, Project, Property

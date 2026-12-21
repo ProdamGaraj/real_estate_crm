@@ -147,6 +147,7 @@ services:
       python manage.py refresh_overdue_payments || true;
       python manage.py expire_bookings || true;
       python manage.py close_stale_meetings || true;
+      python manage.py plan_callbacks || true;
       python manage.py fetch_exchange_rates || true;
       python manage.py check_call_sources || true;
       for i in 1 2 3 4 5 6 7 8 9 10 11 12; do

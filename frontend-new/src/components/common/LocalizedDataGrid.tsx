@@ -2,6 +2,7 @@ import { DataGrid, type DataGridProps } from '@mui/x-data-grid';
 import { ruRU } from '@mui/x-data-grid/locales';
 import { useTranslation } from 'react-i18next';
 import { useMemo } from 'react';
+import { alpha, useTheme } from '@mui/material/styles';
 
 /**
  * Returns localized text for MUI DataGrid based on current language
@@ -100,6 +101,7 @@ const getDataGridLocaleText = (lang: string) => {
  */
 export default function LocalizedDataGrid(props: DataGridProps) {
   const { i18n } = useTranslation();
+  const theme = useTheme();
   const lang = i18n.language;
   
   const localeText = useMemo(() => {
@@ -160,6 +162,12 @@ export default function LocalizedDataGrid(props: DataGridProps) {
       }}
       sx={{
         ...responsiveSx,
+        // Строка открывает карточку — видно сразу: рука и лёгкая подсветка
+        // цветом темы (обычная подсветка в тёмной теме почти незаметна)
+        ...(props.onRowClick ? {
+          '& .MuiDataGrid-row': { cursor: 'pointer' },
+          '& .MuiDataGrid-row:hover': { backgroundColor: alpha(theme.palette.primary.main, 0.08) },
+        } : {}),
         ...((props.sx as object) || {}),
       }}
     />

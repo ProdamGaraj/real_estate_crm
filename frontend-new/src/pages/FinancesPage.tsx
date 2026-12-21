@@ -2,9 +2,8 @@
 
 import { useState, useEffect } from 'react';
 import {
-    Box, Typography, CircularProgress, Alert, Link as MuiLink,
-    Paper, Grid, TextField, FormControl, InputLabel, Select, MenuItem, Stack, Chip, Tabs, Tab,
-    useTheme, alpha
+    Box, Typography, CircularProgress, Alert, Link as MuiLink, Grid, TextField, FormControl, InputLabel, Select, MenuItem, Chip, Tabs, Tab,
+    useTheme, alpha, Button
 } from '@mui/material';
 import { useTranslation } from 'react-i18next';
 import { translatePaymentStatus } from '../utils/translations';
@@ -19,6 +18,25 @@ import PaymentTotalsBar from '../components/finances/PaymentTotalsBar';
 import { LocalizedDateField } from '../components/common/LocalizedDateField';
 import { formatMoney } from '../utils/currency';
 import { useGridPageSize } from '../hooks/useGridPageSize';
+import PaymentCalendarTab from '../components/finances/PaymentCalendarTab';
+import DebtsTab from '../components/finances/DebtsTab';
+import QuickAcceptPaymentDialog from '../components/finances/QuickAcceptPaymentDialog';
+import { useAuthStore } from '../store/authStore';
+import { hasPermission } from '../utils/permissions';
+import AddCardIcon from '@mui/icons-material/AddCard';
+import { getProjects } from '../api/projects';
+import FilterBar from '../components/common/FilterBar';
+import ExportButton from '../components/common/ExportButton';
+import { asDate, buildChips, byId } from '../utils/filterChips';
+import PeopleFilter from '../components/common/PeopleFilter';
+import { joinPeople, peopleNames, splitPeople, usePeopleOptions } from '../hooks/usePeopleOptions';
+
+// Вкладки раздела. Порядок важен: номер вкладки передают ссылки с дашборда
+// и из сводной таблицы (state.tab), поэтому «Платежи» остаются первой
+const TAB_PAYMENTS = 0;
+const TAB_CALENDAR = 1;
+const TAB_DEBTS = 2;
+const TAB_SUMMARY = 3;
 
 interface TabPanelProps {
     children?: React.ReactNode;
@@ -35,7 +53,7 @@ function TabPanel(props: TabPanelProps) {
             {...other}
         >
             {value === index && (
-                <Box sx={{ p: 3 }}>
+                <Box sx={{ pt: 1, pb: 2 }}>
                     {children}
                 </Box>
             )}
@@ -120,14 +138,26 @@ export default function FinancesPage() {
     const { t, i18n } = useTranslation();
     const theme = useTheme();
     const location = useLocation();
-    const [tabValue, setTabValue] = useState(location.state?.tab || 0);
+    // Бухгалтерия открывает раздел на календаре. Ссылки с дашборда и из
+    // сводной таблицы передают вкладку сами (state.tab) — тогда открывается она
+    const [rawTab, setTabValue] = useState(location.state?.tab ?? TAB_CALENDAR);
+    const { user } = useAuthStore();
+    // «Сводная таблица» — отчёт: без права «Отчёты» вкладки нет (сервер отвечал отказом)
+    const canSummary = hasPermission(user, 'VIEW', 'REPORT');
+    const tabValue = !canSummary && rawTab === TAB_SUMMARY ? TAB_CALENDAR : rawTab;
+    const canAccept = hasPermission(user, 'EDIT', 'PAYMENT');
+    const [isAcceptOpen, setAcceptOpen] = useState(false);
+    const { data: projects } = useQuery({ queryKey: ['projects'], queryFn: () => getProjects() });
+    // Кружки ответственных — из самих платежей, которые видит сотрудник
+    const people = usePeopleOptions('/finances/payments/');
+
     const columns = getColumns(t, i18n.language);
     const [filters, setFilters] = useState<PaymentFilters>(location.state?.filters || {});
     // Число строк на странице запоминается: в списке платежей их сотни,
     // и выбор «50» сбрасывался при каждом возврате в раздел
     const { pageSize, setPageSize } = useGridPageSize('payments');
     const [page, setPage] = useState(0);
-    const { control, watch, reset } = useForm<PaymentFilters>({
+    const { control, watch, reset, setValue } = useForm<PaymentFilters>({
         defaultValues: filters
     });
 
@@ -153,7 +183,7 @@ export default function FinancesPage() {
             clearTimeout(timer);
             timer = setTimeout(() => {
                 const cleanedFilters = Object.fromEntries(
-                    Object.entries(value).filter(([_, v]) => v !== '' && v !== null)
+                    Object.entries(value).filter(([, v]) => v !== '' && v !== null)
                 );
                 setFilters(cleanedFilters);
             }, 300);
@@ -201,6 +231,22 @@ export default function FinancesPage() {
     // Крутилка вместо раздела — только на первой загрузке, пока показывать
     // ещё нечего. Условие по данным, а не только по isLoading: иначе раздел
     // снова начнёт подменяться целиком, если placeholderData выше уберут
+    // Метки включённых отборов (поиск — в строке, метки ему не нужны)
+    const statusName = (value: unknown) => t(`statuses.payment.${String(value).toLowerCase()}`);
+    const filterChips = buildChips(filters as Record<string, unknown>, [
+        { key: 'project', label: t('finance_tabs.project'), format: byId(projects, (row) => row.name) },
+        { key: 'manager', label: t('people.responsible'), format: (value) => peopleNames(people, value) },
+        { key: 'method', label: t('pages.payments.method'), format: (value) => t(`statuses.payment_method.${value}`) },
+        { key: 'status', label: t('forms.status'), format: statusName },
+        { key: 'deal_id', label: t('pages.finances.deal_id_filter') },
+        { key: 'amount_min', label: t('filters_ext.amount_from') },
+        { key: 'amount_max', label: t('filters_ext.amount_to') },
+        { key: 'due_date_after', label: t('pages.finances.due_date_from'), format: asDate },
+        { key: 'due_date_before', label: t('pages.finances.due_date_to'), format: asDate },
+        { key: 'payment_date_after', label: t('pages.finances.payment_date_from'), format: asDate },
+        { key: 'payment_date_before', label: t('pages.finances.payment_date_to'), format: asDate },
+    ], (key) => setValue(key as keyof PaymentFilters, (key === 'deal_id' ? null : '') as never));
+
     if (isLoading && !payments) return <CircularProgress />;
     if (isError && !payments) return <Alert severity="error">{t('errors.load_payments_error')}</Alert>;
 
@@ -209,7 +255,7 @@ export default function FinancesPage() {
     const overdueRowHoverBg = alpha(theme.palette.error.main, theme.palette.mode === 'dark' ? 0.3 : 0.15);
 
     return (
-        <Box sx={{ flex: 1, display: 'flex', flexDirection: 'column', gap: 3 }}>
+        <Box sx={{ flex: 1, display: 'flex', flexDirection: 'column', gap: 2 }}>
             <style>
                 {`
                     .overdue-row {
@@ -220,23 +266,80 @@ export default function FinancesPage() {
                     }
                 `}
             </style>
-            <Typography variant="h4">{t('pages.finances.title')}</Typography>
+            <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
+                <Typography variant="h4">{t('pages.finances.title')}</Typography>
+                {/* Приём платежа окном поверх раздела: выбрали договор — CRM подсказала платёж по графику */}
+                {canAccept && (
+                    <Button variant="contained" startIcon={<AddCardIcon />} onClick={() => setAcceptOpen(true)}>
+                        {t('finances.accept_payment')}
+                    </Button>
+                )}
+            </Box>
 
-            <Box sx={{ borderBottom: 1, borderColor: 'divider' }}>
-                <Tabs value={tabValue} onChange={(_, newValue) => setTabValue(newValue)}>
-                    <Tab label={t('pages.finances.payment_list')} />
-                    <Tab label={t('pages.finances.summary_table')} />
+            {/* Вкладки; у списка платежей поиск, «Фильтры», ответственные и Excel — строкой ниже */}
+            <Box sx={{ borderBottom: 1, borderColor: 'divider', display: 'flex', alignItems: 'center', columnGap: 2,
+                rowGap: 1, flexWrap: 'wrap' }}>
+                <Tabs value={tabValue} onChange={(_, newValue) => setTabValue(newValue)} variant="scrollable" allowScrollButtonsMobile
+                    sx={{ minWidth: 0, maxWidth: '100%' }}>
+                    <Tab value={TAB_PAYMENTS} label={t('pages.finances.payment_list')} />
+                    <Tab value={TAB_CALENDAR} label={t('finance_tabs.calendar')} />
+                    <Tab value={TAB_DEBTS} label={t('finance_tabs.debts')} />
+                    {canSummary && <Tab value={TAB_SUMMARY} label={t('pages.finances.summary_table')} />}
                 </Tabs>
             </Box>
 
-            <TabPanel value={tabValue} index={0}>
+            <TabPanel value={tabValue} index={TAB_PAYMENTS}>
                 <Box sx={{ flex: 1, display: 'flex', flexDirection: 'column', gap: 2 }}>
-                    <Paper sx={{ p: 2 }}>
-                        <Typography variant="h6" sx={{ mb: 2 }}>{t('common.filters')}</Typography>
+                    {/* Фильтры одной строкой: поиск на виду, остальное — окном, включённые отборы — метками */}
+                    <FilterBar
+                        quick={<Controller name="search" control={control} render={({ field }) => (
+                                    <TextField {...field} value={field.value || ''} label={t('filters_ext.client_phone_contract')} fullWidth size="small" />
+                                )} />}
+                        // Кто выбран — видно на кнопке сотрудников; метка остаётся только в окне выгрузки
+                        chips={filterChips.filter((chip) => chip.key !== 'manager')}
+                        people={<PeopleFilter label={t('people.responsible')} options={people} value={splitPeople(watch('manager'))}
+                            onChange={(keys) => setValue('manager', (joinPeople(keys) ?? '') as never)} storageKey="payments" />}
+                        onReset={() => reset({ search: '', project: '', manager: watch('manager') ?? '', method: '', amount_min: '', amount_max: '',
+                            deal_id: null, status: '', due_date_after: '', due_date_before: '', payment_date_after: '', payment_date_before: '' })}
+                        resultCount={rowCount}
+                        title={t('pages.finances.filters_title')}
+                        // Файл — со всеми платежами отбора (не только видимой страницей) и в порядке таблицы
+                        actions={<ExportButton resource="PAYMENT" endpoint="/finances/payments/" filters={{ ...filters, ordering }}
+                            storageKey="payments" chips={filterChips} search={filters.search} />}
+                    >
                         <Grid container spacing={2} alignItems="center">
+                            
                             <Grid size={{ xs: 12, sm: 6, md: 3 }}>
-                                <Controller name="client_name" control={control} render={({ field }) => (
-                                    <TextField {...field} label={t('pages.finances.client_filter')} fullWidth size="small" />
+                                <Controller name="project" control={control} render={({ field }) => (
+                                    <FormControl fullWidth size="small">
+                                        <InputLabel>{t('finance_tabs.project')}</InputLabel>
+                                        <Select {...field} value={field.value ?? ''} label={t('finance_tabs.project')}>
+                                            <MenuItem value=""><em>{t('common.all')}</em></MenuItem>
+                                            {(projects ?? []).map((project) => <MenuItem key={project.id} value={project.id}>{project.name}</MenuItem>)}
+                                        </Select>
+                                    </FormControl>
+                                )} />
+                            </Grid>
+                            <Grid size={{ xs: 12, sm: 6, md: 3 }}>
+                                <Controller name="method" control={control} render={({ field }) => (
+                                    <FormControl fullWidth size="small">
+                                        <InputLabel>{t('pages.payments.method')}</InputLabel>
+                                        <Select {...field} value={field.value ?? ''} label={t('pages.payments.method')}>
+                                            <MenuItem value=""><em>{t('common.all')}</em></MenuItem>
+                                            <MenuItem value="CASH">{t('statuses.payment_method.CASH')}</MenuItem>
+                                            <MenuItem value="CASHLESS">{t('statuses.payment_method.CASHLESS')}</MenuItem>
+                                        </Select>
+                                    </FormControl>
+                                )} />
+                            </Grid>
+                            <Grid size={{ xs: 12, sm: 6, md: 3 }}>
+                                <Controller name="amount_min" control={control} render={({ field }) => (
+                                    <TextField {...field} value={field.value ?? ''} type="number" label={t('filters_ext.amount_from')} fullWidth size="small" />
+                                )} />
+                            </Grid>
+                            <Grid size={{ xs: 12, sm: 6, md: 3 }}>
+                                <Controller name="amount_max" control={control} render={({ field }) => (
+                                    <TextField {...field} value={field.value ?? ''} type="number" label={t('filters_ext.amount_to')} fullWidth size="small" />
                                 )} />
                             </Grid>
                             <Grid size={{ xs: 12, sm: 6, md: 3 }}>
@@ -261,7 +364,7 @@ export default function FinancesPage() {
                                     </FormControl>
                                 )} />
                             </Grid>
-                            <Grid size={{ xs: 6, md: 3 }}>
+                            <Grid size={{ xs: 12, sm: 6, md: 3 }}>
                                 <Controller name="due_date_after" control={control} render={({ field }) => (
                                     <LocalizedDateField
                                         label={t('pages.finances.due_date_from')}
@@ -270,7 +373,7 @@ export default function FinancesPage() {
                                     />
                                 )} />
                             </Grid>
-                            <Grid size={{ xs: 6, md: 3 }}>
+                            <Grid size={{ xs: 12, sm: 6, md: 3 }}>
                                 <Controller name="due_date_before" control={control} render={({ field }) => (
                                     <LocalizedDateField
                                         label={t('pages.finances.due_date_to')}
@@ -281,7 +384,7 @@ export default function FinancesPage() {
                             </Grid>
                             {/* Вторая дата платежа: по ней собирают отчёт о поступлениях.
                                 Сводная таблица умела по ней фильтровать, список — нет. */}
-                            <Grid size={{ xs: 6, md: 3 }}>
+                            <Grid size={{ xs: 12, sm: 6, md: 3 }}>
                                 <Controller name="payment_date_after" control={control} render={({ field }) => (
                                     <LocalizedDateField
                                         label={t('pages.finances.payment_date_from')}
@@ -290,7 +393,7 @@ export default function FinancesPage() {
                                     />
                                 )} />
                             </Grid>
-                            <Grid size={{ xs: 6, md: 3 }}>
+                            <Grid size={{ xs: 12, sm: 6, md: 3 }}>
                                 <Controller name="payment_date_before" control={control} render={({ field }) => (
                                     <LocalizedDateField
                                         label={t('pages.finances.payment_date_to')}
@@ -300,7 +403,7 @@ export default function FinancesPage() {
                                 )} />
                             </Grid>
                         </Grid>
-                    </Paper>
+                    </FilterBar>
 
                     <Box sx={{ flex: 1, width: '100%', minHeight: 0, display: 'flex', flexDirection: 'column' }}>
                         <LocalizedDataGrid
@@ -339,9 +442,19 @@ export default function FinancesPage() {
                 </Box>
             </TabPanel>
 
-            <TabPanel value={tabValue} index={1}>
+            <TabPanel value={tabValue} index={TAB_CALENDAR}>
+                <PaymentCalendarTab />
+            </TabPanel>
+
+            <TabPanel value={tabValue} index={TAB_DEBTS}>
+                <DebtsTab />
+            </TabPanel>
+
+            <TabPanel value={tabValue} index={TAB_SUMMARY}>
                 <FinanceSummary />
             </TabPanel>
+
+            <QuickAcceptPaymentDialog open={isAcceptOpen} onClose={() => setAcceptOpen(false)} />
         </Box>
     );
 }

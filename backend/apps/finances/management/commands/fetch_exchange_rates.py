@@ -37,7 +37,7 @@ class Command(BaseCommand):
             on_date = date.fromisoformat(options['date']) if options['date'] else None
             saved = fetch_cbu_rates(on_date)
         except ValueError as error:
-            raise CommandError(f'Неверная дата: {error}')
+            raise CommandError(f'Неверная дата: {error}') from error
         except Exception as error:
-            raise CommandError(f'ЦБ недоступен: {error}')
+            raise CommandError(f'ЦБ недоступен: {error}') from error
         self.stdout.write(f'Загружено курсов: {saved}')

@@ -81,7 +81,7 @@ class PaymentRowsTests(TestCase):
                                company=cls.company, created_by=cls.nameless,
                                responsible_employee=None, currency='USD')
         # Две записи с одинаковым сроком — проверка устойчивого порядка страниц
-        for n in range(6):
+        for _n in range(6):
             Payment.objects.create(deal=deal, client=client, amount=Decimal('10.50'),
                                    method='CASH', beneficiary_account=account,
                                    payment_type=payment_type,
@@ -127,7 +127,7 @@ class PaymentRowsTests(TestCase):
 
         self.assertEqual(len(fast), len(slow))
         self.assertEqual(len(fast), Payment.objects.count())
-        for fast_row, slow_row in zip(fast, slow):
+        for fast_row, slow_row in zip(fast, slow, strict=True):
             self.assertEqual(set(fast_row), set(slow_row), 'разный набор полей')
             for field in slow_row:
                 self.assertEqual(

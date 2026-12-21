@@ -15,9 +15,8 @@ export interface Layout {
 /**
  * Получает список всех планировок для конкретного дома.
  */
-export const getLayouts = async (buildingId: number): Promise<Layout[]> => {
-  // Убедитесь, что URL-путь соответствует вашему urls.py на бэкенде
-  const response = await apiClient.get(`/projects/0/buildings/${buildingId}/layouts/`);
+export const getLayouts = async ({ projectId, buildingId }: { projectId: number, buildingId: number }): Promise<Layout[]> => {
+  const response = await apiClient.get(`/projects/${projectId}/buildings/${buildingId}/layouts/`);
   return response.data;
 };
 
@@ -27,8 +26,8 @@ export const getLayouts = async (buildingId: number): Promise<Layout[]> => {
  * @param layoutId - ID планировки
  * @param formData - FormData с файлом (например, { main_layout_image: File })
  */
-export const updateLayoutImage = async ({ buildingId, layoutId, formData }: { buildingId: number, layoutId: number, formData: FormData }): Promise<Layout> => {
-  const response = await apiClient.patch(`/projects/0/buildings/${buildingId}/layouts/${layoutId}/`, formData, {
+export const updateLayoutImage = async ({ projectId, buildingId, layoutId, formData }: { projectId: number, buildingId: number, layoutId: number, formData: FormData }): Promise<Layout> => {
+  const response = await apiClient.patch(`/projects/${projectId}/buildings/${buildingId}/layouts/${layoutId}/`, formData, {
     headers: {
       'Content-Type': 'multipart/form-data',
     },
@@ -39,9 +38,9 @@ export const updateLayoutImage = async ({ buildingId, layoutId, formData }: { bu
 /**
  * Удаляет изображение у планировки (устанавливает поле в null).
  */
-export const deleteLayoutImage = async ({ buildingId, layoutId, fieldName }: { buildingId: number, layoutId: number, fieldName: string }): Promise<Layout> => {
+export const deleteLayoutImage = async ({ projectId, buildingId, layoutId, fieldName }: { projectId: number, buildingId: number, layoutId: number, fieldName: string }): Promise<Layout> => {
   // Отправляем JSON с null для указанного поля
-  const response = await apiClient.patch(`/projects/0/buildings/${buildingId}/layouts/${layoutId}/`, {
+  const response = await apiClient.patch(`/projects/${projectId}/buildings/${buildingId}/layouts/${layoutId}/`, {
     [fieldName]: null
   });
   return response.data;
@@ -78,13 +77,13 @@ export interface BulkUploadResult {
  * @param buildingId - ID дома
  * @param files - Массив файлов для загрузки
  */
-export const bulkUploadLayoutImages = async ({ buildingId, files }: { buildingId: number, files: File[] }): Promise<BulkUploadResult> => {
+export const bulkUploadLayoutImages = async ({ projectId, buildingId, files }: { projectId: number, buildingId: number, files: File[] }): Promise<BulkUploadResult> => {
   const formData = new FormData();
   files.forEach(file => {
     formData.append('files', file);
   });
   
-  const response = await apiClient.post(`/projects/0/buildings/${buildingId}/layouts/bulk-upload/`, formData, {
+  const response = await apiClient.post(`/projects/${projectId}/buildings/${buildingId}/layouts/bulk-upload/`, formData, {
     headers: {
       'Content-Type': 'multipart/form-data',
     },

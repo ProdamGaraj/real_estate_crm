@@ -1,10 +1,9 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
-  Alert, Box, Card, CardContent, Chip, Collapse, FormControl, Grid, IconButton, InputLabel,
-  Link as MuiLink, MenuItem, Paper, Select, Stack, TextField, Tooltip, Typography,
+  Alert, Box, Card, CardContent, Chip, FormControl, Grid, InputLabel,
+  Link as MuiLink, MenuItem, Select, Stack, TextField, Tooltip, Typography,
 } from '@mui/material';
-import FilterListIcon from '@mui/icons-material/FilterList';
 import { useQuery, keepPreviousData } from '@tanstack/react-query';
 import { useDebouncedValue } from '../hooks/useDebounce';
 import { Link as RouterLink, useNavigate } from 'react-router-dom';
@@ -15,7 +14,20 @@ import { getBookings, getBookingSummary } from '../api/bookings';
 import type { BookingFilters, BookingListItem } from '../api/bookings';
 import { formatMoney } from '../utils/currency';
 import { formatDate } from '../utils/dateLocale';
-import { useIsMobile } from '../hooks/useMobile';
+import DetailPanel from '../components/common/DetailPanel';
+import FilterBar from '../components/common/FilterBar';
+import ExportButton from '../components/common/ExportButton';
+import YesNoSelect from '../components/common/YesNoSelect';
+import { LocalizedDateField } from '../components/common/LocalizedDateField';
+import { useDetailOutlet } from '../hooks/useDetailOutlet';
+import { getProjects } from '../api/projects';
+import PeopleFilter from '../components/common/PeopleFilter';
+import { joinPeople, peopleNames, splitPeople, usePeopleOptions } from '../hooks/usePeopleOptions';
+import { asDate, buildChips, byId } from '../utils/filterChips';
+
+const BOOKING_STATUSES = ['ACTIVE', 'PENDING_QUEUE', 'CONVERTED', 'EXPIRED', 'CANCELLED'] as const;
+const PROPERTY_TYPES = ['APARTMENT', 'COMMERCIAL', 'PARKING', 'STORAGE', 'COTTAGE'] as const;
+const FEE_STATES = ['paid', 'unpaid', 'overdue', 'none'] as const;
 
 /**
  * Список броней.
@@ -39,9 +51,22 @@ const KpiCard = ({ title, value, color = 'text.primary' }: { title: string; valu
 export default function BookingsPage() {
   const { t, i18n } = useTranslation();
   const navigate = useNavigate();
-  const isMobile = useIsMobile();
-  const [filtersExpanded, setFiltersExpanded] = useState(!isMobile);
+  // Карточка открывается панелью поверх списка (дочерний маршрут)
+  const panel = useDetailOutlet('/bookings');
   const [filters, setFilters] = useState<BookingFilters>({ live: true });
+  const setFilter = <K extends keyof BookingFilters>(key: K, value: BookingFilters[K]) =>
+    setFilters((current) => ({ ...current, [key]: value }));
+
+  // Справочники для окна фильтров: проекты с домами и сотрудники
+  const { data: projects } = useQuery({ queryKey: ['projects'], queryFn: () => getProjects() });
+  // Кружки менеджеров — из самих броней, которые видит сотрудник
+  const people = usePeopleOptions('/bookings/');
+  // Дома выбранного проекта, без проекта — все дома с названием проекта
+  const buildings = (projects ?? [])
+    .filter((project) => !filters.project_id || project.id === Number(filters.project_id))
+    .flatMap((project) => (project.buildings ?? []).map((building) => ({
+      id: building.id, name: filters.project_id ? building.name : `${project.name} · ${building.name}`,
+    })));
 
   const { data: summary } = useQuery({
     queryKey: ['bookingSummary'],
@@ -139,11 +164,45 @@ export default function BookingsPage() {
     { key: 'created_by', label: t('table.manager') },
   ];
 
+  const yesNo = (yes: string, no: string) => (value: unknown) => (value === 'true' ? yes : no);
+  const filterChips = [
+    // «Действующие» — вид по умолчанию, метка нужна только для другого отбора
+    ...(filters.status || !filters.live ? [{
+      key: 'status',
+      label: `${t('table.status')}: ${filters.status ? t(`statuses.booking.${filters.status}`) : t('pages.bookings.filter_all')}`,
+      onDelete: () => setFilters((f) => ({ ...f, status: undefined, live: true })),
+    }] : []),
+    ...buildChips(filters as Record<string, unknown>, [
+      { key: 'contract_number', label: t('pages.bookings.contract_number') },
+      { key: 'created_by_id', label: t('kanban.managers'), format: (value) => peopleNames(people, value) },
+      { key: 'project_id', label: t('finance_tabs.project'), format: byId(projects, (row) => row.name) },
+      { key: 'building_id', label: t('list_filters.building'), format: byId(buildings, (row) => row.name) },
+      { key: 'property_type', label: t('list_filters.property_type'), format: (value) => t(`property_types.${value}`) },
+      { key: 'fee_state', label: t('list_filters.fee_state'), format: (value) => t(`list_filters.fee_${value}`) },
+      { key: 'has_contract', label: t('list_filters.booking_contract'),
+        format: yesNo(t('list_filters.contract_yes'), t('list_filters.contract_no')) },
+      { key: 'has_deal', label: t('list_filters.deal'), format: yesNo(t('list_filters.deal_yes'), t('list_filters.deal_no')) },
+      { key: 'created_at_after', label: t('list_filters.created_from'), format: asDate },
+      { key: 'created_at_before', label: t('list_filters.created_to'), format: asDate },
+      { key: 'ends_after', label: t('list_filters.ends_from'), format: asDate },
+      { key: 'ends_before', label: t('list_filters.ends_to'), format: asDate },
+    ], (key) => setFilters((f) => ({ ...f, [key]: key.endsWith('_id') ? null : '' }))),
+  ];
+
+  // В окне выгрузки виден и отбор по умолчанию: «Действующие» тоже сужают файл
+  const exportChips = filters.live && !filters.status
+    ? [{ key: 'live', label: `${t('table.status')}: ${t('pages.bookings.filter_live')}`, onDelete: () => undefined },
+      ...filterChips]
+    : filterChips;
+
   const widgets = summary?.widgets;
 
   return (
     <Box>
-      <Typography variant="h4" gutterBottom>{t('pages.bookings.title')}</Typography>
+      {/* Заголовок; поиск, «Фильтры», менеджеры и Excel — строкой ниже */}
+      <Stack direction="row" alignItems="center" columnGap={3} rowGap={1} flexWrap="wrap" useFlexGap sx={{ mb: 1.5 }}>
+        <Typography variant="h4">{t('pages.bookings.title')}</Typography>
+      </Stack>
 
       <Grid container spacing={2} sx={{ mb: 2 }}>
         <Grid size={{ xs: 12, sm: 6, md: 2.4 }}>
@@ -171,30 +230,27 @@ export default function BookingsPage() {
         </Alert>
       )}
 
-      <Paper sx={{ p: 2, mb: 2 }}>
-        <Stack direction="row" alignItems="center" justifyContent="space-between">
-          <Typography variant="h6">{t('common.filters')}</Typography>
-          <IconButton onClick={() => setFiltersExpanded((value) => !value)}>
-            <FilterListIcon />
-          </IconButton>
-        </Stack>
-        <Collapse in={filtersExpanded}>
+      {/* Фильтры одной строкой: поиск на виду, остальное — окном */}
+      <FilterBar
+        quick={(
+          <TextField
+            fullWidth size="small" label={t('filters_ext.client_phone_contract')}
+            value={filters.search || ''}
+            onChange={(event) => setFilter('search', event.target.value)}
+          />
+        )}
+        // Кто выбран — видно на кнопке сотрудников; метка остаётся только в окне выгрузки
+        chips={filterChips.filter((chip) => chip.key !== 'created_by_id')}
+        people={<PeopleFilter label={t('kanban.managers')} options={people} value={splitPeople(filters.created_by_id)}
+            onChange={(keys) => setFilter('created_by_id', joinPeople(keys) ?? null)} storageKey="bookings" />}
+        onReset={() => setFilters((f) => ({ live: true, created_by_id: f.created_by_id }))}
+        resultCount={bookings?.length}
+        title={t('pages.bookings.filters_title')}
+        actions={<ExportButton resource="BOOKING" endpoint="/bookings/" filters={debouncedFilters} storageKey="bookings"
+          chips={exportChips} search={filters.search} />}
+      >
           <Grid container spacing={2} sx={{ mt: 1 }}>
-            <Grid size={{ xs: 12, sm: 4 }}>
-              <TextField
-                fullWidth size="small" label={t('pages.bookings.client_name')}
-                value={filters.client_name || ''}
-                onChange={(event) => setFilters((f) => ({ ...f, client_name: event.target.value }))}
-              />
-            </Grid>
-            <Grid size={{ xs: 12, sm: 4 }}>
-              <TextField
-                fullWidth size="small" label={t('pages.bookings.contract_number')}
-                value={filters.contract_number || ''}
-                onChange={(event) => setFilters((f) => ({ ...f, contract_number: event.target.value }))}
-              />
-            </Grid>
-            <Grid size={{ xs: 12, sm: 4 }}>
+            <Grid size={{ xs: 12, sm: 6, md: 4 }}>
               <FormControl fullWidth size="small">
                 <InputLabel>{t('table.status')}</InputLabel>
                 <Select
@@ -209,17 +265,121 @@ export default function BookingsPage() {
                 >
                   <MenuItem value="LIVE">{t('pages.bookings.filter_live')}</MenuItem>
                   <MenuItem value="ALL">{t('pages.bookings.filter_all')}</MenuItem>
-                  <MenuItem value="ACTIVE">{t('statuses.booking.ACTIVE')}</MenuItem>
-                  <MenuItem value="PENDING_QUEUE">{t('statuses.booking.PENDING_QUEUE')}</MenuItem>
-                  <MenuItem value="CONVERTED">{t('statuses.booking.CONVERTED')}</MenuItem>
-                  <MenuItem value="EXPIRED">{t('statuses.booking.EXPIRED')}</MenuItem>
-                  <MenuItem value="CANCELLED">{t('statuses.booking.CANCELLED')}</MenuItem>
+                  {BOOKING_STATUSES.map((status) => (
+                    <MenuItem key={status} value={status}>{t(`statuses.booking.${status}`)}</MenuItem>
+                  ))}
                 </Select>
               </FormControl>
             </Grid>
+            <Grid size={{ xs: 12, sm: 6, md: 4 }}>
+              <TextField
+                fullWidth size="small" label={t('pages.bookings.contract_number')}
+                value={filters.contract_number || ''}
+                onChange={(event) => setFilter('contract_number', event.target.value)}
+              />
+            </Grid>
+            <Grid size={{ xs: 12, sm: 6, md: 4 }}>
+              <FormControl fullWidth size="small">
+                <InputLabel>{t('finance_tabs.project')}</InputLabel>
+                <Select
+                  label={t('finance_tabs.project')}
+                  value={filters.project_id ?? ''}
+                  onChange={(event) => {
+                    const value = String(event.target.value);
+                    setFilters((f) => ({ ...f, project_id: value ? Number(value) : null, building_id: null }));
+                  }}
+                >
+                  <MenuItem value=""><em>{t('common.all')}</em></MenuItem>
+                  {(projects ?? []).map((project) => (
+                    <MenuItem key={project.id} value={project.id}>{project.name}</MenuItem>
+                  ))}
+                </Select>
+              </FormControl>
+            </Grid>
+            <Grid size={{ xs: 12, sm: 6, md: 4 }}>
+              <FormControl fullWidth size="small">
+                <InputLabel>{t('list_filters.building')}</InputLabel>
+                <Select
+                  label={t('list_filters.building')}
+                  value={filters.building_id ?? ''}
+                  onChange={(event) => {
+                    const value = String(event.target.value);
+                    setFilter('building_id', value ? Number(value) : null);
+                  }}
+                >
+                  <MenuItem value=""><em>{t('common.all')}</em></MenuItem>
+                  {buildings.map((building) => (
+                    <MenuItem key={building.id} value={building.id}>{building.name}</MenuItem>
+                  ))}
+                </Select>
+              </FormControl>
+            </Grid>
+            <Grid size={{ xs: 12, sm: 6, md: 4 }}>
+              <FormControl fullWidth size="small">
+                <InputLabel>{t('list_filters.property_type')}</InputLabel>
+                <Select
+                  label={t('list_filters.property_type')}
+                  value={filters.property_type ?? ''}
+                  onChange={(event) => setFilter('property_type', String(event.target.value))}
+                >
+                  <MenuItem value=""><em>{t('common.all')}</em></MenuItem>
+                  {PROPERTY_TYPES.map((type) => (
+                    <MenuItem key={type} value={type}>{t(`property_types.${type}`)}</MenuItem>
+                  ))}
+                </Select>
+              </FormControl>
+            </Grid>
+            <Grid size={{ xs: 12, sm: 6, md: 4 }}>
+              <FormControl fullWidth size="small">
+                <InputLabel>{t('list_filters.fee_state')}</InputLabel>
+                <Select
+                  label={t('list_filters.fee_state')}
+                  value={filters.fee_state ?? ''}
+                  onChange={(event) => setFilter('fee_state', event.target.value as BookingFilters['fee_state'])}
+                >
+                  <MenuItem value=""><em>{t('list_filters.any')}</em></MenuItem>
+                  {FEE_STATES.map((state) => (
+                    <MenuItem key={state} value={state}>{t(`list_filters.fee_${state}`)}</MenuItem>
+                  ))}
+                </Select>
+              </FormControl>
+            </Grid>
+            <Grid size={{ xs: 12, sm: 6, md: 4 }}>
+              <YesNoSelect
+                label={t('list_filters.booking_contract')}
+                value={filters.has_contract}
+                onChange={(value) => setFilter('has_contract', value)}
+                yesLabel={t('list_filters.contract_yes')}
+                noLabel={t('list_filters.contract_no')}
+              />
+            </Grid>
+            <Grid size={{ xs: 12, sm: 6, md: 4 }}>
+              <YesNoSelect
+                label={t('list_filters.deal')}
+                value={filters.has_deal}
+                onChange={(value) => setFilter('has_deal', value)}
+                yesLabel={t('list_filters.deal_yes')}
+                noLabel={t('list_filters.deal_no')}
+              />
+            </Grid>
+            <Grid size={{ xs: 12, sm: 6, md: 3 }}>
+              <LocalizedDateField label={t('list_filters.created_from')} value={filters.created_at_after || null}
+                onChange={(value) => setFilter('created_at_after', value ?? '')} />
+            </Grid>
+            <Grid size={{ xs: 12, sm: 6, md: 3 }}>
+              <LocalizedDateField label={t('list_filters.created_to')} value={filters.created_at_before || null}
+                onChange={(value) => setFilter('created_at_before', value ?? '')} />
+            </Grid>
+            <Grid size={{ xs: 12, sm: 6, md: 3 }}>
+              <LocalizedDateField label={t('list_filters.ends_from')} value={filters.ends_after || null}
+                onChange={(value) => setFilter('ends_after', value ?? '')} />
+            </Grid>
+            <Grid size={{ xs: 12, sm: 6, md: 3 }}>
+              <LocalizedDateField label={t('list_filters.ends_to')} value={filters.ends_before || null}
+                onChange={(value) => setFilter('ends_before', value ?? '')} />
+            </Grid>
           </Grid>
-        </Collapse>
-      </Paper>
+      </FilterBar>
 
       <ResponsiveDataView
         tableKey="bookings"
@@ -232,6 +392,7 @@ export default function BookingsPage() {
         error={isError ? t('errors.load_error') : undefined}
         onRowClick={(row) => navigate(`/bookings/${row.id}`)}
       />
+      <DetailPanel open={panel.open} onClose={panel.close}>{panel.outlet}</DetailPanel>
     </Box>
   );
 }

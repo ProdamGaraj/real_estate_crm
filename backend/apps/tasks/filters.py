@@ -2,6 +2,8 @@
 Фильтры для задач
 """
 import django_filters
+
+from apps.people_filter import NumberInFilter
 from django.db import models
 from .models import Task
 
@@ -30,7 +32,8 @@ class TaskFilter(django_filters.FilterSet):
     )
     
     # Фильтрация по исполнителю
-    assignee = django_filters.NumberFilter(field_name='assignee__id')
+    # Один или несколько через запятую — кружки исполнителей над разделом
+    assignee = NumberInFilter(field_name='assignee_id')
     assignee_username = django_filters.CharFilter(
         field_name='assignee__username',
         lookup_expr='icontains'
@@ -106,6 +109,18 @@ class TaskFilter(django_filters.FilterSet):
         method='filter_has_parent',
         label='Имеет родительскую задачу'
     )
+
+    # Задачи карточки: заявки или клиента. У клиента это и его собственные
+    # задачи, и задачи по любой его заявке
+    application = django_filters.NumberFilter(field_name='application_id')
+    # Задачи карточки сделки, брони, встречи или платежа
+    deal = django_filters.NumberFilter(field_name='deal_id')
+    booking = django_filters.NumberFilter(field_name='booking_id')
+    meeting = django_filters.NumberFilter(field_name='meeting_id')
+    payment = django_filters.NumberFilter(field_name='payment_id')
+    client = django_filters.NumberFilter(method='filter_client', label='Клиент')
+    # Только незакрытые: для ленты карточки и «ближайшей задачи»
+    is_open = django_filters.BooleanFilter(method='filter_is_open', label='Открытые')
     
     class Meta:
         model = Task
@@ -136,6 +151,17 @@ class TaskFilter(django_filters.FilterSet):
             )
         return queryset
     
+    def filter_client(self, queryset, name, value):
+        return queryset.filter(
+            models.Q(client_id=value) | models.Q(application__client_id=value)
+        )
+
+    def filter_is_open(self, queryset, name, value):
+        closed = [Task.TaskStatus.COMPLETED, Task.TaskStatus.CANCELLED]
+        if value:
+            return queryset.exclude(status__in=closed)
+        return queryset.filter(status__in=closed)
+
     def filter_has_parent(self, queryset, name, value):
         """Фильтр задач с родительской задачей"""
         if value:

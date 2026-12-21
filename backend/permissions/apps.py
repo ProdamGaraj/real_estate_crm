@@ -11,4 +11,5 @@ class PermissionsConfig(AppConfig):
         Инициализация при запуске приложения
         """
         # Импортируем сигналы для автоматического создания профилей
-        import permissions.signals
+        # Побочный эффект: импорт регистрирует обработчики сигналов
+        import permissions.signals  # noqa: F401

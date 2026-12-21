@@ -1,5 +1,6 @@
 // src/api/projects.ts
 import apiClient from './axios';
+import type { BuildingUpdatePayload } from './buildings';
 
 export interface Building {
   id: number;
@@ -42,8 +43,16 @@ export type ProjectUpdatePayload = Partial<Omit<ProjectDetail, 'id' | 'created_a
 export type ProjectPayload = Omit<Project, 'id' | 'created_at' /* ... */>;
 export interface BuildingType { id: number; name: string; }
 
+/** Параметры фильтров в строку запроса; пустые значения пропускаем */
+const toQuery = (filters: object): string =>
+  new URLSearchParams(
+    Object.entries(filters)
+      .filter(([, v]) => v != null && v !== '')
+      .map(([k, v]) => [k, String(v)])
+  ).toString();
+
 export const getProjects = async (filters: ProjectFilters = {}): Promise<Project[]> => {
-  const params = new URLSearchParams(filters as any).toString();
+  const params = toQuery(filters);
   return (await apiClient.get(`/projects/?${params}`)).data;
 };
 export const getProjectById = async (id: number): Promise<ProjectDetail> => {
@@ -53,7 +62,7 @@ export const createProject = async (payload: ProjectPayload): Promise<Project> =
   return (await apiClient.post('/projects/', payload)).data;
 };
 // Функция для создания дома
-export const createBuilding = async ({ projectId, payload }: { projectId: number; payload: any }): Promise<Building> => {
+export const createBuilding = async ({ projectId, payload }: { projectId: number; payload: BuildingUpdatePayload }): Promise<Building> => {
   return (await apiClient.post(`/projects/${projectId}/buildings/`, payload)).data;
 };
 export const getBuildingTypes = async (): Promise<BuildingType[]> => {
@@ -73,7 +82,7 @@ export interface BuildingFilters {
   search?: string;
 }
 export const getBuildings = async ({ projectId, filters }: { projectId: number; filters: BuildingFilters }): Promise<Building[]> => {
-    const params = new URLSearchParams(filters as any).toString();
+    const params = toQuery(filters);
     const response = await apiClient.get(`/projects/${projectId}/buildings/?${params}`);
     return response.data;
 };

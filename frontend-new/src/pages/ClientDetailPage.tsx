@@ -6,7 +6,7 @@ import { useForm, Controller, useFieldArray } from 'react-hook-form';
 import { useTranslation } from 'react-i18next';
 import {
     Typography, CircularProgress, Alert, AlertTitle, Paper, Grid, Box, Button, TextField,
-    IconButton, Stack, FormControl, InputLabel, Select, MenuItem, Tabs, Tab, Link as MuiLink,
+    IconButton, Stack, Tabs, Tab, Link as MuiLink,
     Dialog, DialogTitle, DialogContent, Card, CardHeader, CardContent, Avatar
 } from '@mui/material';
 import type { GridColDef } from '@mui/x-data-grid';
@@ -25,6 +25,15 @@ import type { Meeting } from '../api/meetings';
 import ClientFilesTab from '../components/clients/ClientFilesTab';
 import { useIsMobile } from '../hooks/useMobile';
 import { extractApiError } from '../utils/apiError';
+import CardFeed from '../components/feed/CardFeed';
+import { useAuthStore } from '../store/authStore';
+import { hasPermission } from '../utils/permissions';
+import ApplicationForm from '../components/applications/ApplicationForm';
+import { getApplicationStatuses } from '../api/settings';
+import { translateApplicationStatus } from '../utils/translations';
+import { feedQueryKey } from '../api/feed';
+import { ToggleButton, ToggleButtonGroup } from '@mui/material';
+import AddIcon from '@mui/icons-material/Add';
 
 // Вспомогательный компонент для панели вкладок
 interface TabPanelProps {
@@ -38,13 +47,15 @@ function TabPanel(props: TabPanelProps) {
   const { children, value, index, isMobile = false, ...other } = props;
   return (
     <div role="tabpanel" hidden={value !== index} {...other}>
-      {value === index && <Box sx={{ p: isMobile ? 1 : 3 }}>{children}</Box>}
+      {value === index && <Box sx={{ py: isMobile ? 1 : 2 }}>{children}</Box>}
     </div>
   );
 }
 
 // Колонки для таблицы заявок - функция для поддержки i18n
-const getApplicationColumns = (t: (key: string) => string): GridColDef[] => [
+// Статус — по справочнику компании, тип источника — переводом: иначе в
+// таблице были видны коды (THINKING, OFFICE)
+const getApplicationColumns = (t: (key: string) => string, statusNames: Map<string, string>): GridColDef[] => [
   { field: 'id', headerName: 'ID', width: 90,
     renderCell: (params) => (
       <MuiLink component={RouterLink} to={`/applications/${params.id}`} underline="hover">
@@ -52,8 +63,10 @@ const getApplicationColumns = (t: (key: string) => string): GridColDef[] => [
       </MuiLink>
     )
   },
-  { field: 'status', headerName: t('table.status'), width: 150 },
-  { field: 'source', headerName: t('table.source'), width: 150 },
+  { field: 'status', headerName: t('table.status'), width: 150,
+    valueFormatter: (value: string) => statusNames.get(value) ?? translateApplicationStatus(value) },
+  { field: 'source', headerName: t('table.source'), width: 150,
+    valueFormatter: (value: string) => t(`statuses.application_source.${String(value).toLowerCase()}`) },
   {
     field: 'created_at',
     headerName: t('table.created_at'),
@@ -90,10 +103,17 @@ const getMeetingMobileFields = (): MobileCardField<Meeting>[] => [
 export default function ClientDetailPage() {
   const { t } = useTranslation();
   const isMobile = useIsMobile();
+  const { user } = useAuthStore();
+  // Заметку в ленту клиента пишет тот, кто может менять карточку
+  const canEditClient = hasPermission(user, 'EDIT', 'CLIENT');
   const { clientId } = useParams<{ clientId: string }>();
   const queryClient = useQueryClient();
   const [tabValue, setTabValue] = useState(0);
   const [isMeetingModalOpen, setIsMeetingModalOpen] = useState(false);
+  const [isApplicationModalOpen, setApplicationModalOpen] = useState(false);
+  const canAddApplication = hasPermission(user, 'ADD', 'APPLICATION');
+  const { data: statusOptions } = useQuery({ queryKey: ['applicationStatuses', 'all'], queryFn: () => getApplicationStatuses() });
+  const statusNames = new Map((statusOptions ?? []).map((row) => [row.code, row.name]));
 
   const { data: client, isLoading, isError, error } = useQuery({
     queryKey: ['client', clientId],
@@ -101,7 +121,28 @@ export default function ClientDetailPage() {
     enabled: !!clientId,
   });
 
-  const { register, control, handleSubmit, reset, getValues } = useForm<ClientDetail>();
+  const { register, control, handleSubmit, reset, getValues, formState: { dirtyFields } } = useForm<ClientDetail>();
+
+  /**
+   * Только поля, изменённые в этой форме.
+   *
+   * Раньше сохранение отправляло всю форму. Карточка, открытая раньше и
+   * не обновлённая (вторая вкладка, старая панель), при сохранении
+   * возвращала прежние значения во все поля — в журнале клиента это
+   * выглядело так: серию паспорта внесли, а через пять секунд тот же
+   * сотрудник «стёр» её, хотя этого поля не трогал.
+   */
+  const changedPayload = (data: ClientDetail) => {
+    const payload: Record<string, unknown> = {};
+    for (const key of Object.keys(dirtyFields) as (keyof ClientDetail)[]) {
+      payload[key] = data[key];
+    }
+    // Телефоны уходят списком целиком, если менялся хоть один
+    if (dirtyFields.phone_numbers || (data.phone_numbers?.length ?? 0) !== (client?.phone_numbers?.length ?? 0)) {
+      payload.phone_numbers = data.phone_numbers;
+    }
+    return payload as Partial<ClientDetail>;
+  };
 
   const { fields, append, remove } = useFieldArray({
     control,
@@ -136,16 +177,33 @@ export default function ClientDetailPage() {
     }
   });
 
+  // Статус клиента переключается в шапке и сохраняется сразу. Карточку
+  // при этом не перечитываем: незаписанные правки в форме ниже остались бы
+  // затёрты данными с сервера
+  const statusMutation = useMutation({
+    mutationFn: (status: ClientDetail['status']) => updateClient({ id: Number(clientId), payload: { status } }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['clients'] });
+      queryClient.invalidateQueries({ queryKey: feedQueryKey({ kind: 'client', id: Number(clientId) }) });
+    },
+    onError: (err: unknown) => alert(extractApiError(err, t('common.error'))),
+  });
+
   const onSubmit = (data: ClientDetail) => {
     setDuplicateWarning(null);
-    updateClientMutation.mutate({ id: Number(clientId), payload: data });
+    const payload = changedPayload(data);
+    if (Object.keys(payload).length === 0) {
+      alert(t('pages.clients.nothing_changed'));
+      return;
+    }
+    updateClientMutation.mutate({ id: Number(clientId), payload });
   };
 
   const saveAnyway = () => {
     setDuplicateWarning(null);
     updateClientMutation.mutate({
       id: Number(clientId),
-      payload: { ...getValues(), confirm_duplicate: true },
+      payload: { ...changedPayload(getValues()), confirm_duplicate: true },
     });
   };
 
@@ -153,26 +211,51 @@ export default function ClientDetailPage() {
   if (isError) return <Alert severity="error">{(error as Error).message}</Alert>;
 
   return (
-    <Stack spacing={isMobile ? 2 : 3}>
+    <Stack spacing={2}>
         <Paper sx={{ p: isMobile ? 1.5 : 2 }}>
             <Stack direction="row" spacing={isMobile ? 1 : 2} alignItems="center">
-                <Avatar sx={{ width: isMobile ? 48 : 64, height: isMobile ? 48 : 64 }}><PersonIcon fontSize={isMobile ? 'medium' : 'large'} /></Avatar>
-                <Box>
-                    <Typography variant={isMobile ? 'h5' : 'h4'}>{client?.full_name}</Typography>
+                <Avatar sx={{ width: 48, height: 48 }}><PersonIcon /></Avatar>
+                <Box sx={{ flex: 1, minWidth: 0 }}>
+                    <Typography variant="h5">{client?.full_name}</Typography>
                     <Typography color="text.secondary" variant={isMobile ? 'body2' : 'body1'}>
                         {client?.phone_numbers.find(p => p.is_primary)?.phone_number || client?.phone_numbers[0]?.phone_number}
                     </Typography>
                 </Box>
             </Stack>
+            {/* Статус клиента — переключателем на виду, а не списком в глубине формы */}
+            <Stack direction="row" spacing={1} alignItems="center" sx={{ mt: 1.5, flexWrap: 'wrap' }} useFlexGap>
+                <Typography variant="body2" color="text.secondary">{t('pages.clients.status')}:</Typography>
+                <Controller
+                  name="status"
+                  control={control}
+                  render={({ field }) => (
+                    <ToggleButtonGroup
+                      exclusive
+                      size="small"
+                      value={field.value || 'ACTIVE'}
+                      disabled={!canEditClient || statusMutation.isPending}
+                      onChange={(_, value) => {
+                        if (!value || value === field.value) return;
+                        field.onChange(value);
+                        statusMutation.mutate(value);
+                      }}
+                    >
+                      <ToggleButton value="ACTIVE" color="success">{t('statuses.client.ACTIVE')}</ToggleButton>
+                      <ToggleButton value="INACTIVE" color="standard">{t('statuses.client.INACTIVE')}</ToggleButton>
+                      <ToggleButton value="ARCHIVED" color="warning">{t('statuses.client.ARCHIVED')}</ToggleButton>
+                    </ToggleButtonGroup>
+                  )}
+                />
+            </Stack>
         </Paper>
 
+      <Box sx={{ display: 'grid', gap: 2, gridTemplateColumns: { xs: '1fr', md: 'minmax(0, 1fr) minmax(0, 1fr)' }, alignItems: 'start' }}>
+      <Box>
       <Box>
         <Tabs 
             value={tabValue} 
             onChange={(event, newValue) => setTabValue(newValue)} 
             sx={{ borderBottom: 1, borderColor: 'divider' }}
-            variant={isMobile ? 'scrollable' : 'standard'}
-            scrollButtons={isMobile ? 'auto' : false}
         >
           <Tab label={t('pages.clients.main_info')} />
           <Tab label={isMobile ? `${client?.applications.length || 0}` : `${t('pages.clients.applications')} (${client?.applications.length || 0})`} />
@@ -204,24 +287,7 @@ export default function ClientDetailPage() {
                     )}/>
                   </Grid>
 
-                  <Grid size={{ xs: 12, md: 4 }}>
-                      <Controller
-                        name="status"
-                        control={control}
-                        defaultValue={'ACTIVE'}
-                        render={({ field }) => (
-                          <FormControl fullWidth>
-                            <InputLabel>{t('pages.clients.status')}</InputLabel>
-                            <Select {...field} label={t('pages.clients.status')}>
-                              <MenuItem value="ACTIVE">{t('statuses.client.ACTIVE')}</MenuItem>
-                              <MenuItem value="INACTIVE">{t('statuses.client.INACTIVE')}</MenuItem>
-                              <MenuItem value="ARCHIVED">{t('statuses.client.ARCHIVED')}</MenuItem>
-                            </Select>
-                          </FormControl>
-                        )}
-                      />
-                  </Grid>
-                  <Grid size={{ xs: 12, md: 8 }}>
+                  <Grid size={{ xs: 12 }}>
                       <TextField fullWidth label={t('pages.clients.comment')} multiline rows={1} {...register('comment')} />
                   </Grid>
                 </Grid>
@@ -309,11 +375,16 @@ export default function ClientDetailPage() {
       </TabPanel>
 
       <TabPanel value={tabValue} index={1} isMobile={isMobile}>
+        {canAddApplication && (
+          <Button variant="contained" startIcon={<AddIcon />} sx={{ mb: 1.5 }} onClick={() => setApplicationModalOpen(true)}>
+            {t('pages.applications.create_application')}
+          </Button>
+        )}
         <Box sx={{ width: '100%' }}>
           <ResponsiveDataView
             tableKey="client-applications"
             data={client?.applications || []}
-            columns={getApplicationColumns(t)}
+            columns={getApplicationColumns(t, statusNames)}
             mobileFields={getApplicationMobileFields()}
           />
         </Box>
@@ -355,6 +426,31 @@ export default function ClientDetailPage() {
             ))}
         </Timeline>
       </TabPanel>
+      </Box>
+
+      {/* Лента клиента: звонки, задачи по нему и его заявкам, заметки, журнал */}
+      <Box sx={{ position: { md: 'sticky' }, top: { md: 56 } }}>
+        {client && <CardFeed target={{ kind: 'client', id: client.id }} canWrite={canEditClient} />}
+      </Box>
+      </Box>
+
+      <Dialog open={isApplicationModalOpen} onClose={() => setApplicationModalOpen(false)} maxWidth="sm" fullWidth fullScreen={isMobile}>
+          <DialogTitle>{t('pages.applications.new_application')}</DialogTitle>
+          <DialogContent>
+              {client && (
+                  <ApplicationForm
+                      clientId={client.id}
+                      clientName={client.full_name}
+                      onSuccess={() => {
+                          setApplicationModalOpen(false);
+                          queryClient.invalidateQueries({ queryKey: ['client', clientId] });
+                          queryClient.invalidateQueries({ queryKey: ['applications'] });
+                          queryClient.invalidateQueries({ queryKey: feedQueryKey({ kind: 'client', id: client.id }) });
+                      }}
+                  />
+              )}
+          </DialogContent>
+      </Dialog>
 
       <Dialog open={isMeetingModalOpen} onClose={() => setIsMeetingModalOpen(false)} maxWidth="sm" fullWidth fullScreen={isMobile}>
           <DialogTitle>{t('pages.meetings.new_meeting_for_client')}: {client?.full_name}</DialogTitle>

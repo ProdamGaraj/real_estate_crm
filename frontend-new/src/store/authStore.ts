@@ -3,6 +3,7 @@ import { persist } from 'zustand/middleware';
 import { login as apiLogin, logout as apiLogout, fetchCurrentUser, refreshAccessToken } from '../api/auth';
 import { clearAccessToken, setAccessToken } from '../api/tokenStore';
 import i18n from '../i18n';
+import { extractApiError } from '../utils/apiError';
 import type { Role } from '../utils/permissions';
 
 interface User {
@@ -72,9 +73,9 @@ export const useAuthStore = create<AuthState>()(
             isRestoring: false,
             error: null,
           });
-        } catch (error: any) {
+        } catch (error) {
           // Store живёт вне дерева React, поэтому обращаемся к i18n напрямую
-          const errorMessage = error.response?.data?.error || i18n.t('auth.login_error');
+          const errorMessage = extractApiError(error, i18n.t('auth.login_error'));
           set({
             isLoading: false,
             error: errorMessage,

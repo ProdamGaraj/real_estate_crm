@@ -1,6 +1,6 @@
 from django_filters import rest_framework as filters
 from django.db.models import Q
-from .models import Project, Building
+from .models import Project, Building, Property
 
 class ProjectFilter(filters.FilterSet):
     """
@@ -30,3 +30,14 @@ class BuildingFilter(filters.FilterSet):
     class Meta:
         model = Building
         fields = ['search']
+
+class PropertyFilter(filters.FilterSet):
+    """Отбор объектов дома — те же поля, что над таблицей на странице дома."""
+    property_type = filters.ChoiceFilter(choices=Property.PropertyType.choices)
+    status = filters.ChoiceFilter(choices=Property.PropertyStatus.choices)
+    unit_number = filters.CharFilter(field_name='unit_number', lookup_expr='icontains')
+    floor = filters.NumberFilter(field_name='floor')
+
+    class Meta:
+        model = Property
+        fields = ['property_type', 'status', 'unit_number', 'floor']

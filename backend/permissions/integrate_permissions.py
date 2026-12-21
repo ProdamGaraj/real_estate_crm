@@ -4,7 +4,6 @@
 """
 
 import os
-import re
 
 # Маппинг ресурсов на permission классы
 RESOURCE_MAP = {

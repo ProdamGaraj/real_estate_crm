@@ -59,7 +59,7 @@ correct_manager_perms = Permission.objects.filter(
     ]
 )
 
-print(f"\n✅ Устанавливаем правильные разрешения:")
+print("\n✅ Устанавливаем правильные разрешения:")
 for perm in correct_manager_perms.order_by('resource', 'action', 'scope'):
     print(f"  • {perm.code}")
 
@@ -83,16 +83,16 @@ can_view_own = profile.has_permission_for_action('VIEW', 'DEAL', 'OWN')
 can_add = profile.has_permission_for_action('ADD', 'DEAL', 'COMPANY')
 can_edit_own = profile.has_permission_for_action('EDIT', 'DEAL', 'OWN')
 
-print(f"\n📋 Разрешения на сделки:")
+print("\n📋 Разрешения на сделки:")
 print(f"  • VIEW DEAL (COMPANY): {'✅' if can_view_company else '❌'}")
 print(f"  • VIEW DEAL (OWN): {'✅' if can_view_own else '❌'}")
 print(f"  • ADD DEAL (COMPANY): {'✅' if can_add else '❌'}")
 print(f"  • EDIT DEAL (OWN): {'✅' if can_edit_own else '❌'}")
 
 if not can_view_company and can_view_own:
-    print(f"\n✅ УСПЕХ! Теперь менеджер видит только СВОИ сделки!")
+    print("\n✅ УСПЕХ! Теперь менеджер видит только СВОИ сделки!")
 elif can_view_company:
-    print(f"\n❌ ОШИБКА! Менеджер все еще может видеть сделки всей компании!")
+    print("\n❌ ОШИБКА! Менеджер все еще может видеть сделки всей компании!")
 
 print("\n" + "="*80)
 print("ГОТОВО!")

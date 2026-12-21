@@ -1,3 +1,4 @@
+import type { Permission } from '../api/permissions';
 /**
  * Новая иерархическая система разрешений V2
  * 
@@ -8,8 +9,8 @@
 // Базовые CRUD операции
 export type CrudAction = 'VIEW' | 'ADD' | 'EDIT' | 'DELETE';
 
-// Расширенные действия (используются только для TASK)
-export type ExtendedAction = 'ASSIGN' | 'EDIT_IN_PROGRESS' | 'REOPEN' | 'FORCE_EDIT';
+// Действия сверх CRUD: у задач свои, у остальных разделов — выгрузка, передача, отмена…
+export type ExtendedAction = 'ASSIGN' | 'EDIT_IN_PROGRESS' | 'REOPEN' | 'FORCE_EDIT' | 'EXPORT' | 'SEARCH' | 'CANCEL';
 
 // Все действия
 export type AllAction = CrudAction | ExtendedAction;
@@ -18,7 +19,25 @@ export type AllAction = CrudAction | ExtendedAction;
 export const CRUD_ACTIONS: Array<keyof ScopeLevelPermissions> = ['view', 'add', 'edit', 'delete'];
 
 // Список расширенных действий
-export const EXTENDED_ACTIONS: Array<keyof ExtendedPermissions> = ['assign', 'edit_in_progress', 'reopen', 'force_edit'];
+export const EXTENDED_ACTIONS: Array<keyof ExtendedPermissions> = [
+  'assign', 'edit_in_progress', 'reopen', 'force_edit', 'export', 'search', 'cancel',
+];
+
+/**
+ * У каких разделов какие действия показывать в редакторе роли.
+ * Повторяет Permission.EXTRA_ACTIONS на сервере (backend/permissions/models.py).
+ */
+export const RESOURCE_EXTRAS: Record<string, Array<keyof ExtendedPermissions>> = {
+  TASK: ['assign', 'edit_in_progress', 'reopen', 'force_edit', 'export'],
+  APPLICATION: ['assign', 'search', 'export'],
+  CLIENT: ['export'],
+  MEETING: ['export'],
+  CALL: ['export'],
+  PROPERTY: ['export'],
+  BOOKING: ['export'],
+  DEAL: ['cancel', 'export'],
+  PAYMENT: ['export'],
+};
 
 // Список всех действий
 export const ALL_ACTIONS = [...CRUD_ACTIONS, ...EXTENDED_ACTIONS] as const;
@@ -31,12 +50,15 @@ export interface ScopeLevelPermissions {
   delete: boolean;
 }
 
-// Расширенные разрешения (для ресурса TASK)
+// Расширенные разрешения; какие из них есть у раздела — RESOURCE_EXTRAS
 export interface ExtendedPermissions {
   assign: boolean;
   edit_in_progress: boolean;
   reopen: boolean;
   force_edit: boolean;
+  export: boolean;
+  search: boolean;
+  cancel: boolean;
 }
 
 // Полные разрешения для scope level (CRUD + extended)
@@ -72,7 +94,7 @@ export interface ResourcePermissions {
   system: ScopeLevelPermissions;
   systemExtended: ExtendedPermissions;
   // Pass-through IDs — разрешения которые UI не может отобразить
-  // (actions типа EXPORT, IMPORT, APPROVE, DELETE_LOG)
+  // (actions типа IMPORT, APPROVE, DELETE_LOG)
   // Сохраняются без изменений при save
   passthroughIds: number[];
 }
@@ -94,6 +116,9 @@ export const emptyExtendedPermissions = (): ExtendedPermissions => ({
   edit_in_progress: false,
   reopen: false,
   force_edit: false,
+  export: false,
+  search: false,
+  cancel: false,
 });
 
 // Создание пустых разрешений для ресурса
@@ -113,7 +138,7 @@ export const isCrudEmpty = (crud: ScopeLevelPermissions): boolean => {
 
 // Проверка что расширенные разрешения пустые
 export const isExtendedEmpty = (ext: ExtendedPermissions): boolean => {
-  return !ext.assign && !ext.edit_in_progress && !ext.reopen && !ext.force_edit;
+  return EXTENDED_ACTIONS.every((action) => !ext[action]);
 };
 
 // Проверка что разрешения ресурса пустые
@@ -142,6 +167,9 @@ export const setAllExtended = (value: boolean): ExtendedPermissions => ({
   edit_in_progress: value,
   reopen: value,
   force_edit: value,
+  export: value,
+  search: value,
+  cancel: value,
 });
 
 // Проверка что все CRUD разрешения установлены
@@ -293,15 +321,22 @@ export const updateDepartmentCrud = (
 };
 
 // Преобразование старой структуры в новую (для миграции)
+/** Старый формат: по действию — области, в которых оно разрешено */
+interface OldActionScope {
+  own?: boolean;
+  system?: boolean;
+  companies?: number[];
+}
+
 export const convertOldToNew = (
-  oldHierarchy: Record<string, Record<string, any>>
+  oldHierarchy: Record<string, Record<string, OldActionScope>>
 ): PermissionsHierarchyV2 => {
   const newHierarchy: PermissionsHierarchyV2 = {};
 
   Object.entries(oldHierarchy).forEach(([resource, actions]) => {
     const resourcePerms = emptyResourcePermissions();
 
-    Object.entries(actions).forEach(([action, scope]: [string, any]) => {
+    Object.entries(actions).forEach(([action, scope]) => {
       const actionLower = action.toLowerCase();
 
       // CRUD действия
@@ -327,7 +362,7 @@ export const convertOldToNew = (
       }
 
       // Extended actions
-      if (['assign', 'edit_in_progress', 'reopen', 'force_edit'].includes(actionLower)) {
+      if ((EXTENDED_ACTIONS as string[]).includes(actionLower)) {
         const extAction = actionLower as keyof ExtendedPermissions;
         if (scope.own) resourcePerms.ownExtended[extAction] = true;
         if (scope.system) resourcePerms.systemExtended[extAction] = true;
@@ -344,7 +379,7 @@ export const convertOldToNew = (
  * Преобразование массива разрешений роли в иерархическую структуру V2
  * Используется для загрузки существующих разрешений при редактировании роли
  *
- * Действия, которые UI не умеет отображать (EXPORT, IMPORT, APPROVE, DELETE_LOG),
+ * Действия, которые UI не умеет отображать (IMPORT, APPROVE, DELETE_LOG),
  * сохраняются в passthroughIds и передаются обратно при сохранении без изменений.
  *
  * COMPANY/DEPARTMENT scope при отсутствии компаний/отделов НЕ переключаются на OWN —
@@ -352,10 +387,10 @@ export const convertOldToNew = (
  */
 
 // Действия, которые UI может отображать и редактировать
-const UI_EDITABLE_ACTIONS = ['view', 'add', 'edit', 'delete', 'assign', 'edit_in_progress', 'reopen', 'force_edit'];
+const UI_EDITABLE_ACTIONS: string[] = [...CRUD_ACTIONS, ...EXTENDED_ACTIONS];
 
 export const permissionIdsToHierarchy = (
-  rolePermissions: any[],
+  rolePermissions: Permission[],
   accessibleCompanies?: { id: number; name: string }[],
   accessibleDepartments?: { id: number; company: number; name: string }[],
 ): PermissionsHierarchyV2 => {
@@ -396,7 +431,7 @@ export const permissionIdsToHierarchy = (
     permId: number,
   ) => {
     const isCrud = ['view', 'add', 'edit', 'delete'].includes(actionLower);
-    const isExtended = ['assign', 'edit_in_progress', 'reopen', 'force_edit'].includes(actionLower);
+    const isExtended = (EXTENDED_ACTIONS as string[]).includes(actionLower);
 
     if (!isCrud && !isExtended) {
       // Неизвестное действие — pass-through
@@ -459,7 +494,7 @@ export const permissionIdsToHierarchy = (
     }
 
     if (!UI_EDITABLE_ACTIONS.includes(actionLower)) {
-      // Действие вне UI — pass-through (EXPORT, IMPORT, APPROVE, DELETE_LOG)
+      // Действие вне UI — pass-through (IMPORT, APPROVE, DELETE_LOG)
       hierarchy[resource].passthroughIds.push(perm.id);
     } else {
       setActionOnScope(resource, actionLower, scope, perm.id);
@@ -472,7 +507,7 @@ export const permissionIdsToHierarchy = (
 // Преобразование новой структуры в массив permission_ids для бэкенда
 export const hierarchyToPermissionIds = (
   hierarchy: PermissionsHierarchyV2,
-  allPermissions: any[]
+  allPermissions: Permission[]
 ): number[] => {
   const permissionIds: number[] = [];
 
@@ -524,10 +559,8 @@ export const hierarchyToPermissionIds = (
       }
     });
 
-    // Extended действия (ASSIGN, EDIT_IN_PROGRESS, REOPEN, FORCE_EDIT)
-    const extActions: Array<keyof ExtendedPermissions> = ['assign', 'edit_in_progress', 'reopen', 'force_edit'];
-
-    extActions.forEach((action) => {
+    // Действия сверх CRUD. Права, которого у раздела нет, findPerm не найдёт
+    EXTENDED_ACTIONS.forEach((action) => {
       const actionUpper = action.toUpperCase();
 
       // OWN scope

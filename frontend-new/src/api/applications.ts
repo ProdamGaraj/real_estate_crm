@@ -1,11 +1,13 @@
 import apiClient from './axios';
 import type { Client } from './clients'; // Импортируем тип клиента для вложенности
 import type { Meeting } from './meetings'; // Импортируем тип встречи
+import type { LeadField, LeadValues, RequirableField } from './leadOptions';
 
 /**
  * Тип для заявки в общем списке (краткая информация).
  */
-export interface Application {
+/** Поля-меню заявки (качество лида, взнос…) приходят номерами вариантов */
+export interface Application extends LeadValues {
   id: number;
   status: string;
   source: string;
@@ -16,12 +18,20 @@ export interface Application {
   precise_source: string | null;
   created_by: string | null;
   created_at: string;
+  /** Для доски: кто ведёт заявку (кружок и фильтр по менеджерам) */
+  created_by_id?: number | null;
+  client_id?: number;
+  /** Ближайшая незакрытая задача по заявке; null — задач нет */
+  next_task_deadline?: string | null;
+  open_tasks_count?: number;
+  /** Чужая заявка, найденная поиском: видно, кто её ведёт, карточка закрыта */
+  is_foreign?: boolean;
 }
 
 /**
  * Расширенный тип для детальной карточки заявки.
  */
-export interface ApplicationDetail extends Application {
+export interface ApplicationDetail extends Omit<Application, 'client' | 'precise_source'> {
   id: number;
   client: Client; // Здесь уже полный объект клиента
   status: string;
@@ -46,7 +56,7 @@ export interface ApplicationDetail extends Application {
   created_by: string | null;
   created_at: string;
   updated_at: string;
-  logs: any[];
+  logs: ApplicationLogEntry[];
   /** Всего записей в журнале; в logs приходят последние 50 */
   logs_total?: number;
   rejection_reason: RejectionReason | null;
@@ -54,18 +64,24 @@ export interface ApplicationDetail extends Application {
   /** Заявка удалена (мягко): скрыта из списков, но её можно восстановить */
   is_deleted?: boolean;
   deleted_at?: string | null;
+  /** Чего не хватает для этапа, на котором заявка стоит */
+  missing_fields: RequirableField[];
+  status_info?: { code: string; name: string; color: string; is_final: boolean };
+  status_changed_at?: string | null;
 }
 
 /**
  * Тип для данных, отправляемых на бэкенд при создании заявки.
  */
-export interface ApplicationPayload {
+export interface ApplicationPayload extends LeadValues {
   client_id?: number;
   source?: 'INTERNET' | 'SOCIAL_MEDIA' | 'OFFICE' | 'CALL';
   lead_source?: number | null;
   status?: string;
   notes?: string;
   rejection_reason_id?: number | null;
+  /** Назначить ответственного вместе с переходом на этап */
+  responsible_id?: number;
   // Добавляем поля интересов
   interested_property_type?: string;
   min_area?: number | null;
@@ -92,7 +108,9 @@ export const deleteApplication = async (id: number): Promise<void> => {
  */
 export const getApplications = async (filters: ApplicationFilters = {}): Promise<Application[]> => {
   const params = Object.fromEntries(
-    Object.entries(filters).filter(([_, v]) => v != null && v !== '')
+    Object.entries(filters)
+      .map(([key, value]) => [key, Array.isArray(value) ? value.join(',') : value])
+      .filter(([, v]) => v != null && v !== '')
   );
   const response = await apiClient.get('/applications/', { params });
   return response.data;
@@ -110,6 +128,29 @@ export const getApplicationById = async (id: number): Promise<ApplicationDetail>
   return response.data;
 };
 
+export interface QuickApplicationPayload {
+  full_name: string;
+  phone_number: string;
+  source?: 'INTERNET' | 'SOCIAL_MEDIA' | 'OFFICE' | 'CALL';
+}
+
+export interface QuickApplicationResult {
+  id: number;
+  client_id: number;
+  client_created: boolean;
+  /** Клиент уже обращался за сутки: обращение дописано в его заявку */
+  duplicate: boolean;
+}
+
+/**
+ * «Быстрое добавление» на доске: имя и телефон. Клиент находится по
+ * телефону или заводится, заявка встаёт в колонку «Новая».
+ */
+export const quickAddApplication = async (payload: QuickApplicationPayload): Promise<QuickApplicationResult> => {
+  const response = await apiClient.post('/applications/quick/', payload);
+  return response.data;
+};
+
 /**
  * Создает новую заявку.
  */
@@ -121,6 +162,9 @@ export const createApplication = async (payload: ApplicationPayload): Promise<Ap
 export interface RejectionReason {
   id: number;
   name: string;
+  reason_type?: 'JUNK' | 'REJECTED';
+  /** Архивная причина скрыта из выбора, но остаётся в старых заявках */
+  is_active?: boolean;
 }
 export const getRejectionReasons = async (): Promise<RejectionReason[]> => {
   const response = await apiClient.get('/rejection-reasons/');
@@ -137,10 +181,21 @@ export const updateApplication = async (
 /**
  * Тип для объекта с параметрами фильтрации заявок.
  */
-export interface ApplicationFilters {
+/** Отбор по полям-меню: номера вариантов, несколько — через запятую */
+export type LeadFilters = Partial<Record<LeadField, number | string | number[]>>;
+
+export interface ApplicationFilters extends LeadFilters {
   /** true — показать в списке и удалённые заявки */
   include_deleted?: boolean;
-  status?: string;
+  /** Коды статусов из справочника компании; несколько — через запятую */
+  status?: string | string[];
+  /** Кто ведёт заявку */
+  /** Один или несколько id через запятую — кружки менеджеров */
+  created_by?: number | string;
+  /** Имя или телефон клиента */
+  search?: string;
+  /** Задачи по заявке: нет задач, просрочена, на сегодня */
+  task_state?: '' | 'none' | 'overdue' | 'today';
   source?: string;
   lead_source?: number | string;
   campaign?: string;
@@ -158,8 +213,19 @@ export interface ApplicationSummaryFilters {
     created_at_before?: string;
 }
 
+/** Строка сводной таблицы: ключ группировки и числовые итоги */
+export type ApplicationSummaryRow = Record<string, string | number | null>;
+
+/** Запись журнала заявки (ApplicationLogSerializer) */
+export interface ApplicationLogEntry {
+  id: number;
+  user: string | null;
+  action: string;
+  created_at: string;
+}
+
 export interface ApplicationSummaryResponse {
-    summary: any[];
+    summary: ApplicationSummaryRow[];
     forgotten_count: number;
 }
 

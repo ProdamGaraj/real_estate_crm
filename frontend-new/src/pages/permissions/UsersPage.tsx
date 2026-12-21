@@ -23,7 +23,7 @@ import {
 import type { GridColDef } from '@mui/x-data-grid';
 import LocalizedDataGrid from '../../components/common/LocalizedDataGrid';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { getUserProfiles, getCompanies, getDepartments, banUser, unbanUser, softDeleteUser } from '../../api/permissions';
+import { getUserProfiles, getCompanies, getDepartments, banUser, unbanUser, softDeleteUser, type UserProfile, type Role } from '../../api/permissions';
 import UserForm from '../../components/permissions/UserForm';
 import AddIcon from '@mui/icons-material/Add';
 import PersonIcon from '@mui/icons-material/Person';
@@ -65,8 +65,8 @@ export default function UsersPage() {
   const canCreate = hasPermission(user, 'ADD', 'USER');
   const canDelete = hasPermission(user, 'DELETE', 'USER');
   const [isModalOpen, setIsModalOpen] = useState(false);
-  const [selectedUser, setSelectedUser] = useState<any>(null);
-  const [deleteTarget, setDeleteTarget] = useState<any>(null);
+  const [selectedUser, setSelectedUser] = useState<UserProfile | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<UserProfile | null>(null);
   const [actionSuccess, setActionSuccess] = useState<string | null>(null);
   const [filters, setFilters] = useState({
     company: '',
@@ -107,7 +107,7 @@ export default function UsersPage() {
     queryClient.invalidateQueries({ queryKey: ['user-profiles'] });
   };
 
-  const handleRowClick = (params: any) => {
+  const handleRowClick = (params: { row: UserProfile }) => {
     setSelectedUser(params.row);
     setIsModalOpen(true);
   };
@@ -145,16 +145,16 @@ export default function UsersPage() {
 
   // Блокировка сразу выбивает сотрудника из системы, а значок в строке
   // легко задеть случайно — поэтому с подтверждением
-  const confirmBan = (userRow: any) => window.confirm(t('pages.settings.permissions.confirm_ban', {
+  const confirmBan = (userRow: UserProfile) => window.confirm(t('pages.settings.permissions.confirm_ban', {
     name: userRow.user_full_name || userRow.user_username || '',
   }));
 
-  const handleBan = (userRow: any) => {
+  const handleBan = (userRow: UserProfile) => {
     if (!confirmBan(userRow)) return;
     banMutation.mutate(userRow.id);
   };
 
-  const handleUnban = (userRow: any) => {
+  const handleUnban = (userRow: UserProfile) => {
     unbanMutation.mutate(userRow.id);
   };
 
@@ -208,7 +208,7 @@ export default function UsersPage() {
       renderCell: (params) => (
         <Box sx={{ display: 'flex', gap: 0.5, flexWrap: 'wrap' }}>
           {params.value?.length > 0 ? (
-            params.value.map((role: any) => {
+            params.value.map((role: Role) => {
               const displayName = role.name || ROLE_NAME_MAPPING[role.code] || role.code;
               return (
                 <Chip
@@ -264,7 +264,7 @@ export default function UsersPage() {
       width: 120,
       sortable: false,
       filterable: false,
-      renderCell: (params: any) => {
+      renderCell: (params: { row: UserProfile }) => {
         const isSelf = params.row.id === user?.id; // id профиля: row.user — объект учётной записи
         if (isSelf) return null;
         return (

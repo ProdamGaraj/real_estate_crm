@@ -20,14 +20,17 @@ from rest_framework.views import APIView
 
 from apps.deals.occupancy import company_of_property
 from apps.realty.models import Property
+from apps.people_filter import PeopleOptionsMixin
+from apps.table_export import ExcelExportMixin
 from permissions.backends import can_user_perform_action, get_filtered_queryset
-from permissions.permissions import BookingPermission, ReportPermission, SettingsPermission
+from permissions.permissions import BookingPermission, SettingsPermission
 from real_estate_project.uploads import upload_error
 
 from .booking import (
     BookingError, activate_booking, booking_settings, extend_booking, finish_booking,
     projected_schedule, validate_duration,
 )
+from .exports import BOOKINGS_EXPORT
 from .filters import BookingFilter
 from .models import Booking, BookingLog
 from .occupancy import active_booking, live_deal, pending_refund_deal, property_holder
@@ -45,7 +48,7 @@ def booking_queryset(user):
     )
 
 
-class BookingListView(generics.ListCreateAPIView):
+class BookingListView(PeopleOptionsMixin, ExcelExportMixin, generics.ListCreateAPIView):
     """
     GET — список броней, POST — оформление брони.
 
@@ -56,6 +59,9 @@ class BookingListView(generics.ListCreateAPIView):
     """
     permission_classes = [IsAuthenticated, BookingPermission]
     filterset_class = BookingFilter
+    # ?export=excel — список с теми же фильтрами файлом (apps/deals/exports.py)
+    export_table = BOOKINGS_EXPORT
+    people_field = 'created_by'
 
     def get_serializer_class(self):
         if self.request.method == 'POST':
@@ -483,8 +489,12 @@ class BookingSummaryView(APIView):
 
     Брони в воронку сделок не входят (бронь — не контрактация), поэтому
     и сводка у них своя.
+
+    Это счётчики над списком броней, а не отчёт: право — как у самого списка
+    («Брони: просмотр»). С правом «Отчёты» роль без него видела раздел броней
+    с нулями в плитках — запрос плиток получал отказ.
     """
-    permission_classes = [IsAuthenticated, ReportPermission]
+    permission_classes = [IsAuthenticated, BookingPermission]
 
     def get(self, request, *args, **kwargs):
         queryset = booking_queryset(request.user)

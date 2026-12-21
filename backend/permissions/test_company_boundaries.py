@@ -123,7 +123,7 @@ class MovedAuthorTests(TestCase):
                         user, type(record).objects.all(), resource).filter(pk=record.pk).exists())
 
     def test_endpoints_are_closed(self):
-        deal, booking, payment = self.deal.pk, self.booking.pk, self.payment.pk
+        deal, booking = self.deal.pk, self.booking.pk
         for scope, user in self.colleagues.items():
             api = APIClient()
             api.force_authenticate(user)

@@ -54,6 +54,8 @@ export const SETTINGS_TABS: SettingsTabConfig[] = [
   { id: 'api-keys', labelKey: 'pages.settings.api_keys_tab', resources: ['PARTNER_API_KEY'] },
   // Реклама Meta — такая же выдача доступа внешней системе, как API-ключ
   { id: 'meta-leads', labelKey: 'pages.settings.meta_leads_tab', resources: ['PARTNER_API_KEY'] },
+  // SMS-провайдеры — настройка компании: ключи, отправитель, кто основной
+  { id: 'sms', labelKey: 'pages.settings.sms_tab', resources: ['SETTINGS'] },
 ];
 
 /** Все ресурсы раздела — например, для проверок на стороне маршрута */

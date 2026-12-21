@@ -3,13 +3,12 @@ Views для управления разрешениями, ролями и по
 """
 import logging
 
-from rest_framework import generics, status, viewsets
+from rest_framework import status, viewsets
 from rest_framework.decorators import action
 from rest_framework.response import Response
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.views import APIView
 from rest_framework_simplejwt.tokens import RefreshToken
-from django.contrib.auth.models import User
 from django.contrib.auth.password_validation import validate_password
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django_filters.rest_framework import DjangoFilterBackend
@@ -26,8 +25,7 @@ from .serializers import (
     ChangePasswordSerializer, OwnPasswordChangeSerializer
 )
 from .permissions import (
-    IsSystemAdmin, IsCompanyAdmin, IsDepartmentManager,
-    CompanyPermission, DepartmentPermission, RolePermission,
+    IsSystemAdmin, IsCompanyAdmin, CompanyPermission, DepartmentPermission, RolePermission,
     UserPermission, PartnerAPIKeyPermission
 )
 from .token_serializers import revoke_refresh_tokens
@@ -276,7 +274,7 @@ class RoleViewSet(viewsets.ModelViewSet):
                 )
         except UserProfile.DoesNotExist:
             from rest_framework.exceptions import PermissionDenied
-            raise PermissionDenied('Профиль пользователя не найден')
+            raise PermissionDenied('Профиль пользователя не найден') from None
     
     def _validate_role_companies(self, request, companies, current=None):
         """
@@ -536,7 +534,7 @@ class UserProfileViewSet(viewsets.ModelViewSet):
                 )
         except UserProfile.DoesNotExist:
             from rest_framework.exceptions import PermissionDenied
-            raise PermissionDenied('Профиль пользователя не найден')
+            raise PermissionDenied('Профиль пользователя не найден') from None
     
     def perform_update(self, serializer):
         """Защита от эскалации привилегий при обновлении профиля"""

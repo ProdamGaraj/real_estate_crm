@@ -132,6 +132,20 @@ class Task(models.Model):
         verbose_name="Теги (через запятую)"
     )
     
+    # Задача поставлена системой, а не человеком. По этой метке CRM находит
+    # свои задачи: следующую ставит после закрытия прежней, а когда причина
+    # отпала (клиент ответил), отменяет открытую
+    class AutoKind(models.TextChoices):
+        CALLBACK = 'CALLBACK', 'Повторный звонок'
+
+    auto_kind = models.CharField(
+        max_length=20,
+        choices=AutoKind.choices,
+        blank=True,
+        db_index=True,
+        verbose_name="Автоматическая задача"
+    )
+
     # Родительская задача (для подзадач)
     # SET_NULL, а не CASCADE: удаление родителя не должно уносить подзадачи
     # вместе с их перепиской и историей — они просто становятся отдельными
@@ -144,6 +158,51 @@ class Task(models.Model):
         verbose_name="Родительская задача"
     )
 
+    # Карточка, к которой относится задача: заявка и её клиент.
+    #
+    # Без этой связи доска заявок не могла показать, есть ли у заявки
+    # задача, и заявки, о которых забыли, ничем не отличались от остальных.
+    # Задача, поставленная из карточки заявки, получает и клиента: так она
+    # видна и в ленте клиента. SET_NULL — удаление заявки или клиента не
+    # уносит задачу вместе с её перепиской и историей.
+    application = models.ForeignKey(
+        'crm.Application',
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='tasks',
+        verbose_name="Заявка"
+    )
+    client = models.ForeignKey(
+        'crm.Client',
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='tasks',
+        verbose_name="Клиент"
+    )
+    # Сделка, бронь, встреча, платёж — карточка, из которой поставлена задача
+    # (или к которой её привязали). Клиент задачи подставляется из неё сам,
+    # поэтому задача видна и в ленте клиента. Платёж нужен автозадачам по
+    # графику («за три дня до платежа», «просрочка»). SET_NULL — удаление
+    # карточки не уносит задачу с её историей
+    deal = models.ForeignKey(
+        'deals.Deal', on_delete=models.SET_NULL, null=True, blank=True,
+        related_name='tasks', verbose_name="Сделка"
+    )
+    booking = models.ForeignKey(
+        'deals.Booking', on_delete=models.SET_NULL, null=True, blank=True,
+        related_name='tasks', verbose_name="Бронь"
+    )
+    meeting = models.ForeignKey(
+        'crm.Meeting', on_delete=models.SET_NULL, null=True, blank=True,
+        related_name='tasks', verbose_name="Встреча"
+    )
+    payment = models.ForeignKey(
+        'finances.Payment', on_delete=models.SET_NULL, null=True, blank=True,
+        related_name='tasks', verbose_name="Платёж"
+    )
+
     class Meta:
         verbose_name = "Задача"
         verbose_name_plural = "Задачи"
@@ -153,6 +212,9 @@ class Task(models.Model):
             models.Index(fields=['deadline']),
             models.Index(fields=['company', 'department']),
             models.Index(fields=['creator', 'created_at']),
+            # Ближайшая открытая задача заявки — для доски заявок
+            models.Index(fields=['application', 'status', 'deadline']),
+            models.Index(fields=['client', 'status']),
         ]
 
     def __str__(self):

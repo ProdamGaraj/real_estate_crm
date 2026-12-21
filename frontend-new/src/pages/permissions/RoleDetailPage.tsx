@@ -25,13 +25,14 @@ import {
 } from '@mui/material';
 import { useParams, useNavigate } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { getRole, deleteRole } from '../../api/permissions';
+import { getRole, deleteRole, type Permission } from '../../api/permissions';
 import RoleForm from '../../components/permissions/RoleForm';
 import EditIcon from '@mui/icons-material/Edit';
 import DeleteIcon from '@mui/icons-material/Delete';
 import ArrowBackIcon from '@mui/icons-material/ArrowBack';
 import SecurityIcon from '@mui/icons-material/Security';
 import InfoIcon from '@mui/icons-material/Info';
+import { translateResource } from '../../utils/translations';
 
 export default function RoleDetailPage() {
   const { t, i18n } = useTranslation();
@@ -65,6 +66,8 @@ export default function RoleDetailPage() {
     EDIT: t('pages.settings.permissions.action_edit'),
     DELETE: t('pages.settings.permissions.action_delete'),
     EXPORT: t('pages.settings.permissions.action_export'),
+    SEARCH: t('pages.settings.permissions.action_search'),
+    CANCEL: t('pages.settings.permissions.action_cancel'),
     IMPORT: t('pages.settings.permissions.action_import'),
     APPROVE: t('pages.settings.permissions.action_approve'),
     ASSIGN: t('pages.settings.permissions.action_assign'),
@@ -143,7 +146,7 @@ export default function RoleDetailPage() {
   const groupPermissionsByResource = () => {
     if (!role?.permissions) return {};
     
-    const grouped: Record<string, any[]> = {};
+    const grouped: Record<string, Permission[]> = {};
     role.permissions.forEach((perm) => {
       const resource = perm.resource || 'OTHER';
       if (!grouped[resource]) {
@@ -343,7 +346,7 @@ export default function RoleDetailPage() {
           {Object.entries(groupedPermissions).map(([resource, perms]) => (
             <Box key={resource} sx={{ mb: 3 }}>
               <Typography variant="subtitle1" sx={{ mb: 1, fontWeight: 'bold' }}>
-                {RESOURCE_LABELS[resource as keyof typeof RESOURCE_LABELS] || resource}
+                {RESOURCE_LABELS[resource as keyof typeof RESOURCE_LABELS] || translateResource(resource)}
                 <Chip label={perms.length} size="small" sx={{ ml: 1 }} />
               </Typography>
               <TableContainer component={Paper} variant="outlined">
@@ -356,7 +359,7 @@ export default function RoleDetailPage() {
                     </TableRow>
                   </TableHead>
                   <TableBody>
-                    {perms.map((perm: any) => (
+                    {perms.map((perm: Permission) => (
                       <TableRow key={perm.id}>
                         <TableCell>
                           <Chip 

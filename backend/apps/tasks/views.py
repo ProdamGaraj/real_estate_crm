@@ -16,20 +16,27 @@ from permissions.backends import get_filtered_queryset
 from .models import Task, TaskComment, TaskLog
 from .serializers import (
     TaskSerializer, TaskListSerializer, TaskCommentSerializer,
-    TaskLogSerializer, TaskKanbanSerializer
+    TaskLogSerializer
 )
 from .filters import TaskFilter
+from .exports import TASKS_EXPORT
+from apps.table_export import ExcelExportMixin
+from apps.people_filter import PeopleOptionsMixin
 from .permissions import TaskPermission
 
 
 logger = logging.getLogger(__name__)
 
 
-class TaskViewSet(viewsets.ModelViewSet):
+class TaskViewSet(PeopleOptionsMixin, ExcelExportMixin, viewsets.ModelViewSet):
     """
     ViewSet для управления задачами
-    Поддерживает CRUD операции, фильтрацию и специальные представления
+    Поддерживает CRUD операции, фильтрацию и специальные представления.
+    ``GET /api/tasks/?export=excel`` — выгрузка с фильтрами раздела (apps/tasks/exports.py)
     """
+    export_table = TASKS_EXPORT
+    # ?people=options — кружки исполнителей (apps/people_filter.py)
+    people_field = 'assignee'
     queryset = Task.objects.all()
     permission_classes = [IsAuthenticated, TaskPermission]
     filter_backends = [DjangoFilterBackend]
@@ -53,7 +60,9 @@ class TaskViewSet(viewsets.ModelViewSet):
         
         # Оптимизация запросов
         queryset = queryset.select_related(
-            'creator', 'assignee', 'company', 'department', 'parent_task'
+            'creator', 'assignee', 'company', 'department', 'parent_task', 'client',
+            # Подписи связей задачи (task_links) — без запроса на строку
+            'deal', 'booking', 'meeting', 'payment',
         ).prefetch_related('watchers', 'comments', 'subtasks')
         
         return queryset
@@ -148,6 +157,12 @@ class TaskViewSet(viewsets.ModelViewSet):
         serializer = TaskListSerializer(queryset, many=True)
         return Response(serializer.data)
     
+    def _plan_next(self, task):
+        """Закрыт звонок по «Недозвону» — CRM сразу ставит следующий."""
+        if task.auto_kind == Task.AutoKind.CALLBACK and task.application_id:
+            from apps.crm.callbacks import sync_callbacks
+            sync_callbacks(task.application, user=self.request.user)
+
     @action(detail=True, methods=['post'])
     def start(self, request, pk=None):
         """
@@ -246,6 +261,7 @@ class TaskViewSet(viewsets.ModelViewSet):
                 'completed_with_delay': task.completed_with_delay
             }
         )
+        self._plan_next(task)
         
         serializer = self.get_serializer(task)
         return Response(serializer.data)
@@ -283,6 +299,7 @@ class TaskViewSet(viewsets.ModelViewSet):
             old_value={'status': old_status},
             new_value={'status': task.status, 'reason': reason}
         )
+        self._plan_next(task)
         
         serializer = self.get_serializer(task)
         return Response(serializer.data)

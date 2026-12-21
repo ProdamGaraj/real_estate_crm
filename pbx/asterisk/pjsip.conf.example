@@ -1,0 +1,55 @@
+; crm-pbx: учётные записи менеджеров
+; Учётные записи софтфонов менеджеров (MicroSIP на компьютере).
+; Скопируйте в /etc/asterisk/pjsip.conf, задайте каждому свой пароль:
+;   openssl rand -base64 18
+; АТС работает только внутри офисной сети: порт 5060 наружу не открывать.
+
+[transport-udp]
+type=transport
+protocol=udp
+bind=0.0.0.0:5060
+
+; ── Общие настройки менеджера (шаблон) ─────────────────────────────
+[manager-endpoint](!)
+type=endpoint
+context=managers
+disallow=all
+allow=ulaw,alaw
+direct_media=no
+rtp_symmetric=yes
+force_rport=yes
+rewrite_contact=yes
+
+[manager-aor](!)
+type=aor
+max_contacts=1
+remove_existing=yes
+qualify_frequency=30
+
+; ── 101 ─────────────────────────────────────────────────────────────
+[101](manager-endpoint)
+auth=101-auth
+aors=101
+callerid=Manager 101 <101>
+
+[101-auth]
+type=auth
+auth_type=userpass
+username=101
+password=ЗАМЕНИТЬ
+
+[101](manager-aor)
+
+; ── 102 ─────────────────────────────────────────────────────────────
+[102](manager-endpoint)
+auth=102-auth
+aors=102
+callerid=Manager 102 <102>
+
+[102-auth]
+type=auth
+auth_type=userpass
+username=102
+password=ЗАМЕНИТЬ
+
+[102](manager-aor)

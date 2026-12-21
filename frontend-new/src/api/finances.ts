@@ -104,6 +104,14 @@ export interface PaymentFilters {
     /** Фактическая оплата — для отчёта о поступлениях */
     payment_date_after?: string;
     payment_date_before?: string;
+    /** Клиент (имя или телефон) или номер договора */
+    search?: string;
+    project?: number | '';
+    /** Ответственные: один или несколько id через запятую — кружки над списком */
+    manager?: number | string;
+    method?: '' | 'CASH' | 'CASHLESS';
+    amount_min?: number | '';
+    amount_max?: number | '';
 }
 
 export interface FinanceSummaryFilters {
@@ -131,7 +139,7 @@ export interface FinanceBaseTotals {
 }
 
 export interface FinanceSummaryResponse {
-    summary: any[];
+    summary: Record<string, string | number | null>[];
     widgets: {
         by_currency: FinanceCurrencyTotals[];
         in_base?: FinanceBaseTotals;
@@ -229,7 +237,7 @@ export const getPayments = async (
   query: PaymentQuery,
 ): Promise<PaymentPage> => {
     const params: Record<string, unknown> = Object.fromEntries(
-      Object.entries(filters).filter(([_, v]) => v != null && v !== '')
+      Object.entries(filters).filter(([, v]) => v != null && v !== '')
     );
     params.page = query.page;
     params.page_size = query.pageSize;
@@ -243,7 +251,7 @@ export const getPayments = async (
 /** Итоги по тем же фильтрам, что и список: план, оплачено, остаток */
 export const getPaymentTotals = async (filters: PaymentFilters): Promise<PaymentTotals> => {
     const params = Object.fromEntries(
-      Object.entries(filters).filter(([_, v]) => v != null && v !== '')
+      Object.entries(filters).filter(([, v]) => v != null && v !== '')
     );
     const response = await apiClient.get('/finances/payments/totals/', { params });
     return response.data;
@@ -295,6 +303,159 @@ export interface PaymentUpdatePayload {
 export const updatePayment = async ({ id, payload }: { id: number; payload: PaymentUpdatePayload }): Promise<Payment> => {
   const response = await apiClient.patch(`/finances/payments/${id}/`, payload);
   return response.data;
+};
+
+// --- Календарь платежей и задолженность ---
+
+/** Общие фильтры вкладок бухгалтерии: проект и ответственный */
+export interface FinanceScopeFilters {
+    project?: number | '';
+    manager?: number | '';
+}
+
+/** Сумма и число платежей в разрезе: всё, оплачено, к оплате, просрочено */
+export interface CalendarBucket {
+    count: number;
+    total: number;
+    paid: number;
+    paid_count: number;
+    pending: number;
+    pending_count: number;
+    overdue: number;
+    overdue_count: number;
+}
+
+export interface CalendarDay extends CalendarBucket {
+    /** ГГГГ-ММ-ДД */
+    date: string;
+}
+
+export interface PaymentCalendar {
+    date_from: string;
+    date_to: string;
+    /** Валюта сделок компании: к ней приведены все суммы */
+    currency: string;
+    /** Только дни, на которые что-то назначено */
+    days: CalendarDay[];
+    totals: CalendarBucket & { remaining: number; remaining_count: number };
+    /** Валюты без курса: их суммы не вошли */
+    missing_rates: string[];
+    /** Дни с платежами клиента или договора из подсветки; null — подсветки нет */
+    highlight_days: string[] | null;
+}
+
+export type CalendarStatusGroup = 'paid' | 'pending' | 'overdue' | 'unpaid';
+
+export interface CalendarPaymentRow {
+    id: number;
+    due_date: string;
+    payment_date: string | null;
+    amount: string;
+    currency: string;
+    status: Payment['status'];
+    method: string;
+    payment_type: string | null;
+    client: { id: number; full_name: string; phone: string | null };
+    deal: { id: number; contract_number: string | null } | null;
+    booking_id: number | null;
+    /** «Проект, дом, №кв.» */
+    property: string | null;
+    responsible: string | null;
+}
+
+const cleanParams = (params: object) => Object.fromEntries(
+    Object.entries(params).filter(([, v]) => v != null && v !== '')
+);
+
+const saveBlob = (data: BlobPart, filename: string) => {
+    const url = window.URL.createObjectURL(new Blob([data]));
+    const link = document.createElement('a');
+    link.href = url;
+    link.setAttribute('download', filename);
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    window.URL.revokeObjectURL(url);
+};
+
+export const getPaymentCalendar = async (
+    params: FinanceScopeFilters & { date_from: string; date_to: string; highlight?: string },
+): Promise<PaymentCalendar> => {
+    const response = await apiClient.get('/finances/calendar/', { params: cleanParams(params) });
+    return response.data;
+};
+
+export interface CalendarPaymentsParams extends FinanceScopeFilters {
+    date_from: string;
+    date_to: string;
+    status?: CalendarStatusGroup;
+    /** Клиент, телефон или номер договора */
+    search?: string;
+}
+
+export const getCalendarPayments = async (
+    params: CalendarPaymentsParams,
+): Promise<{ results: CalendarPaymentRow[]; truncated: boolean }> => {
+    const response = await apiClient.get('/finances/calendar/payments/', { params: cleanParams(params) });
+    return response.data;
+};
+
+export const downloadCalendarPayments = async (params: CalendarPaymentsParams) => {
+    // «export», а не «format»: format DRF принимает за выбор рендерера и отвечает 404
+    const response = await apiClient.get('/finances/calendar/payments/', {
+        params: { ...cleanParams(params), export: 'excel' },
+        responseType: 'blob',
+    });
+    saveBlob(response.data, `payments_${params.date_from}_${params.date_to}.xlsx`);
+};
+
+export interface DebtRow {
+    /** «deal-12» или «booking-5» */
+    key: string;
+    deal: { id: number; contract_number: string | null } | null;
+    /** Взнос по брони без сделки */
+    booking_id: number | null;
+    client: { id: number; full_name: string; phone: string | null };
+    property: string | null;
+    /** Долг в валюте договора */
+    debt: string;
+    currency: string;
+    /** Долг в валюте сделок компании */
+    debt_in_base: number;
+    /** Просроченных платежей */
+    count: number;
+    oldest_due_date: string;
+    days_overdue: number;
+    responsible: string | null;
+    responsible_id: number | null;
+}
+
+export interface DebtList {
+    results: DebtRow[];
+    count: number;
+    currency: string;
+    total: number;
+    missing_rates: string[];
+    as_of: string;
+}
+
+export interface DebtFilters extends FinanceScopeFilters {
+    search?: string;
+    /** debt, days, client, oldest_due_date; «-» — по убыванию */
+    ordering?: string;
+}
+
+export const getDebts = async (filters: DebtFilters): Promise<DebtList> => {
+    const response = await apiClient.get('/finances/debts/', { params: cleanParams(filters) });
+    return response.data;
+};
+
+export const downloadDebts = async (filters: DebtFilters) => {
+    const response = await apiClient.get('/finances/debts/', {
+        params: { ...cleanParams(filters), export: 'excel' },
+        responseType: 'blob',
+    });
+    saveBlob(response.data, `debts_${new Date().toISOString().slice(0, 10)}.xlsx`);
 };
 
 export const markPaymentAsReturned = async (id: number): Promise<Payment> => {

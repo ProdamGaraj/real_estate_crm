@@ -64,6 +64,8 @@ INSTALLED_APPS = [
     'apps.tasks.apps.TasksConfig',  # Система управления задачами
     'apps.calls.apps.CallsConfig',  # Звонки колл-центра
     'apps.meta_leads.apps.MetaLeadsConfig',  # Лиды из рекламы Instagram/Facebook
+    'apps.dashboards.apps.DashboardsConfig',  # Настраиваемый дашборд
+    'apps.sms.apps.SmsConfig',  # SMS через Eskiz и SMS Xabar
     'rest_framework',
     'corsheaders',
     'rest_framework_simplejwt',

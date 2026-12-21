@@ -45,7 +45,8 @@ def find_client_by_phone(company, phone_number):
 
 @transaction.atomic
 def register_lead(*, company, phone_number, source, via, full_name='', notes='',
-                  utm=None, page_url='', platform='', campaign='', choose_author=None):
+                  utm=None, page_url='', platform='', campaign='', choose_author=None,
+                  actor=None):
     """
     Заводит обращение: находит или создаёт клиента и заявку.
 
@@ -61,6 +62,10 @@ def register_lead(*, company, phone_number, source, via, full_name='', notes='',
     новый) называет ответственного сотрудника. Вызывается, только когда
     заявка действительно создаётся: повтор остаётся у прежнего менеджера
     и не сдвигает очередь распределения.
+
+    ``actor`` — сотрудник, который завёл обращение вручную (быстрое
+    добавление на доске заявок): он записывается в журнал. У обращений
+    с сайта и из рекламы автора нет, там журнал пишет «Система».
     """
     phone_number = normalize_phone(phone_number)
     client = find_client_by_phone(company, phone_number)
@@ -95,7 +100,7 @@ def register_lead(*, company, phone_number, source, via, full_name='', notes='',
     if client_created:
         client = Client.objects.create(full_name=full_name, company=company, created_by=author)
         ClientPhoneNumber.objects.create(client=client, phone_number=phone_number)
-        ClientLog.objects.create(client=client, user=None, action=f'Клиент создан {via}.')
+        ClientLog.objects.create(client=client, user=actor, action=f'Клиент создан {via}.')
     elif full_name and not client.full_name:
         # Имя заполняем, только если его ещё нет: данные из формы не должны
         # затирать то, что менеджер уточнил вручную
@@ -119,6 +124,6 @@ def register_lead(*, company, phone_number, source, via, full_name='', notes='',
     origin = describe(lead_source, campaign)
     if origin:
         action += f' Источник: {origin}.'
-    ApplicationLog.objects.create(application=application, user=None, action=action)
+    ApplicationLog.objects.create(application=application, user=actor, action=action)
 
     return LeadResult(client, application, client_created, duplicate)

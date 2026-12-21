@@ -1,0 +1,25 @@
+# Настройки отправки звонков в CRM. Файл: /etc/crm-pbx/crm-pbx.conf
+# Права 640, владелец root, группа asterisk: здесь ключ доступа к CRM.
+
+# Адрес CRM, без /api на конце
+CRM_URL=https://dvgroup.uz
+
+# Ключ: CRM → Настройки → API-ключи → создать ключ с разрешением
+# «Загрузка звонков с АТС» и компанией офиса. Показывается один раз.
+CRM_API_KEY=
+
+# Имя линии оператора в pjsip.conf: по нему CRM узнаёт, что линия работает.
+# Пусто — АТС с телефонами по Bluetooth
+TRUNK=
+
+# Сколько дней хранить отправленные записи на самой АТС (на случай разбора)
+KEEP_DAYS=30
+
+# Как часто сообщать CRM, что АТС на связи и работает ли линия, с
+HEARTBEAT_SEC=300
+
+# Пути обычно менять не нужно
+#SPOOL_DIR=/var/spool/crm-pbx
+#MONITOR_DIR=/var/spool/asterisk/monitor
+#LAME=/usr/bin/lame
+#ASTERISK=/usr/sbin/asterisk

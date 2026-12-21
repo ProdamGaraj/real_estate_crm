@@ -122,13 +122,30 @@
 
     <p>Ismingiz, familiyangiz va parolingizni o&lsquo;zingiz o&lsquo;zgartirasiz: yuqori o&lsquo;ng burchakdagi avatar &rarr; <span class="ui">Mening profilim</span>. Yangi parol uchun joriy parol kerak bo&lsquo;ladi.</p>
 
-    <p>Bo&lsquo;limda ikkita yorliq bor:</p>
+    <p>Bo&lsquo;limda to&lsquo;rtta yorliq bor; bo&lsquo;lim <span class="ui">Kalendar</span> da ochiladi:</p>
     <ul>
       <li><span class="ui">To&lsquo;lovlar ro&lsquo;yxati</span> — ko&lsquo;rish doirangizdagi barcha to&lsquo;lovlar va filtrlar.</li>
+      <li><span class="ui">Kalendar</span> — oy to&lsquo;r ko&lsquo;rinishida: har kuni kimdan qancha kutilmoqda, nima to&lsquo;langan, nima muddati o&lsquo;tgan.</li>
+      <li><span class="ui">Qarzdorlik</span> — shartnomalar bo&lsquo;yicha qarzdorlar, kechikish kunlari va Excelga eksport bilan.</li>
       <li><span class="ui">Umumiy jadval</span> — guruhlar bo&lsquo;yicha yakunlar, ko&lsquo;rsatkichlar va Excelga eksport.</li>
     </ul>
+    <p>Yorliqlar ustidagi o&lsquo;ngdagi <span class="ui">To&lsquo;lovni qabul qilish</span> tugmasi istalgan shartnoma bo&lsquo;yicha to&lsquo;lovni qabul qilish oynasini ochadi (05-bob).</p>
+
+    <h4>To&lsquo;lovlar kalendari</h4>
+    <ul>
+      <li><b>Yuqorida oy yakunlari:</b> <span class="ui">Oylik reja</span>, reja ulushi bilan <span class="ui">To&lsquo;langan</span>, <span class="ui">Olinishi kerak</span> (muddati o&lsquo;tganlari bilan) va <span class="ui">Muddati o&lsquo;tgan</span>. Oy nomi yonidagi strelkalar oylarni almashtiradi.</li>
+      <li><b>Kun katagida</b> — shu kunga jadval bo&lsquo;yicha to&lsquo;lovlar summasi va soni. Summa ostidagi chiziq ulushlarni ko&lsquo;rsatadi: yashil — to&lsquo;langan, to&lsquo;q sariq — kutilmoqda, qizil — muddati o&lsquo;tgan. Katak chap chetining rangi: qizil — shu kuni kechikish bor, to&lsquo;q sariq — qisman to&lsquo;langan, yashil — hammasi to&lsquo;langan, ko&lsquo;k — faqat kutilmoqda. Bugungi sana doirachada.</li>
+      <li><b>Kunga bosish</b> — o&lsquo;ngda uning to&lsquo;lovlari ro&lsquo;yxati: mijoz, shartnoma, obyekt, telefon, summa va holat. <span class="ui">Hammasi</span>, <span class="ui">To&lsquo;langan</span>, <span class="ui">To&lsquo;lanadi</span>, <span class="ui">Muddati o&lsquo;tgan</span> yorliqlari. Boshqa kunga <b>Shift+bosish</b> davrni tanlaydi; <span class="ui">Bugun</span>, <span class="ui">Hafta</span>, <span class="ui">Butun oy</span> tugmalari — tayyor davrlar.</li>
+      <li>Ro&lsquo;yxatdagi to&lsquo;lanmagan to&lsquo;lovda <span class="ui">Qabul qilish</span> tugmasi (to&lsquo;lov kartochkasidagi oyna) va qo&lsquo;ng&lsquo;iroq belgisi bor. Ro&lsquo;yxat ostidagi <span class="ui">Excel</span> tanlangan kun yoki davrni yuklaydi.</li>
+      <li><span class="ui">Loyiha</span> va <span class="ui">Mas&lsquo;ul</span> filtrlari kalendarga ham, yakunlarga ham ta&lsquo;sir qiladi.</li>
+      <li><b>Belgilash:</b> yakunlar ustidagi qatorga mijoz ismi, telefon yoki shartnoma raqamini yozing — uning to&lsquo;lovlari bor kunlar ajratiladi, qolganlari xiralashadi, o&lsquo;ngdagi ro&lsquo;yxat esa faqat uning to&lsquo;lovlarini ko&lsquo;rsatadi.</li>
+    </ul>
+    <div class="note">
+      <p><b>Kalendarga nima kiradi.</b> Faqat amaldagi shartnomalar va pul kutilayotgan yoki olingan qatorlar: <span class="ui">To&lsquo;lanishi kerak</span>, <span class="ui">Muddati o&lsquo;tgan</span>, <span class="ui">To&lsquo;langan</span>. To&lsquo;lov oldinroq yoki kechroq to&lsquo;langan bo&lsquo;lsa ham, o&lsquo;zining <span class="ui">To&lsquo;lov sanasi</span> kunida turadi. Turli valyutadagi summalar to&lsquo;lov sanasidagi kurs bo&lsquo;yicha kompaniya bitimlari valyutasiga keltiriladi; kurs bo&lsquo;lmasa, kalendar ogohlantiradi.</p>
+    </div>
 
     <h4>Ro&lsquo;yxat filtrlari</h4>
+    <p>Quyidagi maydonlardan tashqari: bitta <span class="ui">Mijoz, telefon yoki shartnoma №</span> maydoni, <span class="ui">Loyiha</span>, <span class="ui">Mas&lsquo;ul</span>, to&lsquo;lov <span class="ui">usuli</span> va summa <span class="ui">dan / gacha</span>. Ro&lsquo;yxat ostidagi yakunlar shu filtrlar bo&lsquo;yicha hisoblanadi.</p>
     <div class="scroll">
       <table>
         <thead><tr><th>Filtr</th><th>Qachon ishlatiladi</th></tr></thead>
@@ -146,6 +163,8 @@
     </div>
 
     <p>Qatorga bosilsa to&lsquo;lov kartochkasi ochiladi: summa va valyuta, to&lsquo;lov turi, usuli (naqd yoki pul ko&lsquo;chirish), oluvchi hisobi, ikkala sana, mijoz va bitimga havolalar hamda amal tugmalari.</p>
+    <h4>Boshqaruv panelidagi &laquo;Moliya&raquo; doskasi</h4>
+    <p>Boshqaruv panelida siz uchun <span class="ui">Moliya</span> doskasi: bugun va oy davomida tushgan pul (o&lsquo;tgan oyga nisbatan o&lsquo;zgarish bilan), kechikish va qarzdorlar soni, bron to&lsquo;lovlari, naqd va naqd bo&lsquo;lmagan pulga ajratilgan kunlik tushumlar, loyihalar bo&lsquo;yicha tushumlar, yarim yil oldinga oylar bo&lsquo;yicha kutilayotgan to&lsquo;lovlar, muddat (1–30, 31–60, 61–90, 90 kundan ko&lsquo;p) va loyihalar bo&lsquo;yicha kechikish, eng katta qarzdorlar — qarzdorga bosilganda mijoz kartochkasi ochiladi. O&lsquo;z vidjetlaringiz <span class="ui">Sozlash</span> → <span class="ui">Vidjet qo&lsquo;shish</span> orqali &laquo;Tushumlar&raquo; yoki &laquo;To&lsquo;lov jadvali va qarz&raquo; ma&lsquo;lumotlari bilan qo&lsquo;shiladi. Summalar — &laquo;Moliya&raquo; bo&lsquo;limidagidek, to&lsquo;lov yoki to&lsquo;lov muddati sanasidagi kurs bo&lsquo;yicha kompaniyaning bitimlar valyutasida.</p>
   </section>
 
   <!-- ═══════════════ 03 ═══════════════ -->
@@ -248,6 +267,8 @@
       </div>
     </div>
 
+    <p>Uchinchi yo&lsquo;l — <span class="path">Moliya</span> bo&lsquo;limi yuqorisidagi va bitim kartochkasidagi <span class="ui">To&lsquo;lovni qabul qilish</span> tugmasi. Oynada shartnomani tanlang (raqam yoki mijoz): CRM jadval bo&lsquo;yicha qaysi to&lsquo;lov kutilayotganini va mijozning qarzi bor-yo&lsquo;qligini o&lsquo;zi aytadi. To&lsquo;lanmagan qatorlar bir nechta bo&lsquo;lsa, keraklisini <span class="ui">Jadvaldagi to&lsquo;lov</span> maydonida tanlang; keyin sana va usul, <span class="ui">To&lsquo;lovni o&lsquo;tkazish</span> tugmasi.</p>
+
     <p>Tugma to&lsquo;lovni qabul qilish oynasini ochadi. Unda uchta narsa bor:</p>
     <div class="scroll">
       <table>
@@ -296,7 +317,17 @@
       <p><b>Amalda bo&lsquo;lmagan shartnomalar kechikishga kirmaydi.</b> Bitim bekor qilinganda yoki shartnoma buzilganda uning to&lsquo;lanmagan to&lsquo;lovlari <span class="ui">Bekor qilingan</span> holatini oladi: bunday shartnoma bo&lsquo;yicha pul kutilmaydi. Bu qatorlar tarix uchun ro&lsquo;yxatda qoladi, lekin boshqaruv panelidagi kechikish summasiga va <span class="ui">Muddati o&lsquo;tgan to&lsquo;lovlar</span> ko&lsquo;rsatkichiga kirmaydi. Bekor qilingan to&lsquo;lovning summasi, muddati va valyutasini o&lsquo;zgartirib bo&lsquo;lmaydi.</p>
     </div>
 
+    <h4>«Qarzdorlik» yorlig&lsquo;i</h4>
+    <p>Qator — qarzi bor shartnoma: <span class="ui">Shartnoma</span>, <span class="ui">Mijoz</span>, telefon, <span class="ui">Obyekt</span>, <span class="ui">Qarz</span> (shartnoma valyutasidagi muddati o&lsquo;tgan to&lsquo;lovlar summasi), eng erta muddati o&lsquo;tgan sanadan boshlab kunlardagi <span class="ui">Kechikish</span>, <span class="ui">Qaysi sanadan</span>, muddati o&lsquo;tgan to&lsquo;lovlar soni va <span class="ui">Mas&lsquo;ul</span>. Eng eski qarzlar yuqorida; ustun sarlavhasiga bosilsa saralash o&lsquo;zgaradi. Jadval ustida — qarzi bor shartnomalar soni va kompaniya bitimlari valyutasidagi umumiy qarz.</p>
+    <ul>
+      <li>Mijoz, telefon yoki shartnoma raqami bo&lsquo;yicha qidiruv; <span class="ui">Loyiha</span> va <span class="ui">Mas&lsquo;ul</span> filtrlari.</li>
+      <li><span class="ui">Excel</span> jadvalni o&lsquo;sha filtrlar bilan yuklaydi.</li>
+      <li>Qatordagi qo&lsquo;ng&lsquo;iroq belgisi mijoz raqamini teradi. Shartnoma raqami va mijoz ismi ularning kartochkalarini ochadi.</li>
+      <li>Bitimsiz bron badali alohida qator — «Bron №…».</li>
+    </ul>
+
     <h4>Kechikish bilan kundalik ish</h4>
+    <p>Eng tezi — <span class="ui">Qarzdorlik</span> yorlig&lsquo;i: qarzdorlar shartnomalar bo&lsquo;yicha yig&lsquo;ilgan. To&lsquo;lovlar ro&lsquo;yxati orqali:</p>
     <ol class="steps">
       <li><p><span class="path">Moliya</span> &rarr; <span class="ui">To&lsquo;lovlar ro&lsquo;yxati</span> ni oching.</p></li>
       <li><p><span class="ui">To&lsquo;lov sanasigacha</span> maydoniga kechagi sanani qo&lsquo;ying.</p></li>
@@ -368,6 +399,10 @@
     <div class="note">
       <p><b>Eksport siz ekranda ko&lsquo;rgan narsani aynan o&lsquo;zini beradi.</b> U ko&lsquo;rish doirangiz va qo&lsquo;yilgan filtrlar bilan cheklangan. Faylda ma&lsquo;lumot yetishmasa, avval filtrlarni, so&lsquo;ng kirish doirangizni tekshiring.</p>
     </div>
+
+    <p><b>«Hisobotlar» bo&lsquo;limi.</b> <span class="ui">Hisobotlar</span> yorlig&lsquo;ida dashbordning istalgan ma&rsquo;lumoti — jadval ko&lsquo;rinishida: chapda tezkor hisobotlar (arizalar voronkasi, manbalar, menejerlar va oylar bo&lsquo;yicha kontraktatsiya, tushumlar, muddatlar bo&lsquo;yicha qarz, ombor, qo&lsquo;ng&lsquo;iroqlar, vazifalar), o&lsquo;ngda — parametrlar. <span class="ui">Qatorlar</span> — bo&lsquo;linma (menejer, loyiha, oy…), <span class="ui">Ustunlar</span> — barcha ko&lsquo;rsatkichlar yoki ikkinchi bo&lsquo;linma (masalan, bitimlar menejerlar va holatlar bo&lsquo;yicha), qator va ustun jamlari bilan. <span class="ui">Excel</span> tugmasi aynan shu jadvalni yuklaydi, hisobot parametrlari — ikkinchi varaqda. <span class="ui">Yuklab olish</span> yorlig&lsquo;ida — tizimning istalgan ro&lsquo;yxati tanlangan davr uchun bitta Excel tugmasi bilan. Ma&rsquo;lumotlar — bo&lsquo;limlarga huquqlaringiz va «Hisobotlar» huquqi doirasida.</p>
+    <p>To&lsquo;lovlar ro&lsquo;yxatining filtrlar qatorida — <span class="ui">Mas&lsquo;ullar</span> tugmasi: ularning to&lsquo;lovlarini qoldirish uchun menyuda bir yoki bir nechta xodimni belgilang.</p>
+    <p><span class="ui">To&lsquo;lovlar ro&lsquo;yxati</span> ning o&lsquo;zi ham yuklanadi: filtrlar qatoridagi <span class="ui">Excel</span> tugmasi. Faylga faqat ko&lsquo;rinib turgan sahifa emas, filtrdagi barcha to&lsquo;lovlar jadval saralanishi tartibida tushadi; maqsad (shartnoma bo&lsquo;yicha yoki bron to&lsquo;lovi), kechikish kunlari, qabul qiluvchi hisob va kiritilgan summa ustunlari bor. Yig&lsquo;ma varaqlar — holatlar, to&lsquo;lov oylari, mas&lsquo;ullar va loyihalar bo&lsquo;yicha, har bir valyuta alohida qatorda. Bitimlar ham xuddi shunday yuklanadi — har bir shartnoma bo&lsquo;yicha to&lsquo;langan, qolgan va muddati o&lsquo;tgan summa bilan.</p>
   </section>
 
   <!-- ═══════════════ 09 ═══════════════ -->

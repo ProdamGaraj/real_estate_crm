@@ -28,7 +28,8 @@ from django.core.management.base import BaseCommand
 from django.db.models import Count, Max, Q
 from django.utils import timezone
 
-from apps.calls.models import Call, CallRecording, TrackingNumber
+from apps.calls.models import Call, CallRecording, CallSyncState, TrackingNumber
+from apps.calls.pbx import PROVIDER as PBX_PROVIDER
 
 logger = logging.getLogger('apps.calls')
 
@@ -41,6 +42,9 @@ SILENCE_DAYS = 3
 MISSING_RECORDING_SHARE = 0.5
 # Сколько последних дней смотрим на долю записей
 WINDOW_DAYS = 7
+# Офисная АТС отмечается каждые несколько минут. Полчаса тишины — это уже
+# не перезагрузка роутера, а отключённый свет, интернет или сам компьютер
+PBX_SILENCE_MINUTES = 30
 
 
 class Command(BaseCommand):
@@ -68,6 +72,7 @@ class Command(BaseCommand):
         problems = []
         problems += self._silent_numbers(silence_before)
         problems += self._numbers_without_recordings(window_start)
+        problems += self._pbx_problems(now - timedelta(minutes=PBX_SILENCE_MINUTES))
 
         if not problems:
             self.stdout.write('Все рабочие номера на связи, записи приходят.')
@@ -79,7 +84,7 @@ class Command(BaseCommand):
             logger.warning('Звонки: %s', message)
             self.stdout.write(self.style.WARNING(message))
 
-        self.stdout.write(self.style.WARNING(f'Проблемных номеров: {len(problems)}'))
+        self.stdout.write(self.style.WARNING(f'Найдено проблем: {len(problems)}'))
 
     # ------------------------------------------------------------------
 
@@ -145,4 +150,38 @@ class Command(BaseCommand):
                 f'{number.with_recording} из {number.answered_count} разговоров. '
                 f'Проверьте настройку записи на аппарате.'
             )
+        return messages
+
+    @staticmethod
+    def _pbx_problems(silence_before):
+        """
+        Офисные АТС, которые замолчали или сообщили об отключённых линиях.
+
+        Телефон, отвалившийся от Bluetooth, не пишет звонки, но и ошибки не
+        даёт: менеджер просто звонит с трубки напрямую. Поэтому АТС сама
+        сообщает состояние линий, а здесь оно превращается в тревогу.
+
+        АТС с выключенным или удалённым ключом пропускаем: её сняли с
+        работы, и напоминать о ней вечно незачем.
+        """
+        from permissions.models import PartnerAPIKey
+
+        keys = {
+            f'key-{key.pk}': key
+            for key in PartnerAPIKey.objects.filter(is_active=True)
+        }
+        messages = []
+        for state in CallSyncState.objects.filter(provider=PBX_PROVIDER):
+            key = keys.get(state.account)
+            if key is None:
+                continue
+            if state.last_run_at is None or state.last_run_at < silence_before:
+                since = (f'{timezone.localtime(state.last_run_at):%d.%m.%Y %H:%M}'
+                         if state.last_run_at else 'подключения')
+                messages.append(
+                    f'АТС «{key.name}» не выходит на связь с {since}: '
+                    f'проверьте, включена ли она и есть ли у неё интернет.'
+                )
+            elif state.last_error:
+                messages.append(f'АТС «{key.name}»: {state.last_error}.')
         return messages

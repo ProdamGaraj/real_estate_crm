@@ -134,15 +134,15 @@ try:
     can_add = profile.has_permission_for_action('ADD', 'MEETING', 'COMPANY')
     can_edit = profile.has_permission_for_action('EDIT', 'MEETING', 'OWN')
     
-    print(f"\n📋 Разрешения на встречи:")
+    print("\n📋 Разрешения на встречи:")
     print(f"  • VIEW MEETING (COMPANY): {'✅' if can_view else '❌'}")
     print(f"  • ADD MEETING (COMPANY): {'✅' if can_add else '❌'}")
     print(f"  • EDIT MEETING (OWN): {'✅' if can_edit else '❌'}")
     
     if can_view and can_add and can_edit:
-        print(f"\n✅ УСПЕХ! Пользователь manager3 теперь имеет доступ к встречам!")
+        print("\n✅ УСПЕХ! Пользователь manager3 теперь имеет доступ к встречам!")
     else:
-        print(f"\n⚠️  ВНИМАНИЕ! Некоторые разрешения все еще отсутствуют!")
+        print("\n⚠️  ВНИМАНИЕ! Некоторые разрешения все еще отсутствуют!")
         
 except User.DoesNotExist:
     print("❌ Пользователь manager3 не найден!")

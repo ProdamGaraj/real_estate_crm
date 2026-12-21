@@ -19,7 +19,9 @@ import {
   getAccessibleCompanies,
   getAccessibleDepartments,
   type Role,
+  type Permission,
 } from '../../api/permissions';
+import { extractApiError } from '../../utils/apiError';
 import ResourcePermissionSelector from './ResourcePermissionSelector';
 import {
   emptyResourcePermissions,
@@ -40,8 +42,8 @@ interface RoleFormProps {
 }
 
 // Группировка разрешений по ресурсам
-const groupPermissionsByResource = (permissions: any[]) => {
-  const grouped: Record<string, any[]> = {};
+const groupPermissionsByResource = (permissions: Permission[]) => {
+  const grouped: Record<string, Permission[]> = {};
 
   permissions.forEach((perm) => {
     const resource = perm.resource || 'OTHER';
@@ -105,7 +107,7 @@ export default function RoleForm({ role, onSuccess, onCancel }: RoleFormProps) {
   }, [role, allPermissions, accessibleCompanies, accessibleDepartments]);
 
   const mutation = useMutation({
-    mutationFn: (data: any) => {
+    mutationFn: (data: typeof formData) => {
       // Преобразуем иерархию в массив permission_ids
       const permissionIds = allPermissions && allPermissions.length > 0
         ? hierarchyToPermissionIds(permissionsHierarchy, allPermissions)
@@ -158,27 +160,8 @@ export default function RoleForm({ role, onSuccess, onCancel }: RoleFormProps) {
     onSuccess: () => {
       onSuccess();
     },
-    onError: (err: any) => {
-      const data = err.response?.data;
-      if (data) {
-        if (typeof data === 'string') {
-          setError(data);
-        } else if (data.detail) {
-          setError(data.detail);
-        } else if (data.non_field_errors) {
-          setError(Array.isArray(data.non_field_errors) ? data.non_field_errors.join('; ') : data.non_field_errors);
-        } else if (typeof data === 'object') {
-          // Собираем все ошибки полей
-          const msgs = Object.entries(data).map(([key, val]) => 
-            `${key}: ${Array.isArray(val) ? val.join(', ') : val}`
-          );
-          setError(msgs.join('; '));
-        } else {
-          setError(err.message || t('errors.save_role_error'));
-        }
-      } else {
-        setError(err.message || t('errors.save_role_error'));
-      }
+    onError: (err: unknown) => {
+      setError(extractApiError(err, t('errors.save_role_error')));
     },
   });
 
@@ -299,6 +282,8 @@ export default function RoleForm({ role, onSuccess, onCancel }: RoleFormProps) {
           <Typography variant="h6" gutterBottom>
             {t('pages.permissions.permissions_matrix')} {selectedPermissionsCount > 0 && `(${selectedPermissionsCount} ${t('common.selected')})`}
           </Typography>
+          {/* Как права раздела работают в списках: выгрузка и кружки сотрудников — без отдельных прав */}
+          <Alert severity="info" sx={{ mb: 2 }}>{t('role_hints.matrix_note')}</Alert>
 
           {isLoading ? (
             <Alert severity="info">{t('common.loading')}</Alert>
@@ -309,6 +294,7 @@ export default function RoleForm({ role, onSuccess, onCancel }: RoleFormProps) {
                   key={resource}
                   resourceName={resource}
                   resourceLabel={translateResource(resource)}
+                  resourceHint={t(`role_hints.${resource}`, { defaultValue: '' })}
                   permissions={permissionsHierarchy[resource] || emptyPermissionsMap[resource]}
                   companies={memoizedCompanies}
                   departments={memoizedDepartments}

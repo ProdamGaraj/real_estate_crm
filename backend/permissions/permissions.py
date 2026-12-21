@@ -378,6 +378,11 @@ class HasPartnerCreateApplicationScope(HasValidPartnerAPIKey):
     required_scope = 'CREATE_APPLICATION'
 
 
+class HasPartnerUploadCallsScope(HasValidPartnerAPIKey):
+    """Требует API-ключ офисной АТС: приём звонков и записей разговоров"""
+    required_scope = 'UPLOAD_CALLS'
+
+
 class PartnerAPIKeyPermission(BaseResourcePermission):
     """Разрешение на управление API-ключами партнёров"""
     resource_type = 'PARTNER_API_KEY'

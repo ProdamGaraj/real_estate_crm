@@ -45,7 +45,7 @@ export interface MeetingPayload {
  */
 export const getMeetings = async (filters: MeetingFilters = {}): Promise<Meeting[]> => {
   const params = Object.fromEntries(
-    Object.entries(filters).filter(([_, v]) => v != null && v !== '')
+    Object.entries(filters).filter(([, v]) => v != null && v !== '')
   );
   const response = await apiClient.get('/meetings/', { params });
   return response.data;
@@ -68,10 +68,23 @@ export const updateMeeting = async ({ id, payload }: { id: number; payload: Part
 };
 export interface MeetingFilters {
   client_name?: string;
-  executor_id?: number | null;
+  /** Имя или телефон клиента */
+  search?: string;
+  /** Один или несколько id через запятую — кружки исполнителей */
+  executor_id?: number | string | null;
   status?: string;
+  /** planned — запланирована, overdue — просрочена, needs_result — нужен результат */
+  state?: string;
+  /** Кто назначил */
+  creator_id?: number | string | null;
+  project_id?: number | '' | null;
+  building_id?: number | '' | null;
+  /** Встреча по заявке */
+  has_application?: '' | 'true' | 'false';
   planned_date_after?: string;
   planned_date_before?: string;
+  created_at_after?: string;
+  created_at_before?: string;
 }
 
 export interface MeetingSummaryFilters {
@@ -83,7 +96,7 @@ export interface MeetingSummaryFilters {
 }
 
 export interface MeetingSummaryResponse {
-    summary: any[];
+    summary: Record<string, string | number | null>[];
     overdue_count: number;
 }
 

@@ -4,10 +4,13 @@ import { useState, useEffect, useMemo } from 'react';
 import { Box, Typography, Grid, Paper, Tabs, Tab } from '@mui/material';
 import { useTranslation } from 'react-i18next';
 import { useSearchParams } from 'react-router-dom';
+import { useQuery } from '@tanstack/react-query';
+import { getApplicationStatuses } from '../api/settings';
 import { useAuthStore } from '../store/authStore';
 import { getVisibleSettingsTabs } from '../utils/settingsTabs';
 import ReasonManager from '../components/settings/ReasonManager';
 import ApplicationStatusManager from '../components/settings/ApplicationStatusManager';
+import LeadOptionManager from '../components/settings/LeadOptionManager';
 import BuildingTypeManager from '../components/settings/BuildingTypeManager';
 import PaymentTypeManager from '../components/settings/PaymentTypeManager';
 import BeneficiaryAccountManager from '../components/settings/BeneficiaryAccountManager';
@@ -15,6 +18,7 @@ import TemplateManager from '../components/settings/TemplateManager';
 import TemplateTagsCheatSheet from '../components/settings/TemplateTagsCheatSheet';
 import PartnerAPIKeyManager from '../components/settings/PartnerAPIKeyManager';
 import MetaLeadsManager from '../components/settings/MetaLeadsManager';
+import SmsGatewaysManager from '../components/settings/SmsGatewaysManager';
 import LeadSourcesManager from '../components/settings/LeadSourcesManager';
 import CurrencySettingsManager from '../components/settings/CurrencySettingsManager';
 import BookingSettingsManager from '../components/settings/BookingSettingsManager';
@@ -57,7 +61,8 @@ export default function SettingsPage() {
 
   // Синхронизация с URL при изменении параметра или состава вкладок
   useEffect(() => {
-    setTabValue(getTabIndex());
+    const index = tabParam ? tabs.findIndex(tab => tab.id === tabParam) : -1;
+    setTabValue(index >= 0 ? index : 0);
   }, [tabParam, tabs]);
 
   const handleTabChange = (_: React.SyntheticEvent, newValue: number) => {
@@ -66,6 +71,15 @@ export default function SettingsPage() {
   };
 
   const activeTabId = tabs[tabValue]?.id;
+
+  // Этапы называет сама компания: «Нецелевая» у заказчика — «Неуспешный»
+  const { data: statuses } = useQuery({
+    queryKey: ['applicationStatuses'], queryFn: () => getApplicationStatuses(), enabled: activeTabId === 'applications',
+  });
+  const reasonsTitle = (code: string, fallback: string) => {
+    const stage = statuses?.find((row) => row.code === code)?.name;
+    return stage ? t('stage_rules.reasons_for', { stage }) : fallback;
+  };
 
   if (tabs.length === 0) {
     return (
@@ -118,13 +132,16 @@ export default function SettingsPage() {
           <Box sx={{ mb: 4 }}>
             <ApplicationStatusManager />
           </Box>
+          <Box sx={{ mb: 4 }}>
+            <LeadOptionManager />
+          </Box>
           <Typography variant="h6" sx={{ mb: 2 }}>{t('pages.settings.rejection_reasons_title')}</Typography>
           <Grid container spacing={4}>
             <Grid size={{ xs: 12, md: 6 }}>
-              <ReasonManager title={t('pages.settings.junk_reasons')} reasonType="JUNK" />
+              <ReasonManager title={reasonsTitle('JUNK', t('pages.settings.junk_reasons'))} reasonType="JUNK" />
             </Grid>
             <Grid size={{ xs: 12, md: 6 }}>
-              <ReasonManager title={t('pages.settings.rejection_reasons')} reasonType="REJECTED" />
+              <ReasonManager title={reasonsTitle('REJECTED', t('pages.settings.rejection_reasons'))} reasonType="REJECTED" />
             </Grid>
           </Grid>
         </TabPanel>
@@ -183,6 +200,11 @@ export default function SettingsPage() {
         {/* Вкладка "Реклама Meta": лиды из Instagram и Facebook */}
         <TabPanel active={activeTabId === 'meta-leads'}>
           <MetaLeadsManager />
+        </TabPanel>
+
+        {/* Вкладка «SMS»: Eskiz и SMS Xabar, основной и запасной */}
+        <TabPanel active={activeTabId === 'sms'}>
+          <SmsGatewaysManager />
         </TabPanel>
 
       </Paper>

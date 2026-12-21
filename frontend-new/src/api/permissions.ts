@@ -91,7 +91,7 @@ export interface PermissionLog {
   action: string;
   user: number;
   user_username?: string;
-  changes?: any;
+  changes?: Record<string, unknown> | null;
   ip_address?: string;
   timestamp: string;
 }
@@ -205,7 +205,7 @@ export const getPermissions = async (filters?: { resource?: string; action?: str
   return response.data;
 };
 
-export const getGroupedPermissions = async (): Promise<any> => {
+export const getGroupedPermissions = async (): Promise<Record<string, Permission[]>> => {
   const response = await apiClient.get(`/permissions/permissions/grouped_by_resource/`);
   return response.data;
 };

@@ -40,6 +40,7 @@ import {
   deleteTaskLog,
 } from '../api/tasks';
 import { TaskFormDialog } from '../components/tasks/TaskFormDialog';
+import TaskLinkChips from '../components/tasks/TaskLinkChips';
 import { ReopenTaskDialog } from '../components/tasks/ReopenTaskDialog';
 
 const statusColors: Record<string, 'default' | 'primary' | 'secondary' | 'success' | 'error' | 'warning' | 'info'> = {
@@ -123,7 +124,7 @@ const TaskDetailPage: React.FC = () => {
   });
 
   const cancelMutation = useMutation({
-    mutationFn: cancelTask,
+    mutationFn: (id: number) => cancelTask(id),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['task', taskId] });
       queryClient.invalidateQueries({ queryKey: ['tasks'] });
@@ -447,6 +448,16 @@ const TaskDetailPage: React.FC = () => {
                     {t('pages.tasks.actual_hours')}
                   </Typography>
                   <Typography variant="body2">{task.actual_hours} {t('pages.tasks.hours_abbr')}</Typography>
+                </Box>
+              )}
+
+              {/* Карточки, к которым относится задача: заявка, сделка, бронь, встреча, платёж, клиент */}
+              {(task.links ?? []).length > 0 && (
+                <Box>
+                  <Typography variant="caption" color="text.secondary">
+                    {t('task_link.linked_to')}
+                  </Typography>
+                  <Box sx={{ mt: 0.5 }}><TaskLinkChips links={task.links} /></Box>
                 </Box>
               )}
 

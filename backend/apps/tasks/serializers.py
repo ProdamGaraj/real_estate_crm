@@ -4,7 +4,48 @@
 from rest_framework import serializers
 from django.contrib.auth.models import User
 from django.utils import timezone
+from apps.crm.models import Application, Client, Meeting
+from apps.deals.models import Booking, Deal
+from apps.finances.models import Payment
+from permissions.backends import get_filtered_queryset
 from .models import Task, TaskComment, TaskLog
+
+
+def task_links(task):
+    """
+    Всё, к чему привязана задача, — одним списком для интерфейса: вид, номер,
+    подпись и адрес карточки. Связи загружены заранее (select_related в
+    TaskViewSet), поэтому список стоит ноль запросов.
+    """
+    links = []
+    if task.application_id:
+        links.append({'kind': 'application', 'id': task.application_id, 'label': f'№{task.application_id}',
+                      'url': f'/applications/{task.application_id}'})
+    if task.deal_id:
+        deal = task.deal
+        links.append({'kind': 'deal', 'id': task.deal_id,
+                      'label': (deal.contract_number if deal and deal.contract_number else f'№{task.deal_id}'),
+                      'url': f'/deals/{task.deal_id}'})
+    if task.booking_id:
+        links.append({'kind': 'booking', 'id': task.booking_id, 'label': f'№{task.booking_id}',
+                      'url': f'/bookings/{task.booking_id}'})
+    if task.meeting_id:
+        meeting = task.meeting
+        # Только дата: метка должна помещаться в строку списка задач
+        label = timezone.localtime(meeting.planned_date).strftime('%d.%m.%Y') if meeting else f'№{task.meeting_id}'
+        links.append({'kind': 'meeting', 'id': task.meeting_id, 'label': label, 'url': '/meetings'})
+    if task.payment_id:
+        payment = task.payment
+        label = (f'{payment.amount:,.0f} {payment.currency} · {payment.due_date:%d.%m.%Y}'.replace(',', ' ')
+                 if payment else f'№{task.payment_id}')
+        links.append({'kind': 'payment', 'id': task.payment_id, 'label': label,
+                      'url': f'/finances/{task.payment_id}'})
+    if task.client_id:
+        links.append({'kind': 'client', 'id': task.client_id,
+                      'label': task.client.full_name if task.client else f'№{task.client_id}',
+                      'url': f'/clients/{task.client_id}'})
+    return links
+
 
 
 class UserBriefSerializer(serializers.ModelSerializer):
@@ -82,6 +123,25 @@ class TaskSerializer(serializers.ModelSerializer):
     # Информация о компании и отделе
     company_name = serializers.CharField(source='company.name', read_only=True)
     department_name = serializers.CharField(source='department.name', read_only=True, allow_null=True)
+
+    # Карточка, к которой относится задача. Принимаются только заявки и
+    # клиенты, которых пользователь видит сам: иначе по номеру можно было бы
+    # привязать задачу к чужой карточке и увидеть её имя в ответе
+    application = serializers.PrimaryKeyRelatedField(
+        queryset=Application.objects.filter(is_deleted=False), required=False, allow_null=True)
+    client = serializers.PrimaryKeyRelatedField(
+        queryset=Client.objects.all(), required=False, allow_null=True)
+    client_name = serializers.CharField(source='client.full_name', read_only=True, default=None)
+    # Сделка, бронь, встреча, платёж — тоже только из видимых пользователю
+    deal = serializers.PrimaryKeyRelatedField(queryset=Deal.objects.all(), required=False, allow_null=True)
+    booking = serializers.PrimaryKeyRelatedField(queryset=Booking.objects.all(), required=False, allow_null=True)
+    meeting = serializers.PrimaryKeyRelatedField(
+        queryset=Meeting.objects.filter(is_deleted=False), required=False, allow_null=True)
+    payment = serializers.PrimaryKeyRelatedField(queryset=Payment.objects.all(), required=False, allow_null=True)
+    links = serializers.SerializerMethodField()
+
+    def get_links(self, obj):
+        return task_links(obj)
     
     class Meta:
         model = Task
@@ -93,7 +153,8 @@ class TaskSerializer(serializers.ModelSerializer):
             'company', 'company_name', 'department', 'department_name',
             'estimated_hours', 'actual_hours', 'tags',
             'parent_task', 'is_overdue', 'time_spent',
-            'comments_count', 'subtasks_count'
+            'comments_count', 'subtasks_count',
+            'application', 'client', 'client_name', 'deal', 'booking', 'meeting', 'payment', 'links',
         ]
         read_only_fields = ['id', 'created_at', 'completed_at', 'completed_with_delay', 'updated_at', 'company', 'department']
         extra_kwargs = {
@@ -190,8 +251,58 @@ class TaskSerializer(serializers.ModelSerializer):
                 'Наблюдатели %s не принадлежат вашей компании.' % foreign)
         return value
 
+    def _ensure_visible(self, value, resource, message):
+        if value is None:
+            return value
+        user = self.context['request'].user
+        model = type(value)
+        if not get_filtered_queryset(user, model.objects.filter(pk=value.pk), resource).exists():
+            raise serializers.ValidationError(message)
+        return value
+
+    def validate_application(self, value):
+        return self._ensure_visible(value, 'APPLICATION', 'Заявка не найдена или недоступна.')
+
+    def validate_client(self, value):
+        return self._ensure_visible(value, 'CLIENT', 'Клиент не найден или недоступен.')
+
+    def validate_deal(self, value):
+        return self._ensure_visible(value, 'DEAL', 'Сделка не найдена или недоступна.')
+
+    def validate_booking(self, value):
+        return self._ensure_visible(value, 'BOOKING', 'Бронь не найдена или недоступна.')
+
+    def validate_meeting(self, value):
+        return self._ensure_visible(value, 'MEETING', 'Встреча не найдена или недоступна.')
+
+    def validate_payment(self, value):
+        return self._ensure_visible(value, 'PAYMENT', 'Платёж не найден или недоступен.')
+
+    def _link_client(self, data):
+        """
+        Задача по заявке, сделке, брони, встрече или платежу относится и к их
+        клиенту.
+
+        Клиента берём из привязанной карточки, если его не прислали. Если
+        карточки разных клиентов или прислан другой клиент — это ошибка
+        формы: задача оказалась бы в лентах двух разных людей.
+        """
+        linked = [data[name] for name in ('application', 'deal', 'booking', 'meeting', 'payment') if data.get(name)]
+        if not linked:
+            return
+        owners = {item.client_id for item in linked}
+        if len(owners) > 1:
+            raise serializers.ValidationError({'client': 'Привязанные карточки относятся к разным клиентам.'})
+        owner = owners.pop()
+        client = data.get('client')
+        if client is None:
+            data['client'] = linked[0].client
+        elif client.pk != owner:
+            raise serializers.ValidationError({'client': 'Клиент не совпадает с клиентом привязанной карточки.'})
+
     def validate(self, data):
         """Общая валидация"""
+        self._link_client(data)
         # Проверка подзадачи
         if 'parent_task' in data and data['parent_task']:
             parent = data['parent_task']
@@ -386,10 +497,12 @@ class TaskSerializer(serializers.ModelSerializer):
                 'deadline': 'Дедлайн',
                 'started_at': 'Время начала',
                 'tags': 'Теги',
-                'watchers': 'Наблюдатели'
+                'watchers': 'Наблюдатели',
+                'application': 'Заявка',
+                'client': 'Клиент',
             }
             
-            for field, vals in changes.items():
+            for field in changes:
                 field_name = field_names.get(field, field)
                 change_descriptions.append(f"{field_name}")
             
@@ -420,6 +533,11 @@ class TaskListSerializer(serializers.ModelSerializer):
     is_overdue = serializers.ReadOnlyField()
     company_name = serializers.CharField(source='company.name', read_only=True)
     department_name = serializers.CharField(source='department.name', read_only=True, allow_null=True)
+    client_name = serializers.CharField(source='client.full_name', read_only=True, default=None)
+    links = serializers.SerializerMethodField()
+
+    def get_links(self, obj):
+        return task_links(obj)
     
     class Meta:
         model = Task
@@ -427,7 +545,8 @@ class TaskListSerializer(serializers.ModelSerializer):
             'id', 'title', 'status', 'priority',
             'creator', 'assignee',
             'created_at', 'deadline', 'is_overdue',
-            'company_name', 'department_name', 'tags'
+            'company_name', 'department_name', 'tags',
+            'application', 'client', 'client_name', 'deal', 'booking', 'meeting', 'payment', 'links',
         ]
         read_only_fields = ['created_at']
 

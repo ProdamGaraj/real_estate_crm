@@ -20,6 +20,7 @@ from django.core.management.base import BaseCommand
 from django.db import transaction
 from django.utils import timezone
 
+from apps.common import local_stamp
 from apps.deals.booking import finish_booking, projected_schedule
 from apps.deals.models import Booking
 from apps.realty.models import Property
@@ -64,7 +65,7 @@ class Command(BaseCommand):
                     continue
 
                 locked.property = prop
-                reason = (f"Срок брони истёк {locked.end_date:%d.%m.%Y %H:%M}. "
+                reason = (f"Срок брони истёк {local_stamp(locked.end_date)}. "
                           f"Бронь снята автоматически.")
                 finish_booking(locked, status=Booking.BookingStatus.EXPIRED,
                                reason=reason, actor=None)
@@ -85,7 +86,7 @@ class Command(BaseCommand):
             prop = booking.property
             self.stdout.write(
                 f"Бронь №{booking.id} ({booking.client}) по объекту {prop} — "
-                f"срок истёк {booking.end_date:%d.%m.%Y %H:%M}"
+                f"срок истёк {local_stamp(booking.end_date)}"
             )
             unpaid = booking.payments.filter(status__in=('PENDING', 'OVERDUE'))
             for payment in unpaid:
@@ -109,7 +110,7 @@ class Command(BaseCommand):
                 self.stdout.write(
                     f"    активируется бронь №{following.id} ({following.client}) "
                     f"на {following.duration_days} дн."
-                    + (f" до {end:%d.%m.%Y %H:%M}" if end else "")
+                    + (f" до {local_stamp(end)}" if end else "")
                     + price
                 )
         self.stdout.write(f"Всего истёкших броней: {total}")

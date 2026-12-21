@@ -1,4 +1,16 @@
 import apiClient from './axios';
+import type { UserAccount } from './permissions';
+import type { Role } from '../utils/permissions';
+
+/** Профиль в ответе входа и «me»: учётная запись, компания и отдел — вложенными объектами */
+export interface AuthUserProfile {
+  id: number;
+  user?: UserAccount;
+  is_system_admin: boolean;
+  company?: { id: number; name: string } | null;
+  department?: { id: number; name: string } | null;
+  roles: Role[];
+}
 
 // Интерфейсы для аутентификации
 export interface LoginCredentials {
@@ -9,7 +21,7 @@ export interface LoginCredentials {
 export interface LoginResponse {
   access: string;
   /** refresh не приходит в теле: он лежит в httpOnly-cookie */
-  user: any; // UserProfile
+  user: AuthUserProfile;
 }
 
 export interface PasswordResetRequest {
@@ -52,7 +64,7 @@ export const passwordResetConfirm = async (data: PasswordResetConfirm): Promise<
 };
 
 // Получение актуального профиля текущего пользователя
-export const fetchCurrentUser = async (): Promise<any> => {
+export const fetchCurrentUser = async (): Promise<AuthUserProfile> => {
   const response = await apiClient.get('/permissions/me/');
   return response.data;
 };

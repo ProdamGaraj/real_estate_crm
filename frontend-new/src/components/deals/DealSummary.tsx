@@ -25,10 +25,9 @@ import type { GridColDef } from '@mui/x-data-grid';
 import LocalizedDataGrid from '../common/LocalizedDataGrid';
 import { useForm, Controller } from 'react-hook-form';
 
-type GroupBy = 'created_by' | 'project' | 'status';
 
 const KpiCard = ({ title, value, color = 'text.primary', linkTo }: { title: string; value: number; color?: string, linkTo?: object }) => (
-    <Card sx={{ height: '100%', textDecoration: 'none' }} component={RouterLink} to="/deals" state={linkTo}>
+    <Card sx={{ height: '100%', display: 'block', textDecoration: 'none' }} component={RouterLink} to="/deals" state={linkTo}>
         <CardContent sx={{ textAlign: 'center' }}>
             <Typography color="text.secondary">{title}</Typography>
             <Typography variant="h4" component="div" color={color}>
@@ -52,9 +51,9 @@ export default function DealSummary() {
 
     useDebouncedWatch(watch, (value) => {
         const cleanedFilters = Object.fromEntries(
-            Object.entries(value).filter(([_, v]) => v !== '' && v !== null)
+            Object.entries(value).filter(([, v]) => v !== '' && v !== null)
         );
-        setFilters(cleanedFilters as DealSummaryFilters);
+        setFilters(cleanedFilters as unknown as DealSummaryFilters);
     }, 500);
 
     const { data, isLoading, isError } = useQuery({
@@ -103,15 +102,15 @@ export default function DealSummary() {
                 {/* Колонки и плитки «Бронь» здесь больше нет: бронь — отдельная
                     сущность со своим разделом, а в воронке сделок брони
                     искажали и число сделок, и конверсию */}
-                <Grid item xs={12} sm={4} md={3}><KpiCard title={t('pages.deals.status_in_progress')} value={data?.widgets.in_progress_count || 0} color="primary.main" linkTo={{ tab: 0, filters: { status: 'IN_PROGRESS' } }}/></Grid>
-                <Grid item xs={12} sm={4} md={3}><KpiCard title={t('pages.deals.status_completed')} value={data?.widgets.closed_won_count || 0} color="success.main" linkTo={{ tab: 0, filters: { status: 'CLOSED_WON' } }}/></Grid>
-                <Grid item xs={12} sm={6} md={3}><KpiCard title={t('pages.deals.status_terminated')} value={data?.widgets.terminated_count || 0} color="warning.main" linkTo={{ tab: 0, filters: { status: 'TERMINATED' } }}/></Grid>
-                <Grid item xs={12} sm={6} md={3}><KpiCard title={t('pages.deals.status_cancelled')} value={data?.widgets.cancelled_count || 0} color="error.main" linkTo={{ tab: 0, filters: { status: 'CANCELLED' } }}/></Grid>
+                <Grid size={{ xs: 12, sm: 4, md: 3 }}><KpiCard title={t('pages.deals.status_in_progress')} value={data?.widgets.in_progress_count || 0} color="primary.main" linkTo={{ tab: 0, filters: { status: 'IN_PROGRESS' } }}/></Grid>
+                <Grid size={{ xs: 12, sm: 4, md: 3 }}><KpiCard title={t('pages.deals.status_completed')} value={data?.widgets.closed_won_count || 0} color="success.main" linkTo={{ tab: 0, filters: { status: 'CLOSED_WON' } }}/></Grid>
+                <Grid size={{ xs: 12, sm: 6, md: 3 }}><KpiCard title={t('pages.deals.status_terminated')} value={data?.widgets.terminated_count || 0} color="warning.main" linkTo={{ tab: 0, filters: { status: 'TERMINATED' } }}/></Grid>
+                <Grid size={{ xs: 12, sm: 6, md: 3 }}><KpiCard title={t('pages.deals.status_cancelled')} value={data?.widgets.cancelled_count || 0} color="error.main" linkTo={{ tab: 0, filters: { status: 'CANCELLED' } }}/></Grid>
             </Grid>
 
             <Paper sx={{ p: 2 }}>
                 <Grid container spacing={2} alignItems="center">
-                     <Grid item xs={12} sm={4}>
+                     <Grid size={{ xs: 12, sm: 4 }}>
                         <Controller
                             name="group_by"
                             control={control}
@@ -127,17 +126,17 @@ export default function DealSummary() {
                             )}
                         />
                     </Grid>
-                    <Grid item xs={6} sm={3}>
+                    <Grid size={{ xs: 12, sm: 6, md: 3 }}>
                         <Controller name="created_at_after" control={control} render={({ field }) => (
                             <LocalizedDateField label={t('pages.deals.created_from')} value={field.value} onChange={field.onChange} size="small" />
                         )}/>
                     </Grid>
-                    <Grid item xs={6} sm={3}>
+                    <Grid size={{ xs: 12, sm: 6, md: 3 }}>
                         <Controller name="created_at_before" control={control} render={({ field }) => (
                             <LocalizedDateField label={t('pages.deals.created_to')} value={field.value} onChange={field.onChange} size="small" />
                         )}/>
                     </Grid>
-                     <Grid item xs={12} sm={2}>
+                     <Grid size={{ xs: 12, sm: 2 }}>
                         <Button variant="contained" onClick={handleDownload} fullWidth>
                             {t('pages.deals.export_excel')}
                         </Button>

@@ -5,7 +5,7 @@ django.setup()
 
 import secrets
 from permissions.models import PartnerAPIKey
-from permissions.crypto import hash_api_key, encrypt_api_key, decrypt_api_key
+from permissions.crypto import encrypt_api_key, decrypt_api_key
 
 print("=== Fix 2: API Key Encryption ===")
 keys = PartnerAPIKey.objects.all()

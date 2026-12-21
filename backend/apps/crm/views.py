@@ -1,3 +1,4 @@
+from django.db import transaction
 from django.utils import timezone
 from apps.finances.currency import Converter, company_base_currency, money, user_company
 from rest_framework import generics
@@ -8,21 +9,21 @@ from drf_spectacular.utils import extend_schema
 from .models import Client, Application, ClientLog, RejectionReason, ApplicationLog, Meeting, MeetingLog, ClientFile, ApplicationStatus, ClientAccessLog
 from .access_log import record_client_access
 from .serializers import (
-    ClientListSerializer, ClientDetailSerializer,
+    ClientDetailSerializer, ClientRowSerializer,
     ApplicationListSerializer, ApplicationDetailSerializer,
     PublicApplicationSerializer, RejectionReasonSerializer, MeetingSerializer, ClientFileSerializer,
     ApplicationStatusSerializer
 )
 from .filters import ClientFilter, ApplicationFilter, MeetingFilter
 # Формулировка записи журнала — общая для всех разделов
-from apps.common import excel_ready
+from apps.common import excel_ready, local_stamp
 from apps.common import format_field_change as _format_change
 from django.contrib.auth.models import User
 from .serializers import UserSerializer
 from rest_framework.views import APIView
 from rest_framework.parsers import MultiPartParser
-from datetime import date, timedelta
-from django.db.models import Count, Sum, F, Q
+from datetime import timedelta
+from django.db.models import BooleanField, Case, Count, F, Q, Value, When
 import calendar
 
 from apps.deals.contracting import contracted_deals
@@ -40,7 +41,13 @@ from permissions.permissions import (
 )
 from permissions.reference_scope import company_for_new_record
 from permissions.backends import get_filtered_queryset, get_user_max_scope, can_user_perform_action
-from permissions.reference_scope import CompanyScopedReferenceMixin, scope_reference_queryset
+from permissions.reference_scope import CompanyScopedReferenceMixin
+from apps.table_export import ExcelExportMixin
+from apps.people_filter import PeopleOptionsMixin
+from .exports import APPLICATIONS_EXPORT, CLIENTS_EXPORT, MEETINGS_EXPORT
+from .funnel import LEAD_FIELDS, after_status_change, on_meeting_saved
+from .models import LeadOption
+from .transfer import after_transfer
 
 
 class SoftDeleteMixin:
@@ -438,7 +445,7 @@ class DashboardAnalyticsView(APIView):
             'upcomingMeetings': [
                 {
                     'client': meeting.client.full_name,
-                    'time': meeting.planned_date.strftime('%Y-%m-%d %H:%M')
+                    'time': local_stamp(meeting.planned_date, '%Y-%m-%d %H:%M')
                 } for meeting in upcoming_meetings
             ]
         }
@@ -475,8 +482,15 @@ class ClientFileView(APIView):
 
 class RejectionReasonListView(CompanyScopedReferenceMixin, generics.ListCreateAPIView):
     serializer_class = RejectionReasonSerializer
-    permission_classes = [IsAuthenticated, SettingsPermission]
     queryset = RejectionReason.objects.filter(is_active=True)
+
+    def get_permissions(self):
+        # Причину указывает каждый, кто закрывает заявку. Пока список был
+        # закрыт правом на «Настройки», у менеджера он был пуст, и отказ без
+        # причины сервер не принимал
+        if self.request.method == 'GET':
+            return [IsAuthenticated()]
+        return [IsAuthenticated(), SettingsPermission()]
 
     def get_queryset(self):
         queryset = super().get_queryset()
@@ -486,11 +500,15 @@ class RejectionReasonListView(CompanyScopedReferenceMixin, generics.ListCreateAP
         return queryset
 
 
-class ClientListView(generics.ListCreateAPIView):
+class ClientListView(PeopleOptionsMixin, ExcelExportMixin, generics.ListCreateAPIView):
     permission_classes = [IsAuthenticated, ClientPermission]
+    # ?export=excel — список с теми же фильтрами файлом (apps/crm/exports.py)
+    export_table = CLIENTS_EXPORT
+    # ?people=options — кружки менеджеров над списком (apps/people_filter.py)
+    people_field = 'created_by'
     # Основной телефон берётся из связанных номеров: без prefetch список
     # клиентов делал отдельный запрос на каждую строку
-    queryset = Client.objects.prefetch_related('phone_numbers').all()
+    queryset = Client.objects.select_related('created_by').prefetch_related('phone_numbers').all()
     filterset_class = ClientFilter
 
     def get_queryset(self):
@@ -503,7 +521,7 @@ class ClientListView(generics.ListCreateAPIView):
     def get_serializer_class(self):
         if self.request.method == 'POST':
             return ClientDetailSerializer
-        return ClientListSerializer
+        return ClientRowSerializer
 
     def perform_create(self, serializer):
         # Компания своя, но системный администратор может указать её явно
@@ -522,7 +540,7 @@ class ClientListView(generics.ListCreateAPIView):
         ClientLog.objects.create(
             client=client_instance,
             user=self.request.user,
-            action=f"Клиент создан."
+            action="Клиент создан."
         )
 
 
@@ -625,15 +643,70 @@ class ClientDetailView(generics.RetrieveUpdateDestroyAPIView):
             )
 
 
-class ApplicationListView(generics.ListCreateAPIView):
+def with_next_task(queryset):
+    """
+    Ближайшая незакрытая задача заявки и число таких задач.
+
+    По ним доска заявок подписывает карточку: «Нет задач» и просроченная
+    задача — красным, «Сегодня» — оранжевым. Считается подзапросами в том
+    же запросе, что и список: по запросу на каждую карточку доска с сотней
+    заявок открывалась бы заметно дольше.
+    """
+    from django.db.models import Count, OuterRef, Subquery
+    from apps.tasks.models import Task
+
+    open_tasks = Task.objects.filter(application=OuterRef('pk')).exclude(
+        status__in=(Task.TaskStatus.COMPLETED, Task.TaskStatus.CANCELLED)
+    )
+    return queryset.annotate(
+        next_task_deadline=Subquery(open_tasks.order_by('deadline').values('deadline')[:1]),
+        open_tasks_count=Subquery(
+            open_tasks.order_by().values('application').annotate(total=Count('id')).values('total')[:1]
+        ),
+    )
+
+
+class ApplicationListView(PeopleOptionsMixin, ExcelExportMixin, generics.ListCreateAPIView):
     queryset = Application.objects.select_related('client', 'precise_source', 'lead_source', 'created_by').all()
     permission_classes = [IsAuthenticated, ApplicationPermission]
     filterset_class = ApplicationFilter
+    # ?export=excel — список с теми же фильтрами файлом (apps/crm/exports.py)
+    export_table = APPLICATIONS_EXPORT
+    people_field = 'created_by'
+
+    # Короче этого поиск по чужим заявкам не работает: по одной-двум буквам
+    # находилась бы вся база
+    FOREIGN_SEARCH_MIN = 3
 
     def get_queryset(self):
         # Удалённые заявки в списке не показываем
         queryset = super().get_queryset().filter(is_deleted=False)
-        return get_filtered_queryset(self.request.user, queryset, 'APPLICATION')
+        visible = get_filtered_queryset(self.request.user, queryset, 'APPLICATION')
+        if self.request.method != 'GET':
+            return visible
+        return with_next_task(self._with_foreign(queryset, visible))
+
+    def _with_foreign(self, queryset, visible):
+        """
+        К своим заявкам добавляет найденные поиском чужие.
+
+        Менеджер, которому открыты только свои заявки, набирает телефон
+        клиента и должен увидеть, что тот уже обращался и кто его ведёт, —
+        иначе заведёт вторую карточку. Право отдельное («Поиск по чужим
+        записям»); карточка чужой заявки не открывается, в выгрузку и в
+        список менеджеров чужие заявки не попадают.
+        """
+        params = self.request.query_params
+        search = params.get('search', '').strip()
+        if len(search) < self.FOREIGN_SEARCH_MIN or params.get('export') or params.get('people'):
+            return visible
+        if not can_user_perform_action(self.request.user, 'SEARCH', 'APPLICATION'):
+            return visible
+        found = get_filtered_queryset(self.request.user, queryset, 'APPLICATION', action='SEARCH')
+        own = visible.order_by().values('pk')
+        return queryset.filter(Q(pk__in=own) | Q(pk__in=found.order_by().values('pk'))).annotate(
+            is_foreign=Case(When(pk__in=own, then=Value(False)), default=Value(True),
+                            output_field=BooleanField()))
 
     def get_serializer_class(self):
         if self.request.method == 'POST':
@@ -658,6 +731,7 @@ class ApplicationListView(generics.ListCreateAPIView):
             user=self.request.user,
             action="Заявка создана."
         )
+        after_status_change(instance, user=self.request.user)
 
 
 class RejectionReasonDetailView(CompanyScopedReferenceMixin, generics.RetrieveUpdateAPIView):
@@ -702,24 +776,43 @@ class ApplicationDetailView(SoftDeleteMixin, generics.RetrieveUpdateDestroyAPIVi
 
     def perform_update(self, serializer):
         old_instance = self.get_object()
-        old_data = self.get_serializer(old_instance).data
-        instance = serializer.save()
-        new_data = self.get_serializer(instance).data
-        changes = []
-        # Источник и кампания в журнале — названием, а не номером записи
-        skip_keys = {'updated_at', 'logs', 'client', 'meetings', 'id', 'created_at', 'created_by',
-                     'lead_source', 'precise_source'}
-        named = {'lead_source_name': 'lead_source', 'campaign': 'precise_source'}
-        for key in old_data:
-            if key not in skip_keys and old_data[key] != new_data[key]:
-                changes.append(_format_change(Application, named.get(key, key), old_data[key], new_data[key]))
-        if changes:
-            action_text = "Заявка обновлена. " + "; ".join(changes)
-            ApplicationLog.objects.create(
-                application=instance,
-                user=self.request.user,
-                action=action_text
-            )
+        previous_responsible = old_instance.created_by
+        old_data = self._journal_values(old_instance)
+        with transaction.atomic():
+            instance = serializer.save()
+            new_data = self._journal_values(instance)
+            changes = []
+            # Источник и кампания в журнале — названием, а не номером записи
+            skip_keys = {'updated_at', 'logs', 'logs_total', 'client', 'meetings', 'id', 'created_at', 'created_by',
+                         'created_by_id', 'lead_source', 'precise_source', 'status_info', 'status_changed_at',
+                         'missing_fields'}
+            named = {'lead_source_name': 'lead_source', 'campaign': 'precise_source'}
+            for key in old_data:
+                if key not in skip_keys and old_data[key] != new_data[key]:
+                    changes.append(_format_change(Application, named.get(key, key), old_data[key], new_data[key]))
+            if changes:
+                action_text = "Заявка обновлена. " + "; ".join(changes)
+                ApplicationLog.objects.create(
+                    application=instance,
+                    user=self.request.user,
+                    action=action_text
+                )
+            if instance.created_by != previous_responsible:
+                after_transfer(instance, previous_responsible, instance.created_by, user=self.request.user)
+            if instance.status != old_instance.status:
+                after_status_change(instance, user=self.request.user)
+
+    def _journal_values(self, application):
+        """Значения карточки словами: этап и варианты меню — названиями, а не кодами."""
+        data = dict(self.get_serializer(application).data)
+        data['status'] = data['status_info']['name']
+        names = dict(LeadOption.objects.filter(
+            pk__in=[data[key] for key in LEAD_FIELDS if data[key]]).values_list('pk', 'name'))
+        for key in LEAD_FIELDS:
+            data[key] = names.get(data[key])
+        if data['rejection_reason']:
+            data['rejection_reason'] = data['rejection_reason']['name']
+        return data
 
 
 @extend_schema(
@@ -793,9 +886,17 @@ class PublicApplicationCreateView(generics.CreateAPIView):
 
 
 # --- Views для Встреч ---
-class MeetingListCreateView(generics.ListCreateAPIView):
+class MeetingListCreateView(PeopleOptionsMixin, ExcelExportMixin, generics.ListCreateAPIView):
     serializer_class = MeetingSerializer
     permission_classes = [IsAuthenticated, MeetingPermission]
+    # Набор фильтров был описан, но к списку не подключён: исполнитель,
+    # статус, период и поиск в разделе «Встречи» сервер пропускал, а
+    # календарь получал все встречи сразу вместо одного месяца
+    filterset_class = MeetingFilter
+    export_table = MEETINGS_EXPORT
+    people_field = 'executor'
+    # ?people=options&field=creator — варианты «Кто назначил» в окне фильтров
+    extra_people_fields = ('creator',)
 
     def get_queryset(self):
         client_id = self.request.query_params.get('client_id')
@@ -821,7 +922,9 @@ class MeetingListCreateView(generics.ListCreateAPIView):
             client_id = serializer.validated_data.get('client_id')
             client = Client.objects.filter(pk=client_id).first() if client_id else None
         company = getattr(client, 'company', None) or company_for_new_record(self.request)
-        serializer.save(creator=self.request.user, company=company)
+        meeting = serializer.save(creator=self.request.user, company=company)
+        # Заявка переходит на «Назначение встречи» (apps/crm/funnel.py)
+        on_meeting_saved(meeting, user=self.request.user)
 
 
 class MeetingDetailView(SoftDeleteMixin, generics.RetrieveUpdateDestroyAPIView):
@@ -860,6 +963,8 @@ class MeetingDetailView(SoftDeleteMixin, generics.RetrieveUpdateDestroyAPIView):
             user=self.request.user,
             action=action_text
         )
+        # Состоялась — «Пришёл», сорвалась — «Не пришёл в офис»
+        on_meeting_saved(instance, user=self.request.user, previous_status=before['status'])
 
 
 class ApplicationRestoreView(APIView):

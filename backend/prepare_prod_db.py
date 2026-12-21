@@ -130,7 +130,7 @@ def clean_database():
     print("\n👥 Удаление пользователей (кроме admin)...")
     
     # Удаляем лишние проекты и здания (оставляем ID=1)
-    from apps.realty.models import Project, Building, Layout, Property
+    from apps.realty.models import Project, Building, Layout
     
     # Удаляем планировки и изображения зданий кроме здания 1
     Layout.objects.exclude(building_id=1).delete()

@@ -43,7 +43,7 @@ export default function LoginPage() {
     try {
       await login(formData.username, formData.password);
       navigate('/');
-    } catch (err: any) {
+    } catch {
       // Ошибка уже обработана в store
     }
   };

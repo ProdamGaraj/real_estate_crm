@@ -22,18 +22,20 @@ import type {
 import {
   emptyCrudPermissions,
   emptyExtendedPermissions,
+  RESOURCE_EXTRAS,
   applyCompanySelectAll,
   updateCompanyCrud,
   updateDepartmentCrud,
 } from '../../utils/permissionHierarchyV2';
 import type { Company, Department } from '../../api/permissions';
 
-// Ресурсы, для которых показываются расширенные действия
-const RESOURCES_WITH_EXTENDED_ACTIONS = ['TASK'];
+const NO_EXTRAS: Array<keyof ExtendedPermissions> = [];
 
 interface ResourcePermissionSelectorProps {
   resourceName: string;
   resourceLabel: string;
+  /** Что даёт право в интерфейсе — строкой под названием (не у всех разделов) */
+  resourceHint?: string;
   permissions: ResourcePermissions;
   companies: Company[];
   departments: Department[];
@@ -110,67 +112,34 @@ const CrudCheckboxes: React.FC<CrudCheckboxesProps> = React.memo(
 
 CrudCheckboxes.displayName = 'CrudCheckboxes';
 
-// Компонент для расширенных чекбоксов (ASSIGN, EDIT_IN_PROGRESS, REOPEN, FORCE_EDIT)
+// Галочки действий сверх CRUD: у каждого раздела свой набор (RESOURCE_EXTRAS)
 interface ExtendedCheckboxesProps {
+  actions: Array<keyof ExtendedPermissions>;
   permissions: ExtendedPermissions;
   onChange: (action: keyof ExtendedPermissions, value: boolean) => void;
   disabled?: boolean;
-  labels: {
-    assign: string;
-    edit_in_progress: string;
-    reopen: string;
-    force_edit: string;
-  };
+  labels: Record<string, string>;
 }
 
 const ExtendedCheckboxes: React.FC<ExtendedCheckboxesProps> = React.memo(
-  ({ permissions, onChange, disabled, labels }) => {
+  ({ actions, permissions, onChange, disabled, labels }) => {
     return (
-      <Stack direction="row" spacing={2} sx={{ pl: 2, flexWrap: 'wrap' }}>
-        <FormControlLabel
-          control={
-            <Checkbox
-              size="small"
-              checked={permissions.assign}
-              onChange={(e) => onChange('assign', e.target.checked)}
-              disabled={disabled}
-            />
-          }
-          label={labels.assign}
-        />
-        <FormControlLabel
-          control={
-            <Checkbox
-              size="small"
-              checked={permissions.edit_in_progress}
-              onChange={(e) => onChange('edit_in_progress', e.target.checked)}
-              disabled={disabled}
-            />
-          }
-          label={labels.edit_in_progress}
-        />
-        <FormControlLabel
-          control={
-            <Checkbox
-              size="small"
-              checked={permissions.reopen}
-              onChange={(e) => onChange('reopen', e.target.checked)}
-              disabled={disabled}
-            />
-          }
-          label={labels.reopen}
-        />
-        <FormControlLabel
-          control={
-            <Checkbox
-              size="small"
-              checked={permissions.force_edit}
-              onChange={(e) => onChange('force_edit', e.target.checked)}
-              disabled={disabled}
-            />
-          }
-          label={labels.force_edit}
-        />
+      <Stack direction="row" useFlexGap sx={{ pl: 2, flexWrap: 'wrap', columnGap: 2 }}>
+        {actions.map((action) => (
+          <FormControlLabel
+            key={action}
+            sx={{ m: 0 }}
+            control={
+              <Checkbox
+                size="small"
+                checked={permissions[action]}
+                onChange={(e) => onChange(action, e.target.checked)}
+                disabled={disabled}
+              />
+            }
+            label={labels[action]}
+          />
+        ))}
       </Stack>
     );
   }
@@ -182,6 +151,7 @@ ExtendedCheckboxes.displayName = 'ExtendedCheckboxes';
 const ResourcePermissionSelector = React.memo(function ResourcePermissionSelector({
   resourceName,
   resourceLabel,
+  resourceHint,
   permissions,
   companies,
   departments,
@@ -190,7 +160,10 @@ const ResourcePermissionSelector = React.memo(function ResourcePermissionSelecto
 }: ResourcePermissionSelectorProps) {
   const { t } = useTranslation();
 
-  const showExtended = RESOURCES_WITH_EXTENDED_ACTIONS.includes(resourceName);
+  const extras = RESOURCE_EXTRAS[resourceName] ?? NO_EXTRAS;
+  const showExtended = extras.length > 0;
+  // Свои записи поиском и так видны: право имеет смысл от отдела и шире
+  const ownExtras = useMemo(() => extras.filter((action) => action !== 'search'), [extras]);
   
   // Мемоизируем переводы для CRUD операций
   const crudLabels = useMemo(() => ({
@@ -200,14 +173,13 @@ const ResourcePermissionSelector = React.memo(function ResourcePermissionSelecto
     delete: t('pages.settings.permissions.action_delete'),
   }), [t]);
 
-  // Мемоизируем переводы для расширенных действий
-  const extendedLabels = useMemo(() => ({
-    assign: t('pages.settings.permissions.action_assign'),
-    edit_in_progress: t('pages.settings.permissions.action_edit_in_progress'),
-    reopen: t('pages.settings.permissions.action_reopen'),
-    force_edit: t('pages.settings.permissions.action_force_edit'),
-  }), [t]);
-  
+  // Одно и то же действие у разделов называется по-разному: «назначение» задачи —
+  // это «передача другому менеджеру» у заявки
+  const extendedLabels = useMemo(() => Object.fromEntries(extras.map((action) => [
+    action,
+    t([`role_extras.${resourceName}.${action}`, `role_extras.${action}`, `pages.settings.permissions.action_${action}`]),
+  ])), [extras, resourceName, t]);
+
   // Используем ref для хранения актуального permissions без пересоздания callbacks
   const permissionsRef = useRef(permissions);
   useEffect(() => {
@@ -417,7 +389,10 @@ const ResourcePermissionSelector = React.memo(function ResourcePermissionSelecto
   return (
     <Accordion TransitionProps={{ timeout: 0 }} defaultExpanded={false}>
       <AccordionSummary expandIcon={<ExpandMoreIcon />}>
-        <Typography variant="h6">{resourceLabel}</Typography>
+        <Box>
+          <Typography variant="h6">{resourceLabel}</Typography>
+          {resourceHint && <Typography variant="caption" color="text.secondary">{resourceHint}</Typography>}
+        </Box>
       </AccordionSummary>
       <AccordionDetails>
         <Stack spacing={3}>
@@ -428,7 +403,7 @@ const ResourcePermissionSelector = React.memo(function ResourcePermissionSelecto
             </Typography>
             <CrudCheckboxes permissions={permissions.own} onChange={handleOwnChange} labels={crudLabels} />
             {showExtended && (
-              <ExtendedCheckboxes permissions={permissions.ownExtended} onChange={handleOwnExtendedChange} labels={extendedLabels} />
+              <ExtendedCheckboxes actions={ownExtras} permissions={permissions.ownExtended} onChange={handleOwnExtendedChange} labels={extendedLabels} />
             )}
           </Box>
 
@@ -496,6 +471,7 @@ const ResourcePermissionSelector = React.memo(function ResourcePermissionSelecto
                         />
                         {showExtended && (
                           <ExtendedCheckboxes
+                            actions={extras}
                             permissions={company.companyExtended}
                             onChange={(action, value) =>
                               handleCompanyExtendedChange(company.companyId, action, value)
@@ -535,6 +511,7 @@ const ResourcePermissionSelector = React.memo(function ResourcePermissionSelecto
                                   />
                                   {showExtended && (
                                     <ExtendedCheckboxes
+                                      actions={extras}
                                       permissions={dept.extendedPermissions}
                                       onChange={(action, value) =>
                                         handleDepartmentExtendedChange(
@@ -592,7 +569,7 @@ const ResourcePermissionSelector = React.memo(function ResourcePermissionSelecto
               </Typography>
               <CrudCheckboxes permissions={permissions.system} onChange={handleSystemChange} labels={crudLabels} />
               {showExtended && (
-                <ExtendedCheckboxes permissions={permissions.systemExtended} onChange={handleSystemExtendedChange} labels={extendedLabels} />
+                <ExtendedCheckboxes actions={extras} permissions={permissions.systemExtended} onChange={handleSystemExtendedChange} labels={extendedLabels} />
               )}
             </Box>
           )}

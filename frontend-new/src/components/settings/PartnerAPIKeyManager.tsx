@@ -50,7 +50,8 @@ export default function PartnerAPIKeyManager() {
     VIEW_PROJECTS: t('pages.api_keys.view_projects'),
     VIEW_BUILDINGS: t('pages.api_keys.view_buildings'),
     VIEW_LAYOUTS: t('pages.api_keys.view_layouts'),
-    CREATE_APPLICATION: t('pages.api_keys.create_application')
+    CREATE_APPLICATION: t('pages.api_keys.create_application'),
+    UPLOAD_CALLS: t('pages.api_keys.upload_calls')
   };
   const [editingKey, setEditingKey] = useState<PartnerAPIKey | null>(null);
   // Ключ, выданный только что: сервер показывает его один раз, поэтому
@@ -59,7 +60,7 @@ export default function PartnerAPIKeyManager() {
   const [copied, setCopied] = useState(false);
 
   // Все возможные scopes
-  const ALL_SCOPES: AllowedScope[] = ['VIEW_PROJECTS', 'VIEW_BUILDINGS', 'VIEW_LAYOUTS', 'CREATE_APPLICATION'];
+  const ALL_SCOPES: AllowedScope[] = ['VIEW_PROJECTS', 'VIEW_BUILDINGS', 'VIEW_LAYOUTS', 'CREATE_APPLICATION', 'UPLOAD_CALLS'];
 
   // Загрузка данных
   const { data: apiKeys, isLoading } = useQuery({

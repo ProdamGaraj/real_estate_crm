@@ -20,12 +20,14 @@ from .services import (
     refresh_overdue_payments_throttled,
     resolve_unpaid_status,
 )
-from datetime import date
 from django.db import transaction
 from django.utils import timezone
 from django.shortcuts import get_object_or_404
 from .filters import PaymentFilter
 from .payment_rows import format_payment_rows, payment_row_values
+from .exports import PAYMENTS_EXPORT
+from apps.table_export import ExcelExportMixin
+from apps.people_filter import PeopleOptionsMixin
 import pandas as pd
 from django.http import HttpResponse
 from django.db.models import Sum, Count, Q
@@ -81,7 +83,7 @@ class ProtectedReferenceDeleteMixin:
             detail = self.protected_message
             if used_by:
                 detail += f' Связанных записей: {used_by}.'
-            raise DRFValidationError({'detail': detail})
+            raise DRFValidationError({'detail': detail}) from error
 
 
 class FinanceSummaryView(APIView):
@@ -200,7 +202,7 @@ class FinanceSummaryView(APIView):
         return Response(response_data)
 
 
-class PaymentListView(generics.ListAPIView):
+class PaymentListView(PeopleOptionsMixin, ExcelExportMixin, generics.ListAPIView):
     """
     Список платежей — постранично и без сборки объектов моделей.
 
@@ -216,7 +218,13 @@ class PaymentListView(generics.ListAPIView):
 
     Запрос без `page` по-прежнему отдаёт список целиком (см.
     OptionalPageNumberPagination) — на случай старых клиентов и выгрузок.
+
+    `?export=excel` — тот же отбор и та же сортировка файлом
+    (apps/finances/exports.py).
     """
+    export_table = PAYMENTS_EXPORT
+    # ?people=options — кружки ответственных (apps/people_filter.py)
+    people_field = 'responsible_employee'
 
     # Сериализатор не используется при сборке ответа и нужен только схеме:
     # список собирается в list() из values()
@@ -246,6 +254,9 @@ class PaymentListView(generics.ListAPIView):
         return get_filtered_queryset(self.request.user, queryset, 'PAYMENT')
 
     def list(self, request, *args, **kwargs):
+        exported = self.people_response(request) or self.export_response(request)
+        if exported is not None:
+            return exported
         queryset = self.filter_queryset(self.get_queryset())
         rows = payment_row_values(queryset)
         page = self.paginate_queryset(rows)
@@ -842,6 +853,10 @@ class PaymentDetailView(generics.RetrieveUpdateAPIView):
             )
         if actions:
             self._log_full_payment(instance, self.request.user)
+        if bool(instance.payment_date) != was_paid and instance.deal_id:
+            # Первая оплата по договору — заявка «Успешная», снятая — снова «Купил»
+            from apps.crm.funnel import on_deal_changed
+            on_deal_changed(instance.deal, user=self.request.user)
 
     @staticmethod
     def _log_full_payment(payment, user):

@@ -1,12 +1,13 @@
-﻿import { useState, useEffect, useMemo } from 'react';
+﻿import { useState, useEffect } from 'react';
 import { useParams, Link as RouterLink } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useForm, Controller } from 'react-hook-form';
 import { useTranslation } from 'react-i18next';
 import { getDealById, updateDeal, updateDealTerms } from '../api/deals';
-import type { DealUpdatePayload, Deal } from '../api/deals';
+import type { DealUpdatePayload } from '../api/deals';
 import DiscountsModal from '../components/deals/DiscountsModal';
 import PaymentSchedule from '../components/deals/PaymentSchedule';
+import LinkedTasks from '../components/tasks/LinkedTasks';
 import ScanReplaceButton from '../components/deals/ScanReplaceButton';
 import DocumentGeneration from '../components/deals/DocumentGeneration';
 import HumanizedLog from '../components/logs/HumanizedLog';
@@ -16,7 +17,7 @@ import { useIsMobile } from '../hooks/useMobile';
 
 import {
   Typography, CircularProgress, Alert, Paper, Grid, Box, TextField, Button,
-  Divider, Link as MuiLink, Stack, Stepper, Step, StepLabel, StepContent, Tabs, Tab, MenuItem
+  Divider, Link as MuiLink, Stack, Stepper, Step, StepLabel, StepContent, Tabs, Tab, MenuItem, Chip
 } from '@mui/material';
 import { Timeline, TimelineItem, TimelineSeparator, TimelineConnector, TimelineContent, TimelineDot } from '@mui/lab';
 import ErrorOutlineIcon from '@mui/icons-material/ErrorOutline';
@@ -29,6 +30,19 @@ import { hasPermission } from '../utils/permissions';
 import type { InstallmentVariant } from '../utils/installments';
 import { comparePlans, isPlan } from '../utils/installments';
 import { createPaymentSchedule, getPaymentTypes } from '../api/finances';
+import { DealSideCards, DealTiles, PaymentHistory } from '../components/deals/DealOverview';
+import DealProgress from '../components/deals/DealProgress';
+import { dealTotals } from '../utils/dealTotals';
+import QuickAcceptPaymentDialog from '../components/finances/QuickAcceptPaymentDialog';
+import AddCardIcon from '@mui/icons-material/AddCard';
+import DescriptionIcon from '@mui/icons-material/Description';
+
+// Вкладки карточки: график и история платежей — то, что открывают чаще
+// всего; оформление (шаги сделки) и журнал — следом
+const TAB_SCHEDULE = 0;
+const TAB_HISTORY = 1;
+const TAB_STEPS = 2;
+const TAB_LOGS = 3;
 
 type DealFormInputs = Pick<DealUpdatePayload, 'contract_price' | 'notes' | 'contract_number' | 'contract_date' | 'client_signature_date' | 'company_signature_date'> & {
   signed_document_scan?: FileList;
@@ -58,7 +72,8 @@ export default function DealDetailPage() {
   const isMobile = useIsMobile();
 
   const [isDiscountModalOpen, setDiscountModalOpen] = useState(false);
-  const [mainTabValue, setMainTabValue] = useState(0); // Для главных вкладок
+  const [mainTabValue, setMainTabValue] = useState(TAB_STEPS); // Для главных вкладок
+  const [isAcceptOpen, setAcceptOpen] = useState(false);
   const [activeStep, setActiveStep] = useState(0); // Для шагов внутри степпера
   const [isInitialized, setIsInitialized] = useState(false);
   const [isCancellationModalOpen, setCancellationModalOpen] = useState(false);
@@ -87,6 +102,8 @@ export default function DealDetailPage() {
         initialStep = 3;
       }
       setActiveStep(initialStep);
+      // Сделка с графиком открывается на графике, новая — на шагах оформления
+      setMainTabValue(deal.payments?.length > 0 ? TAB_SCHEDULE : TAB_STEPS);
       setIsInitialized(true);
     }
     if (deal) {
@@ -230,18 +247,62 @@ export default function DealDetailPage() {
     : (deal.payments?.length ?? 0) > 0 ? t('installments.schedule_exists')
       : !canBuildSchedule ? t('installments.no_rights') : null;
   // Кнопка расторжения доступна для сделок в работе и успешно закрытых (но не для уже отменённых/расторгнутых)
-  const canTerminateDeal = !['CANCELLED', 'TERMINATED'].includes(deal.status) && canEditDeal;
+  // и только тем, у кого есть отдельное право «Отмена и расторжение»
+  const canTerminateDeal = !['CANCELLED', 'TERMINATED'].includes(deal.status) && deal.can_cancel === true;
+  const totals = dealTotals(deal);
+  const canAcceptPayment = hasPermission(user, 'EDIT', 'PAYMENT') && totals.remainingCount > 0
+    && !['CANCELLED', 'TERMINATED'].includes(deal.status);
 
   return (
     <>
       <Stack 
         direction={isMobile ? 'column' : 'row'} 
         justifyContent="space-between" 
-        alignItems={isMobile ? 'stretch' : 'center'} 
+        alignItems={isMobile ? 'stretch' : 'flex-start'} 
         spacing={isMobile ? 1 : 2}
         sx={{ mb: 2 }}
       >
-        <Typography variant={isMobile ? 'h5' : 'h4'}>{t('pages.deals.deal_title', { id: deal.id, status: t(`statuses.deal.${deal.status}`) })}</Typography>
+        {/* Шапка: подпись «СДЕЛКА №…», крупно — клиент, ниже телефон и объект */}
+        <Box sx={{ minWidth: 0 }}>
+          <Typography
+            variant="overline"
+            color="primary"
+            sx={{ lineHeight: 1.6, '&::before': { content: '""', display: 'inline-block', width: 22, height: 2,
+              bgcolor: 'primary.main', mr: 1.25, verticalAlign: 'middle' } }}
+          >
+            {t('deal_stage.deal_no', { id: deal.id })}{deal.contract_number ? ` · ${deal.contract_number}` : ''}
+          </Typography>
+          <Typography variant="h4" sx={{ lineHeight: 1.15 }}>{deal.client.full_name}</Typography>
+          <Stack direction="row" spacing={1.5} alignItems="center" flexWrap="wrap" useFlexGap sx={{ mt: 0.5 }}>
+            <Chip size="small" label={t(`statuses.deal.${deal.status}`)}
+              color={deal.status === 'CLOSED_WON' ? 'success' : ['CANCELLED', 'TERMINATED'].includes(deal.status) ? 'error' : 'primary'} />
+            {deal.client.primary_phone_number && (
+              <Typography variant="body2" color="text.secondary">{deal.client.primary_phone_number}</Typography>
+            )}
+            {deal.property_location && (
+              <Typography variant="body2" color="text.secondary">
+                {[deal.property_location.project, deal.property_location.building].filter(Boolean).join(', ')} · №{deal.property.unit_number}
+              </Typography>
+            )}
+            {deal.created_by && (
+              <Typography variant="body2" color="text.secondary">{t('deal_stage.manager', { name: deal.created_by })}</Typography>
+            )}
+          </Stack>
+        </Box>
+        <Box sx={{ flex: 1 }} />
+        {canAcceptPayment && (
+            <Button variant="contained" startIcon={<AddCardIcon />} onClick={() => setAcceptOpen(true)} size={isMobile ? 'small' : 'medium'}>
+                {t('finances.accept_payment')}
+            </Button>
+        )}
+        <Button
+            variant="outlined"
+            startIcon={<DescriptionIcon />}
+            onClick={() => { setMainTabValue(TAB_STEPS); setActiveStep(3); }}
+            size={isMobile ? 'small' : 'medium'}
+        >
+            {t('deal_card.documents')}
+        </Button>
         {canTerminateDeal && (
             <Button
                 variant="outlined"
@@ -300,20 +361,68 @@ export default function DealDetailPage() {
                 </Alert>
             )}
 
+        {/* Этапы и «Следующий шаг»: что сделать дальше — одной кнопкой */}
+        <DealProgress
+          deal={deal}
+          totals={totals}
+          canAccept={canAcceptPayment}
+          onAction={(action) => {
+            if (action === 'accept') setAcceptOpen(true);
+            else if (action === 'schedule') setMainTabValue(TAB_SCHEDULE);
+            else if (action === 'terms') { setMainTabValue(TAB_STEPS); setActiveStep(1); }
+            else { setMainTabValue(TAB_STEPS); setActiveStep(3); }
+          }}
+        />
+
+        {/* Итоги плитками: сумма договора, первый взнос, оплачено, остаток, просрочено, следующий платёж */}
+        <Box sx={{ mb: 2 }}>
+          <DealTiles deal={deal} totals={totals} />
+        </Box>
+
+        <Box sx={{ display: 'grid', gap: 2, gridTemplateColumns: { xs: '1fr', lg: 'minmax(0, 1fr) 280px' }, alignItems: 'start' }}>
         <Paper>
           <Box sx={{ borderBottom: 1, borderColor: 'divider' }}>
               <Tabs 
                 value={mainTabValue} 
                 onChange={(_, newValue) => setMainTabValue(newValue)}
-                variant={isMobile ? 'fullWidth' : 'standard'}
+                variant="scrollable"
+                allowScrollButtonsMobile
               >
-                  <Tab label={t('pages.deals.deal_steps')} />
-                  <Tab label={isMobile ? `${deal.logs_total ?? deal.logs?.length ?? 0}` : `${t('pages.deals.logs_tab')} (${deal.logs_total ?? deal.logs?.length ?? 0})`} />
+                  <Tab value={TAB_SCHEDULE} label={t('deal_card.schedule_tab')} />
+                  <Tab value={TAB_HISTORY} label={`${t('deal_card.history_tab')} (${totals.paidCount})`} />
+                  <Tab value={TAB_STEPS} label={t('pages.deals.deal_steps')} />
+                  <Tab value={TAB_LOGS} label={`${t('pages.deals.logs_tab')} (${deal.logs_total ?? deal.logs?.length ?? 0})`} />
               </Tabs>
           </Box>
 
-          {/* ПАНЕЛЬ 1: ШАГИ СДЕЛКИ */}
-          <TabPanel value={mainTabValue} index={0} isMobile={isMobile}>
+          {/* График платежей — сразу, без прохода по шагам оформления */}
+          <TabPanel value={mainTabValue} index={TAB_SCHEDULE} isMobile={isMobile}>
+            {deal.contract_price ? (
+              <PaymentSchedule
+                dealId={deal.id}
+                contractPrice={Number(deal.contract_price)}
+                dealCurrency={deal.currency}
+                dealCompanyId={deal.company}
+                existingPayments={deal.payments || []}
+                isDealTerminated={isDealTerminated}
+                isReadOnly={isDealReadOnly}
+              />
+            ) : (
+              <Alert
+                severity="warning"
+                action={<Button color="inherit" size="small" onClick={() => { setMainTabValue(TAB_STEPS); setActiveStep(1); }}>{t('pages.deals.step_terms')}</Button>}
+              >
+                {t('pages.deals.save_price_first')}
+              </Alert>
+            )}
+          </TabPanel>
+
+          <TabPanel value={mainTabValue} index={TAB_HISTORY} isMobile={isMobile}>
+            <PaymentHistory deal={deal} totals={totals} />
+          </TabPanel>
+
+          {/* ПАНЕЛЬ: ШАГИ СДЕЛКИ */}
+          <TabPanel value={mainTabValue} index={TAB_STEPS} isMobile={isMobile}>
               <Stepper activeStep={activeStep} orientation="vertical">
                   {/* === ШАГ 1: ИНФОРМАЦИЯ О СДЕЛКЕ === */}
                   <Step>
@@ -555,8 +664,8 @@ export default function DealDetailPage() {
               </Stepper>
           </TabPanel>
 
-          {/* ПАНЕЛЬ 2: ЛОГИ */}
-          <TabPanel value={mainTabValue} index={1} isMobile={isMobile}>
+          {/* ПАНЕЛЬ: ЛОГИ */}
+          <TabPanel value={mainTabValue} index={TAB_LOGS} isMobile={isMobile}>
               <Timeline>
                   {deal.logs?.map((log) => (
                       <TimelineItem key={log.id}>
@@ -575,6 +684,15 @@ export default function DealDetailPage() {
               </Timeline>
           </TabPanel>
         </Paper>
+        {/* Клиент и объект рядом с деньгами: звонок в одно касание; ниже — задачи по сделке */}
+        <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2, minWidth: 0 }}>
+          <DealSideCards deal={deal} />
+          <LinkedTasks filter={{ deal: deal.id }}
+            label={`${t('task_link.deal')} ${deal.contract_number || `№${deal.id}`}`} />
+        </Box>
+        </Box>
+
+      <QuickAcceptPaymentDialog open={isAcceptOpen} onClose={() => setAcceptOpen(false)} dealId={deal.id} />
 
       {isCancellationModalOpen && (
           <DealCancellationModal

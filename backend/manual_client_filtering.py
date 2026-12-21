@@ -11,7 +11,7 @@ os.environ.setdefault('DJANGO_SETTINGS_MODULE', 'real_estate_project.settings')
 django.setup()
 
 from django.contrib.auth.models import User
-from apps.crm.models import Client, Application
+from apps.crm.models import Client
 from permissions.backends import get_filtered_queryset
 
 print("="*80)
@@ -42,7 +42,7 @@ for client in all_clients:
             company = creator.profile.company.name if creator and creator.profile.company else "Нет компании"
             print(f"   • Заявка #{app.id} создана {creator.get_full_name() if creator else 'Системой'} ({company})")
     else:
-        print(f"   • Нет заявок")
+        print("   • Нет заявок")
 
 print("\n" + "="*80)
 print("КЛИЕНТЫ, ВИДИМЫЕ МЕНЕДЖЕРУ 1 (Компания 1)")
@@ -100,7 +100,7 @@ for client in only_company2:
 print(f"\n📊 В обеих компаниях: {len(in_both)}")
 for client in in_both:
     print(f"   • {client.full_name}")
-    print(f"      (имеет заявки от менеджеров обеих компаний)")
+    print("      (имеет заявки от менеджеров обеих компаний)")
 
 print("\n" + "="*80)
 print("✅ ТЕСТ ЗАВЕРШЕН")

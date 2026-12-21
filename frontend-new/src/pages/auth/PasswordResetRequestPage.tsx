@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { extractApiError } from '../../utils/apiError';
 import {
   Box,
   Paper,
@@ -44,8 +45,8 @@ export default function PasswordResetRequestPage() {
     try {
       await passwordResetRequest({ email });
       setSuccess(true);
-    } catch (err: any) {
-      setError(err.response?.data?.error || t('auth.password_reset.request_error'));
+    } catch (err) {
+      setError(extractApiError(err, t('auth.password_reset.request_error')));
     } finally {
       setIsLoading(false);
     }

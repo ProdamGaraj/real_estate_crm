@@ -35,7 +35,7 @@ export default function HumanizedLog({ log }: HumanizedLogProps) {
     // Разбиваем строку на основное действие и детали
     const parts = action.split('. ');
     const mainAction = parts[0];
-    const details = parts.length > 1 ? parts[1] : '';
+    const details = parts.slice(1).join('. ');
 
     // Если деталей нет, просто выводим основное действие
     if (!details) {
@@ -44,16 +44,20 @@ export default function HumanizedLog({ log }: HumanizedLogProps) {
 
     // Разбираем детали на отдельные изменения
     const changes = details.split('; ').map(change => {
-        const match = change.match(/Поле '(.+)' изменено с '(.+)' на '(.+)'/);
+        // У заявок и встреч запись начинается сразу с названия поля, без слова
+        // «Поле» — раньше такие изменения в журнале не показывались вовсе
+        const match = change.match(/^(?:Поле )?'(.+?)' изменено с '(.*)' на '(.*)'\.?$/);
         if (!match) return null;
 
         const [, field, from, to] = match;
         return {
-            field: fieldNameMap[field] || field, // Используем словарь или оставляем как есть
+            // Словарь, затем подписи полей клиента («Серия паспорта»), иначе — как есть.
+            // Раньше в журнале клиента были видны коды полей: passport_series
+            field: fieldNameMap[field] || t(`pages.clients.${field}`, { defaultValue: field }),
             from: from === 'пусто' ? <em>({t('logs.empty')})</em> : `'${from}'`,
             to: to === 'пусто' ? <em>({t('logs.empty')})</em> : `'${to}'`,
         };
-    }).filter(Boolean); // Убираем null, если что-то не распарсилось
+    }).filter((change): change is NonNullable<typeof change> => change !== null); // Убираем null, если что-то не распарсилось
 
     return (
         <Box>

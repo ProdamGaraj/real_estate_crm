@@ -139,7 +139,7 @@ def _own_or_unknown_company(model, profile):
     return Q(company=profile.company_id) | Q(company__isnull=True)
 
 
-def get_filtered_queryset(user, queryset, resource_type, max_scope=None):
+def get_filtered_queryset(user, queryset, resource_type, max_scope=None, action='VIEW'):
     """
     Фильтрация queryset на основе разрешений пользователя
     
@@ -150,6 +150,8 @@ def get_filtered_queryset(user, queryset, resource_type, max_scope=None):
         max_scope: Максимально допустимый scope (ограничитель сверху).
                    Если задан, scope шире max_scope будут игнорироваться.
                    Например, если max_scope='OWN', то COMPANY и DEPARTMENT не применяются.
+        action: По какому праву определять область: обычно просмотр, но у
+                поиска по чужим заявкам (SEARCH) область своя.
     
     Returns:
         Отфильтрованный queryset
@@ -197,10 +199,10 @@ def get_filtered_queryset(user, queryset, resource_type, max_scope=None):
             has_own_view = 'OWN' in allowed_scopes
         else:
             # Обычный пользователь: проверяем реальные разрешения с учётом allowed_scopes
-            has_system_view = 'SYSTEM' in allowed_scopes and profile.has_permission_for_action('VIEW', resource_type, 'SYSTEM')
-            has_company_view = 'COMPANY' in allowed_scopes and profile.has_permission_for_action('VIEW', resource_type, 'COMPANY')
-            has_department_view = 'DEPARTMENT' in allowed_scopes and profile.has_permission_for_action('VIEW', resource_type, 'DEPARTMENT')
-            has_own_view = 'OWN' in allowed_scopes and profile.has_permission_for_action('VIEW', resource_type, 'OWN')
+            has_system_view = 'SYSTEM' in allowed_scopes and profile.has_permission_for_action(action, resource_type, 'SYSTEM')
+            has_company_view = 'COMPANY' in allowed_scopes and profile.has_permission_for_action(action, resource_type, 'COMPANY')
+            has_department_view = 'DEPARTMENT' in allowed_scopes and profile.has_permission_for_action(action, resource_type, 'DEPARTMENT')
+            has_own_view = 'OWN' in allowed_scopes and profile.has_permission_for_action(action, resource_type, 'OWN')
         
         # Если есть разрешение SYSTEM - видит все
         if has_system_view:

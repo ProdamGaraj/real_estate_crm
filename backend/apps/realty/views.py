@@ -5,11 +5,13 @@ from decimal import Decimal, InvalidOperation
 import pandas as pd
 from django.http import HttpResponse
 from rest_framework import generics, status
+from rest_framework.pagination import CursorPagination
+from rest_framework.exceptions import NotFound
 from rest_framework.parsers import MultiPartParser, FormParser
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
-from drf_spectacular.utils import extend_schema, extend_schema_view, OpenApiParameter
+from drf_spectacular.utils import extend_schema, OpenApiParameter
 from drf_spectacular.types import OpenApiTypes
 
 logger = logging.getLogger(__name__)
@@ -21,22 +23,25 @@ from permissions.permissions import (
 from permissions.backends import can_user_perform_action
 from real_estate_project.import_errors import import_error_message
 from .serializers import (
-    PublicProjectListSerializer, PublicProjectDetailSerializer, PublicBuildingDetailSerializer
+    PublicProjectListSerializer, PublicProjectDetailSerializer, PublicBuildingDetailSerializer,
+    PropertyLogSerializer,
 )
 from permissions.reference_scope import CompanyScopedReferenceMixin
-from .filters import ProjectFilter, BuildingFilter
+from .filters import ProjectFilter, BuildingFilter, PropertyFilter
+from .exports import PROPERTIES_EXPORT
+from apps.table_export import ExcelExportMixin
 from apps.common import excel_ready, format_field_change
 from .models import (
-    Project, Building, BuildingType, Property, Layout, Discount, DiscountLog, BuildingLog, ProjectImage, BuildingImage
+    Project, Building, BuildingType, Property, PropertyLog, Layout, Discount, DiscountLog, BuildingLog, ProjectImage, BuildingImage
 )
 from apps.deals.occupancy import OCCUPIED_STATUSES
 from .services import (
-    apply_pending_price, apply_pending_prices_bulk, property_is_free, set_pending_price,
+    apply_pending_price, apply_pending_prices_bulk, log_property, property_is_free, set_pending_price,
 )
 from .serializers import (
     ProjectListSerializer, ProjectDetailSerializer,
     BuildingSerializer, BuildingCardSerializer, BuildingTypeSerializer,  # <-- Добавьте BuildingMiniSerializer
-    LayoutSerializer, PropertyDetailSerializer,
+    LayoutSerializer, PropertyDetailSerializer, PropertyRowSerializer,
     DiscountListSerializer, DiscountDetailSerializer, ProjectImageSerializer, BuildingImageSerializer, BuildingMiniSerializer
 )
 
@@ -266,7 +271,19 @@ class BuildingDetailView(generics.RetrieveUpdateDestroyAPIView):
         )
         return _filter_by_company_scope(self.request.user, queryset, 'project__company', 'BUILDING')
 
-    # --- ДОБАВЬТЕ ЭТОТ МЕТОД ДЛЯ ЛОГИРОВАНИЯ ---
+    @staticmethod
+    def _log_value(value):
+        """
+        Значение поля для журнала; вложенный справочник (тип дома) — названием.
+
+        Каждая сторона смотрится отдельно: тип могли назначить впервые или
+        снять. Раньше первое писало в журнал словарь целиком, а второе
+        роняло сохранение с ошибкой 500.
+        """
+        if isinstance(value, dict):
+            value = value.get('name')
+        return value or 'пусто'
+
     def perform_update(self, serializer):
         # Журнал сравнивает только собственные поля дома. Полный сериализатор
         # здесь разворачивал все объекты дома дважды за одно сохранение —
@@ -283,14 +300,10 @@ class BuildingDetailView(generics.RetrieveUpdateDestroyAPIView):
         for key in old_data:
             if old_data.get(key) != new_data.get(key):
                 # Исключаем поля, которые не нужно логировать
-                if key not in ['updated_at', 'logs', 'properties', 'gallery_images', 'project', 'created_at']:
-                    # Обрабатываем вложенные объекты (как building_type)
-                    if isinstance(old_data.get(key), dict):
-                        old_val_str = old_data.get(key, {}).get('name', 'пусто')
-                        new_val_str = new_data.get(key, {}).get('name', 'пусто')
-                    else:
-                        old_val_str = old_data.get(key) or "пусто"
-                        new_val_str = new_data.get(key) or "пусто"
+                if key not in ['updated_at', 'updated_by', 'logs', 'properties', 'gallery_images', 'project',
+                               'created_at']:
+                    old_val_str = self._log_value(old_data.get(key))
+                    new_val_str = self._log_value(new_data.get(key))
 
                     if old_val_str != new_val_str:
                         changes.append(f"Поле '{key}' изменено с '{old_val_str}' на '{new_val_str}'")
@@ -612,7 +625,7 @@ class PropertyUploadView(APIView):
                     f'(у них обновлена только цена)'
                 )
             if duplicates_in_file:
-                result_message += f'. ВНИМАНИЕ: В файле найдены дубликаты номеров объектов!'
+                result_message += '. ВНИМАНИЕ: В файле найдены дубликаты номеров объектов!'
             if errors_list:
                 result_message += f'. Ошибки в {len(errors_list)} строках'
             
@@ -716,7 +729,7 @@ class LayoutBulkUploadView(APIView):
         layout = Layout.objects.create(building=building, name=layout_name)
         return layout, True
     
-    def post(self, request, building_pk, **kwargs):
+    def post(self, request, project_pk, building_pk):
         import traceback as tb
         from django.core.exceptions import TooManyFilesSent
         
@@ -727,14 +740,14 @@ class LayoutBulkUploadView(APIView):
             logger.info(f"[LayoutBulkUpload] Получено файлов: {len(files)}")
             
             if not files:
-                logger.warning(f"[LayoutBulkUpload] Файлы не найдены в запросе")
+                logger.warning("[LayoutBulkUpload] Файлы не найдены в запросе")
                 return Response(
                     {'error': 'Файлы не найдены. Используйте поле "files" для загрузки.'},
                     status=status.HTTP_400_BAD_REQUEST
                 )
             
             try:
-                building = Building.objects.get(pk=building_pk)
+                building = Building.objects.get(pk=building_pk, project_id=project_pk)
                 logger.info(f"[LayoutBulkUpload] Найден дом: {building.name}")
             except Building.DoesNotExist:
                 logger.error(f"[LayoutBulkUpload] Дом с ID {building_pk} не найден")
@@ -748,7 +761,7 @@ class LayoutBulkUploadView(APIView):
             logger.info(f"[LayoutBulkUpload] Пользователь: {user.username}")
             
             accessible_buildings = _filter_by_company_scope(
-                user, Building.objects.filter(pk=building_pk), 'project__company', 'BUILDING'
+                user, Building.objects.filter(pk=building_pk, project_id=project_pk), 'project__company', 'BUILDING'
             )
             if not accessible_buildings.exists():
                 logger.error(f"[LayoutBulkUpload] Пользователь {user.username} не имеет доступ к дому {building_pk}")
@@ -779,7 +792,7 @@ class LayoutBulkUploadView(APIView):
                         # Если нет подчёркивания — используем всё имя как название планировки, тип = main
                         layout_name = name_without_ext.strip()
                         image_type = 'main'
-                        logger.debug(f"[LayoutBulkUpload] Нет подчёркивания, используется тип: main")
+                        logger.debug("[LayoutBulkUpload] Нет подчёркивания, используется тип: main")
                     else:
                         # Разделяем на имя планировки и тип
                         last_underscore = name_without_ext.rfind('_')
@@ -889,7 +902,7 @@ class LayoutBulkUploadView(APIView):
                 'details': results
             }, status=status.HTTP_200_OK)
             
-        except TooManyFilesSent as e:
+        except TooManyFilesSent:
             from django.conf import settings as django_settings
 
             limit = getattr(django_settings, 'DATA_UPLOAD_MAX_NUMBER_FILES', None)
@@ -913,6 +926,27 @@ class LayoutBulkUploadView(APIView):
 
 
 # --- Views for Properties ---
+class PropertyListView(ExcelExportMixin, generics.ListAPIView):
+    """
+    Объекты дома с отбором страницы дома.
+
+    Страница дома получает объекты вместе с домом и отбирает их у себя;
+    этот адрес нужен выгрузке (``?export=excel``, apps/realty/exports.py):
+    файл повторяет таблицу с тем же типом, номером и статусом.
+    """
+    permission_classes = [IsAuthenticated, PropertyPermission]
+    serializer_class = PropertyRowSerializer
+    filterset_class = PropertyFilter
+    export_table = PROPERTIES_EXPORT
+
+    def get_queryset(self):
+        queryset = (Property.objects
+                    .filter(building_id=self.kwargs['building_pk'], building__project_id=self.kwargs['project_pk'])
+                    .select_related('building__project')
+                    .order_by('property_type', 'entrance', '-floor', 'unit_number'))
+        return _filter_by_company_scope(self.request.user, queryset, 'building__project__company', 'PROPERTY')
+
+
 class PropertyDetailView(generics.RetrieveUpdateAPIView):
     serializer_class = PropertyDetailSerializer
     permission_classes = [IsAuthenticated, PropertyPermission]
@@ -926,7 +960,9 @@ class PropertyDetailView(generics.RetrieveUpdateAPIView):
         а загрузка прайса переносит цены сама. Без этого объект, который
         снова можно бронировать, продавался бы по цене до подъёма.
         """
+        previous = Property.objects.get(pk=serializer.instance.pk)
         instance = serializer.save()
+        self._log_manual_changes(previous, instance)
         # Два условия, как в массовом переносе цен: статус не из занятых
         # и за объектом нет живой брони или сделки. Одного
         # `property_is_free` мало — он смотрит на брони и сделки, но не на
@@ -935,10 +971,57 @@ class PropertyDetailView(generics.RetrieveUpdateAPIView):
             apply_pending_price(instance, self.request.user,
                                 reason='объект снова доступен для брони')
 
+    def _log_manual_changes(self, previous, instance):
+        """Резерв и комментарий меняют руками: без записи в истории не видно, кто это сделал."""
+        if previous.status != instance.status:
+            log_property(instance, self.request.user,
+                         f'Статус изменён вручную: «{previous.get_status_display()}» → '
+                         f'«{instance.get_status_display()}».')
+        if (previous.description or '') != (instance.description or ''):
+            log_property(instance, self.request.user,
+                         f"Комментарий изменён: «{previous.description or 'пусто'}» → "
+                         f"«{instance.description or 'пусто'}».")
+
     def get_queryset(self):
-        building_pk = self.kwargs['building_pk']
-        queryset = Property.objects.filter(building_id=building_pk)
+        queryset = Property.objects.filter(
+            building_id=self.kwargs['building_pk'],
+            building__project_id=self.kwargs['project_pk'],
+        )
         return _filter_by_company_scope(self.request.user, queryset, 'building__project__company', 'PROPERTY')
+
+
+class PropertyLogPagination(CursorPagination):
+    """
+    Лента истории объекта: порциями по 50, от новых к старым.
+
+    Курсор — по `id` журнала (он растёт вместе со временем записи), поэтому
+    записи, добавленные во время прокрутки, не сдвигают страницы и не
+    дублируются.
+    """
+    page_size = 50
+    ordering = '-id'
+
+
+class PropertyLogListView(generics.ListAPIView):
+    serializer_class = PropertyLogSerializer
+    permission_classes = [IsAuthenticated, PropertyPermission]
+    pagination_class = PropertyLogPagination
+
+    def get_queryset(self):
+        # Как в карточке объекта: объект берём из пути и проверяем по
+        # проекту, зданию и компании
+        properties = _filter_by_company_scope(
+            self.request.user,
+            Property.objects.filter(building_id=self.kwargs['building_pk'],
+                                    building__project_id=self.kwargs['project_pk']),
+            'building__project__company', 'PROPERTY',
+        )
+        # Объекта нет в этом проекте или он недоступен — 404, а не пустая лента
+        if not properties.filter(pk=self.kwargs['pk']).exists():
+            raise NotFound()
+        return (PropertyLog.objects
+                .filter(property_id=self.kwargs['pk'], property__in=properties)
+                .select_related('user'))
 
 
 # --- Views for Layouts ---
@@ -947,15 +1030,15 @@ class LayoutListView(generics.ListCreateAPIView):
     permission_classes = [IsAuthenticated, LayoutPermission]
 
     def get_queryset(self):
-        building_pk = self.kwargs['building_pk']
-        queryset = Layout.objects.filter(building_id=building_pk)
+        queryset = Layout.objects.filter(building_id=self.kwargs['building_pk'],
+                                         building__project_id=self.kwargs['project_pk'])
         return _filter_by_company_scope(self.request.user, queryset, 'building__project__company', 'LAYOUT')
 
     def perform_create(self, serializer):
         # Scope-check: проверяем доступ к зданию
         building_qs = _filter_by_company_scope(
             self.request.user,
-            Building.objects.filter(pk=self.kwargs['building_pk']),
+            Building.objects.filter(pk=self.kwargs['building_pk'], project_id=self.kwargs['project_pk']),
             'project__company',
             'BUILDING',
         )
@@ -971,8 +1054,8 @@ class LayoutDetailView(generics.RetrieveUpdateDestroyAPIView):
     permission_classes = [IsAuthenticated, LayoutPermission]
 
     def get_queryset(self):
-        building_pk = self.kwargs['building_pk']
-        queryset = Layout.objects.filter(building_id=building_pk)
+        queryset = Layout.objects.filter(building_id=self.kwargs['building_pk'],
+                                         building__project_id=self.kwargs['project_pk'])
         return _filter_by_company_scope(self.request.user, queryset, 'building__project__company', 'LAYOUT')
 
 

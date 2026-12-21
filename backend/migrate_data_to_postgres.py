@@ -3,7 +3,6 @@
 Запуск: python migrate_data_to_postgres.py
 """
 import os
-import sys
 import django
 
 # Настройка Django
@@ -13,8 +12,7 @@ os.environ['USE_SQLITE'] = 'True'  # Сначала читаем из SQLite
 django.setup()
 
 import json
-from django.contrib.auth.models import User, Group, Permission
-from django.contrib.contenttypes.models import ContentType
+from django.contrib.auth.models import User, Group
 
 
 def export_from_sqlite():

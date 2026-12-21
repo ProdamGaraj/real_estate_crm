@@ -1,7 +1,31 @@
 // frontend-new/src/theme.ts
 
 import { createTheme, type PaletteMode } from '@mui/material/styles';
+// Ключи MuiPickers* и MuiDataGrid в components темы (MUI X)
+import type {} from '@mui/x-date-pickers/themeAugmentation';
+import type {} from '@mui/x-data-grid/themeAugmentation';
+import { ruRU as pickersRu } from '@mui/x-date-pickers/locales';
 import i18n from './i18n';
+
+// Тексты полей дат на языке интерфейса: подписи теперь всегда на рамке, и в
+// пустом поле виден образец даты — «ДД.ММ.ГГГГ», а не английский «DD.MM.YYYY».
+// Узбекского перевода у MUI X нет — образец и кнопки заданы здесь
+const getPickerLocaleText = () => {
+  const lang = i18n.language.slice(0, 2);
+  if (lang === 'ru') return pickersRu.components.MuiLocalizationProvider.defaultProps.localeText;
+  if (lang === 'uz') {
+    return {
+      fieldDayPlaceholder: () => 'KK',
+      fieldMonthPlaceholder: () => 'OO',
+      fieldYearPlaceholder: (params: { digitAmount: number }) => 'Y'.repeat(params.digitAmount),
+      cancelButtonLabel: 'Bekor qilish',
+      clearButtonLabel: 'Tozalash',
+      okButtonLabel: 'OK',
+      todayButtonLabel: 'Bugun',
+    };
+  }
+  return {};
+};
 
 // Function to get pagination labels based on current language
 const getPaginationLabels = () => {
@@ -71,7 +95,7 @@ const darkPalette = {
   },
   background: {
     default: '#121212',
-    paper: '#1e1e1e',
+    paper: '#1b1b1b',
   },
   text: {
     primary: 'rgba(255, 255, 255, 0.95)',
@@ -112,16 +136,26 @@ export const createAppTheme = (mode: PaletteMode = 'light') => {
         dark: '#1976d2',
       },
     },
+    // Скругления крупнее, кнопки компактнее, заголовки плотнее —
+    // «освежённый» вид 19.12.2026
+    shape: { borderRadius: 10 },
     typography: {
       fontFamily: '"Inter", sans-serif',
       h4: {
         fontWeight: 700,
+        fontSize: '1.6rem',
+        letterSpacing: '-0.02em',
       },
       h5: {
-        fontWeight: 600,
+        fontWeight: 700,
+        letterSpacing: '-0.01em',
       },
       h6: {
         fontWeight: 600,
+      },
+      overline: {
+        fontWeight: 700,
+        letterSpacing: '0.12em',
       },
     },
     components: {
@@ -150,32 +184,69 @@ export const createAppTheme = (mode: PaletteMode = 'light') => {
       MuiPaper: {
         styleOverrides: {
           root: {
-            borderRadius: 8,
-            boxShadow: isDark 
-              ? '0 4px 12px rgba(0, 0, 0, 0.3)' 
-              : '0 4px 12px rgba(0, 0, 0, 0.05)',
+            borderRadius: 14,
             backgroundImage: 'none', // Убираем градиент в тёмной теме
+          },
+          // Карточки — тонкая рамка и лёгкая тень вместо тяжёлой тени
+          elevation1: {
+            boxShadow: isDark ? 'none' : '0 1px 3px rgba(0, 0, 0, 0.06)',
+            border: `1px solid ${isDark ? 'rgba(255, 255, 255, 0.08)' : 'rgba(0, 0, 0, 0.08)'}`,
+          },
+          outlined: {
+            borderColor: isDark ? 'rgba(255, 255, 255, 0.1)' : 'rgba(0, 0, 0, 0.1)',
           },
         },
       },
       MuiCard: {
         styleOverrides: {
           root: {
-            borderRadius: 8,
-            boxShadow: isDark 
-              ? '0 4px 12px rgba(0, 0, 0, 0.3)' 
-              : '0 4px 12px rgba(0, 0, 0, 0.05)',
+            borderRadius: 12,
+            boxShadow: isDark ? 'none' : '0 1px 3px rgba(0, 0, 0, 0.08)',
+            border: `1px solid ${isDark ? 'rgba(255, 255, 255, 0.08)' : 'rgba(0, 0, 0, 0.08)'}`,
             backgroundImage: 'none',
           },
         },
       },
-      // Делаем кнопки чуть мягче
+      // Кнопки компактные и округлые: крупные кнопки занимали полэкрана
+      // в карточках и в панели справа
       MuiButton: {
+        defaultProps: {
+          size: 'small',
+          disableElevation: true,
+        },
         styleOverrides: {
           root: {
-            borderRadius: 8,
+            borderRadius: 999,
             textTransform: 'none',
             fontWeight: 600,
+            whiteSpace: 'nowrap',
+          },
+          sizeSmall: {
+            padding: '4px 14px',
+          },
+          sizeMedium: {
+            padding: '6px 18px',
+          },
+        },
+      },
+      MuiToggleButton: {
+        styleOverrides: {
+          root: {
+            textTransform: 'none',
+            fontWeight: 600,
+          },
+        },
+      },
+      // Вкладки ниже и прокручиваются, если не помещаются (панель справа уже страницы)
+      MuiTabs: {
+        defaultProps: {
+          variant: 'scrollable',
+          scrollButtons: 'auto',
+          allowScrollButtonsMobile: true,
+        },
+        styleOverrides: {
+          root: {
+            minHeight: 42,
           },
         },
       },
@@ -238,15 +309,44 @@ export const createAppTheme = (mode: PaletteMode = 'light') => {
           },
         },
       },
+      // Подпись поля — всегда мелко на верхней рамке, а не внутри поля.
+      // Внутри поля подпись делит место с иконкой календаря или стрелкой
+      // списка и в узком поле обрезалась («Окончание брони п…», «С…» вместо
+      // «Статус»); на рамке она в полтора раза мельче и помещается. Рамка
+      // при этом всегда с вырезом под подпись (notched)
+      MuiInputLabel: {
+        defaultProps: {
+          shrink: true,
+        },
+      },
       MuiOutlinedInput: {
+        defaultProps: {
+          notched: true,
+        },
         styleOverrides: {
           root: {
             borderRadius: 8,
           },
         },
       },
-      // Стили для Select
+      // То же для полей дат (MUI X): у них своя рамка
+      MuiPickersOutlinedInput: {
+        defaultProps: {
+          notched: true,
+        },
+      },
+      MuiLocalizationProvider: {
+        defaultProps: {
+          localeText: getPickerLocaleText(),
+        },
+      },
+      // Стили для Select. displayEmpty: пустой список показывает свой пункт
+      // с пустым значением («Все», «Не важно»), а не пустую рамку — подпись
+      // теперь на рамке, и без этого поле выглядело незаполненным
       MuiSelect: {
+        defaultProps: {
+          displayEmpty: true,
+        },
         styleOverrides: {
           root: {
             borderRadius: 8,
@@ -322,7 +422,7 @@ export const createAppTheme = (mode: PaletteMode = 'light') => {
       MuiDialog: {
         styleOverrides: {
           paper: {
-            borderRadius: 12,
+            borderRadius: 16,
             backgroundImage: 'none',
           },
         },
@@ -340,7 +440,8 @@ export const createAppTheme = (mode: PaletteMode = 'light') => {
       MuiChip: {
         styleOverrides: {
           root: {
-            borderRadius: 6,
+            borderRadius: 999,
+            fontWeight: 600,
           },
         },
       },
@@ -349,7 +450,10 @@ export const createAppTheme = (mode: PaletteMode = 'light') => {
         styleOverrides: {
           root: {
             textTransform: 'none',
-            fontWeight: 500,
+            fontWeight: 600,
+            minHeight: 42,
+            padding: '8px 14px',
+            fontSize: '0.875rem',
           },
         },
       },

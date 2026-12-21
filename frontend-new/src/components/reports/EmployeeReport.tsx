@@ -1,5 +1,5 @@
-import { useState, useMemo, useRef, Fragment } from 'react';
-import { Box, Typography, Paper, Grid, FormControl, InputLabel, Select, MenuItem, Button, Stack, CircularProgress, Alert, TableContainer, Table, TableHead, TableRow, TableCell, TableBody } from '@mui/material';
+import { useState, useMemo, useRef } from 'react';
+import { Typography, Paper, Grid, FormControl, InputLabel, Select, MenuItem, Button, Stack, CircularProgress, Alert, TableContainer, Table, TableHead, TableRow, TableCell, TableBody } from '@mui/material';
 import { useForm, Controller } from 'react-hook-form';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
@@ -11,6 +11,7 @@ import { separatorSx, stickyColumnSx, totalRowSx } from './tableStyles';
 
 const currentYear = new Date().getFullYear();
 const years = Array.from({ length: 10 }, (_, i) => currentYear - 5 + i);
+const quarters = [{ value: 1, label: 'Q1' }, { value: 2, label: 'Q2' }, { value: 3, label: 'Q3' }, { value: 4, label: 'Q4' }];
 
 export default function EmployeeReport() {
     const { t, i18n } = useTranslation();
@@ -36,7 +37,6 @@ export default function EmployeeReport() {
         label: t(`months.${i + 1}`)
     })), [t]);
 
-    const quarters = [{ value: 1, label: 'Q1' }, { value: 2, label: 'Q2' }, { value: 3, label: 'Q3' }, { value: 4, label: 'Q4' }];
     const halfYears = useMemo(() => [
         { value: 1, label: t('pages.reports.h1') }, 
         { value: 2, label: t('pages.reports.h2') }
@@ -112,7 +112,7 @@ export default function EmployeeReport() {
                                 </FormControl>
                             )} />
                         </Grid>
-                        <Grid size={{ xs: 6, sm: 3 }}>
+                        <Grid size={{ xs: 12, sm: 6, md: 3 }}>
                             <Controller name="period_type" control={control} render={({ field }) => (
                                 <FormControl fullWidth size="small">
                                     <InputLabel>{t('pages.reports.period')}</InputLabel>
@@ -122,7 +122,7 @@ export default function EmployeeReport() {
                                 </FormControl>
                             )} />
                         </Grid>
-                        <Grid size={{ xs: 6, sm: 3 }}>
+                        <Grid size={{ xs: 12, sm: 6, md: 3 }}>
                            <Controller name="period_value" control={control} render={({ field }) => (
                                 <FormControl fullWidth size="small" disabled={periodType === 'year'}>
                                     <InputLabel>{t('pages.reports.period_value')}</InputLabel>

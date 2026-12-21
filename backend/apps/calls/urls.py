@@ -3,6 +3,7 @@
 from django.urls import include, path
 from rest_framework.routers import DefaultRouter
 
+from .pbx import PbxCallUploadView, PbxHeartbeatView
 from .views import CallResultViewSet, CallViewSet, TrackingNumberViewSet
 
 router = DefaultRouter()
@@ -11,5 +12,9 @@ router.register(r'call-results', CallResultViewSet, basename='call-result')
 router.register(r'tracking-numbers', TrackingNumberViewSet, basename='tracking-number')
 
 urlpatterns = [
+    # Приём от офисной АТС — до маршрутов роутера: иначе «pbx» разобрался
+    # бы как идентификатор звонка в calls/{pk}/ и упёрся в вход по паролю
+    path('calls/pbx/', PbxCallUploadView.as_view(), name='call-pbx-upload'),
+    path('calls/pbx/heartbeat/', PbxHeartbeatView.as_view(), name='call-pbx-heartbeat'),
     path('', include(router.urls)),
 ]

@@ -103,12 +103,23 @@ export interface BookingFilters {
   property_id?: number | null;
   project_id?: number | null;
   building_id?: number | null;
-  created_by_id?: number | null;
+  /** Один или несколько id через запятую — кружки менеджеров */
+  created_by_id?: number | string | null;
   status?: string;
   live?: boolean;
   created_at_after?: string;
   created_at_before?: string;
+  ends_after?: string;
   ends_before?: string;
+  /** Клиент (имя или телефон) или номер договора брони */
+  search?: string;
+  property_type?: string;
+  /** Взнос: paid — оплачен, unpaid — ждёт оплаты, overdue — просрочен, none — взноса нет */
+  fee_state?: '' | 'paid' | 'unpaid' | 'overdue' | 'none';
+  /** Договор брони оформлен */
+  has_contract?: '' | 'true' | 'false';
+  /** Бронь стала сделкой */
+  has_deal?: '' | 'true' | 'false';
 }
 
 export interface BookingPayload {

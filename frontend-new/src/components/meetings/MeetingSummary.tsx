@@ -25,10 +25,9 @@ import LocalizedDataGrid from '../common/LocalizedDataGrid';
 import LocalizedDateField from '../common/LocalizedDateField';
 import { useForm, Controller } from 'react-hook-form';
 
-type GroupBy = 'executor' | 'project' | 'status';
 
 const KpiCard = ({ title, value, color = 'text.primary', linkTo, isLoading, subtitle }: { title: string; value: number; color?: string, linkTo?: object, isLoading: boolean, subtitle?: string }) => (
-    <Card sx={{ height: '100%', textDecoration: 'none' }} component={RouterLink} to="/meetings" state={linkTo}>
+    <Card sx={{ height: '100%', display: 'block', textDecoration: 'none' }} component={RouterLink} to="/meetings" state={linkTo}>
         <CardContent sx={{ display: 'flex', flexDirection: 'column', justifyContent: 'center', height: '100%', textAlign: 'center' }}>
             <Typography color="text.secondary">{title}</Typography>
             <Typography variant="h3" component="div" color={color}>
@@ -58,9 +57,9 @@ export default function MeetingSummary() {
 
     useDebouncedWatch(watch, (value) => {
         const cleanedFilters = Object.fromEntries(
-            Object.entries(value).filter(([_, v]) => v !== '' && v !== null)
+            Object.entries(value).filter(([, v]) => v !== '' && v !== null)
         );
-        setFilters(cleanedFilters as MeetingSummaryFilters);
+        setFilters(cleanedFilters as unknown as MeetingSummaryFilters);
     }, 300);
 
     const { data, isLoading, isError } = useQuery({
@@ -85,9 +84,12 @@ export default function MeetingSummary() {
     const columns: GridColDef[] = [
         { field: groupBy === 'executor' ? 'Executor' : (groupBy === 'project' ? 'Project' : 'Status'), headerName: getGroupByHeaderName(), flex: 1 },
         { field: 'Total Meetings', headerName: t('pages.meetings.total_meetings'), flex: 1 },
-        { field: 'New Meetings', headerName: t('pages.meetings.new_meetings'), flex: 1, hide: groupBy === 'status' },
-        { field: 'Completed Meetings', headerName: t('pages.meetings.completed_meetings'), flex: 1, hide: groupBy === 'status' },
-        { field: 'Cancelled Meetings', headerName: t('pages.meetings.cancelled_meetings'), flex: 1, hide: groupBy === 'status' },
+        // Для группировки по статусу эти три столбца не нужны
+        ...(groupBy === 'status' ? [] : [
+            { field: 'New Meetings', headerName: t('pages.meetings.new_meetings'), flex: 1 },
+            { field: 'Completed Meetings', headerName: t('pages.meetings.completed_meetings'), flex: 1 },
+            { field: 'Cancelled Meetings', headerName: t('pages.meetings.cancelled_meetings'), flex: 1 },
+        ]),
     ];
 
     const handleDownload = () => {
@@ -117,7 +119,7 @@ export default function MeetingSummary() {
                                     )}
                                 />
                             </Grid>
-                            <Grid size={{ xs: 6, sm: 4 }}>
+                            <Grid size={{ xs: 12, sm: 4 }}>
                                 <Controller name="planned_date_after" control={control} render={({ field }) => (
                                     <LocalizedDateField
                                         label={t('pages.meetings.plan_from')}
@@ -128,7 +130,7 @@ export default function MeetingSummary() {
                                     />
                                 )}/>
                             </Grid>
-                            <Grid size={{ xs: 6, sm: 4 }}>
+                            <Grid size={{ xs: 12, sm: 4 }}>
                                 <Controller name="planned_date_before" control={control} render={({ field }) => (
                                     <LocalizedDateField
                                         label={t('pages.meetings.plan_to')}
@@ -139,7 +141,7 @@ export default function MeetingSummary() {
                                     />
                                 )}/>
                             </Grid>
-                            <Grid size={{ xs: 6, sm: 4 }}>
+                            <Grid size={{ xs: 12, sm: 4 }}>
                                 <Controller name="actual_date_after" control={control} render={({ field }) => (
                                     <LocalizedDateField
                                         label={t('pages.meetings.actual_from')}
@@ -150,7 +152,7 @@ export default function MeetingSummary() {
                                     />
                                 )}/>
                             </Grid>
-                             <Grid size={{ xs: 6, sm: 4 }}>
+                             <Grid size={{ xs: 12, sm: 4 }}>
                                 <Controller name="actual_date_before" control={control} render={({ field }) => (
                                     <LocalizedDateField
                                         label={t('pages.meetings.actual_to')}

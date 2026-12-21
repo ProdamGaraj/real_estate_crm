@@ -4,7 +4,6 @@
 docker exec -it crm_backend_dev python import_data_from_sqlite.py
 """
 import os
-import sys
 import json
 import django
 

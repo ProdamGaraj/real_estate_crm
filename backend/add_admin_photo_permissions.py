@@ -74,7 +74,7 @@ def setup_permissions():
             admin_role.permissions.add(perm)
             print(f"      ➕ Добавлено роли {admin_role.code}")
         else:
-            print(f"      ✓ У роли уже есть")
+            print("      ✓ У роли уже есть")
 
     print(f"\n✅ Настройка завершена! Роль {admin_role.code} обновлена.")
 

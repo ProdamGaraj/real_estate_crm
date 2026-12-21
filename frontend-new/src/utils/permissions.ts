@@ -42,9 +42,10 @@ export type ResourceType =
 export type CrudActionType = 'VIEW' | 'ADD' | 'EDIT' | 'DELETE';
 
 /**
- * Расширенные действия (только для TASK)
+ * Действия сверх четырёх основных; у каких разделов какие — RESOURCE_EXTRAS
+ * в permissionHierarchyV2.ts
  */
-export type ExtendedActionType = 'EXPORT' | 'IMPORT' | 'APPROVE' | 'ASSIGN' | 'EDIT_IN_PROGRESS' | 'REOPEN' | 'FORCE_EDIT' | 'DELETE_LOG';
+export type ExtendedActionType = 'EXPORT' | 'IMPORT' | 'APPROVE' | 'ASSIGN' | 'EDIT_IN_PROGRESS' | 'REOPEN' | 'FORCE_EDIT' | 'DELETE_LOG' | 'SEARCH' | 'CANCEL';
 
 /**
  * Все типы действий в системе (синхронизировано с backend Permission.Action)

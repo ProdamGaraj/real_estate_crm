@@ -1,30 +1,31 @@
 from rest_framework import generics
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
-from django.db.models import Q, Count, Case, When, BooleanField, Sum
+from django.db.models import Q, Count, Case, When, BooleanField
 from .models import Booking, Deal
 from apps.realty.models import Property, Discount
 from apps.realty.services import log_property
 from .serializers import DealCreateSerializer, DealDetailSerializer, DealListSerializer
 from apps.realty.serializers import DiscountListSerializer
-from rest_framework import generics, status
-from apps.realty.models import Property
-from .models import Deal, DealLog
+from rest_framework import status
+from .models import DealLog
 from rest_framework.views import APIView
 from rest_framework.parsers import MultiPartParser
-from rest_framework import serializers
 from .booking import (
     BookingError, attach_booking_to_deal, cancel_booking_of_deal, cancel_queue, resettle_property,
 )
 from .occupancy import company_of_property, property_holder
 from .filters import DealFilter
+from .exports import DEALS_EXPORT
+from apps.table_export import ExcelExportMixin
+from apps.people_filter import PeopleOptionsMixin
 from real_estate_project.uploads import upload_error
 from apps.finances.models import Payment
 from apps.finances.currency import RateUnavailable, company_base_currency, cross_rate, money, stored_rate
 from apps.finances.services import cancel_unpaid_payments
 import pandas as pd
 
-from apps.common import excel_ready
+from apps.common import excel_ready, local_stamp
 from django.http import HttpResponse
 from decimal import Decimal
 
@@ -32,7 +33,6 @@ import os
 
 from django.db import transaction
 from django.utils import timezone
-from apps.realty.views import _filter_by_company_scope
 from apps.realty.discounts import available_discounts
 from permissions.permissions import DealPermission, ReportPermission, DiscountPermission
 from permissions.backends import get_filtered_queryset, can_user_perform_action
@@ -160,9 +160,13 @@ class DealSummaryView(APIView):
         return Response(response_data)
 
 
-class DealListView(generics.ListCreateAPIView):
+class DealListView(PeopleOptionsMixin, ExcelExportMixin, generics.ListCreateAPIView):
     permission_classes = [IsAuthenticated, DealPermission]
     filterset_class = DealFilter
+    # ?export=excel — список с теми же фильтрами файлом (apps/deals/exports.py)
+    export_table = DEALS_EXPORT
+    # ?people=options — кружки менеджеров (apps/people_filter.py)
+    people_field = 'created_by'
 
     def get_serializer_class(self):
         if self.request.method == 'POST':
@@ -225,7 +229,7 @@ class DealListView(generics.ListCreateAPIView):
                         )
                     if booking.is_expired_by_date:
                         raise PropertyUnavailable(
-                            f"Срок брони истёк {booking.end_date:%d.%m.%Y %H:%M}. "
+                            f"Срок брони истёк {local_stamp(booking.end_date)}. "
                             f"Продлите бронь или оформите новую."
                         )
                     if booking.client_id != serializer.validated_data['client'].pk:
@@ -319,7 +323,7 @@ class DealListView(generics.ListCreateAPIView):
         try:
             rate = cross_rate(catalog_currency, deal_currency, timezone.localdate(), company)
         except RateUnavailable as error:
-            raise PropertyUnavailable(str(error))
+            raise PropertyUnavailable(str(error)) from error
 
         deal = serializer.save(
             created_by=self.request.user,
@@ -365,10 +369,14 @@ class DealListView(generics.ListCreateAPIView):
                 user=self.request.user,
                 action=(
                     f"Сделка оформлена по брони №{booking.id} от "
-                    f"{booking.start_date:%d.%m.%Y}: цена брони {booking.price} "
+                    f"{local_stamp(booking.start_date, '%d.%m.%Y')}: цена брони {booking.price} "
                     f"{booking.currency} зафиксирована как цена сделки."
                 )
             )
+
+        # Заявка клиента переходит на этап «Купил»
+        from apps.crm.funnel import on_deal_changed
+        on_deal_changed(deal, user=self.request.user)
 
 
 class DealCancelOrTerminatePermission(DealPermission):
@@ -379,11 +387,23 @@ class DealCancelOrTerminatePermission(DealPermission):
         return super()._get_action_from_method(method)
 
 
+class DealCancelPermission(DealPermission):
+    """
+    Отмена и расторжение — своё право, отдельное от правки договора.
+
+    Заказчик: договор менеджер меняет, а расторгает только руководитель.
+    """
+    def _get_action_from_method(self, method):
+        if method == 'POST':
+            return 'CANCEL'
+        return super()._get_action_from_method(method)
+
+
 class DealCancelOrTerminateView(APIView):
     """
     View для отмены или расторжения сделки.
     """
-    permission_classes = [IsAuthenticated, DealCancelOrTerminatePermission]
+    permission_classes = [IsAuthenticated, DealCancelPermission]
     parser_classes = [MultiPartParser]  # Для загрузки файлов
 
     def post(self, request, deal_pk, *args, **kwargs):
@@ -393,7 +413,7 @@ class DealCancelOrTerminateView(APIView):
             return Response({"error": "Сделка не найдена."}, status=status.HTTP_404_NOT_FOUND)
 
         # Проверяем что пользователь имеет доступ к этой сделке (scope-фильтрация)
-        if not can_user_perform_action(request.user, 'EDIT', 'DEAL', obj=deal):
+        if not can_user_perform_action(request.user, 'CANCEL', 'DEAL', obj=deal):
             return Response({"error": "У вас нет доступа к этой сделке."}, status=status.HTTP_403_FORBIDDEN)
 
         # Проверка, что сделка еще не в финальном статусе (отменена или расторгнута)
@@ -509,12 +529,14 @@ class DealCancelOrTerminateView(APIView):
         отменили или расторгли, закрытая заявка осталась бы в воронке как
         успешная — конверсия считалась бы по несостоявшейся продаже.
         """
+        from apps.crm import funnel
         from apps.crm.models import Application, ApplicationLog
 
         application = deal.application
         if application is None or application.is_deleted:
             return
-        if application.status != Application.ApplicationStatusChoices.CLOSED_WON:
+        # «Купил» заявка получает при оформлении сделки (apps/crm/funnel.py)
+        if application.status not in (Application.ApplicationStatusChoices.CLOSED_WON, funnel.BOUGHT):
             return
 
         application.status = Application.ApplicationStatusChoices.IN_PROGRESS

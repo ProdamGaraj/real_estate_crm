@@ -177,7 +177,7 @@ class Command(BaseCommand):
         try:
             import openpyxl
         except ImportError:
-            raise CommandError('Нужен пакет openpyxl: pip install openpyxl')
+            raise CommandError('Нужен пакет openpyxl: pip install openpyxl') from None
 
         self.apply = options['apply']
         self.keep_paid = options['keep_paid']
@@ -189,7 +189,7 @@ class Command(BaseCommand):
             try:
                 self.second_payment_date = date.fromisoformat(options['second_payment_date'])
             except ValueError:
-                raise CommandError('Срок второго платежа нужен в виде ГГГГ-ММ-ДД')
+                raise CommandError('Срок второго платежа нужен в виде ГГГГ-ММ-ДД') from None
         self.renames = {}
         for pair in options['rename'].split(','):
             if pair.strip():
@@ -382,7 +382,7 @@ class Command(BaseCommand):
         """
         left = received
         result = []
-        for amount, due_date in zip(amounts, dates):
+        for amount, due_date in zip(amounts, dates, strict=False):
             if left <= 0:
                 result.append((amount, due_date))
             elif left >= amount:
@@ -469,7 +469,7 @@ class Command(BaseCommand):
 
                 defaults = self._defaults(deal, existing, payment_type)
                 writable = plan['writable']
-                for index, (amount, due_date) in enumerate(zip(amounts, dates)):
+                for index, (amount, due_date) in enumerate(zip(amounts, dates, strict=False)):
                     if index < len(writable):
                         payment = writable[index]
                         payment.amount = amount
@@ -566,7 +566,7 @@ class Command(BaseCommand):
         if self.relettered:
             self.stdout.write(
                 f'  из них сопоставлено с поправкой на латиницу: {len(self.relettered)}')
-            for row, deal, unit in self.relettered[:5]:
+            for row, _deal, unit in self.relettered[:5]:
                 self.stdout.write(f'    {row.contract_number}: в файле {row.unit_number}, '
                                   f'в базе {unit} — тот же объект')
             if len(self.relettered) > 5:
@@ -581,7 +581,7 @@ class Command(BaseCommand):
         if self.forced:
             self.stdout.write(self.style.WARNING(
                 f'  принято по --force-unit, несмотря на разные помещения: {len(self.forced)}'))
-            for row, deal, unit in self.forced:
+            for row, _deal, unit in self.forced:
                 self.stdout.write(f'    {row.contract_number}: в файле {row.unit_number}, '
                                   f'в базе {unit}')
         if self.booking_fees:

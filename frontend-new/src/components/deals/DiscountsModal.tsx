@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { getAvailableDiscounts } from '../../api/deals';
-import { discountFitsPlan, type Discount } from '../../api/discounts';
+import { discountFitsPlan } from '../../api/discounts';
 import {
   Dialog, DialogTitle, DialogContent, DialogActions, Button, List, ListItem, ListItemButton,
   ListItemText, Checkbox, CircularProgress, Alert, FormControlLabel, Switch

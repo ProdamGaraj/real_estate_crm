@@ -6,7 +6,7 @@ from rest_framework import status
 from rest_framework.parsers import MultiPartParser
 from rest_framework.decorators import api_view, permission_classes
 from django.http import HttpResponse
-from django.db.models import Sum, Count, Q
+from django.db.models import Sum
 from datetime import datetime, timedelta
 import pandas as pd
 
@@ -23,7 +23,7 @@ from apps.finances.models import Payment
 from apps.realty.models import Project
 from django.contrib.auth.models import User
 from permissions.permissions import ReportPermission, PlanPermission
-from permissions.backends import get_filtered_queryset, get_user_max_scope, can_user_perform_action
+from permissions.backends import get_filtered_queryset, get_user_max_scope
 from real_estate_project.import_errors import import_error_message
 
 logger = logging.getLogger(__name__)
@@ -289,7 +289,6 @@ class EmployeePlanFactReportView(APIView):
 
         employees = active_crm_employees()
         # Фильтруем сотрудников по scope пользователя
-        from permissions.models import UserProfile
         if not (request.user.is_superuser or (hasattr(request.user, 'profile') and request.user.profile.is_system_admin)):
             profile = getattr(request.user, 'profile', None)
             if profile and profile.company:

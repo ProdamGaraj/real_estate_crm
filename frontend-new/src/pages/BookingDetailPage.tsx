@@ -17,6 +17,7 @@ import { extractApiError } from '../utils/apiError';
 import { useAuthStore } from '../store/authStore';
 import { hasPermission } from '../utils/permissions';
 import BookingDocumentGeneration from '../components/deals/BookingDocumentGeneration';
+import LinkedTasks from '../components/tasks/LinkedTasks';
 
 /**
  * Карточка брони.
@@ -249,6 +250,10 @@ export default function BookingDetailPage() {
               <BookingDocumentGeneration bookingId={booking.id} disabled={!live} />
             </Box>
           </Paper>
+          {/* Задачи по брони: созвониться, напомнить о взносе, подготовить договор */}
+          <Box sx={{ mt: 2 }}>
+            <LinkedTasks filter={{ booking: booking.id }} label={`${t('task_link.booking')} №${booking.id}`} />
+          </Box>
         </Grid>
 
         <Grid size={{ xs: 12 }}>

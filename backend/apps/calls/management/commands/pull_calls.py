@@ -34,14 +34,15 @@ from django.core.management.base import BaseCommand
 from django.db import IntegrityError, transaction
 from django.utils import timezone
 
-from apps.calls.models import Call, CallRecording, CallSyncState, TrackingNumber
+from apps.calls.linking import find_client, find_tracking_number
+from apps.calls.models import Call, CallRecording, CallSyncState
 from apps.calls.providers.moizvonki import (
     USER_AGENT,
     MoizvonkiClient,
     MoizvonkiError,
     parse_call,
 )
-from apps.crm.phones import normalize_phone, phone_search_variants
+from apps.crm.phones import normalize_phone
 
 PROVIDER = 'moizvonki'
 # Больше этого файл записи разговора быть не может даже у часовой беседы.
@@ -184,7 +185,7 @@ class Command(BaseCommand):
             return False
 
         company_phone = normalize_phone(parsed['company_phone'])
-        tracking = self._find_tracking_number(company_phone, parsed['device_id'])
+        tracking = find_tracking_number(company_phone, parsed['device_id'])
         user = tracking.user if tracking else None
         profile = getattr(user, 'profile', None)
 
@@ -207,7 +208,7 @@ class Command(BaseCommand):
                 # должен уносить его прошлые разговоры в другой отдел
                 company=getattr(profile, 'company', None) or (tracking.company if tracking else None),
                 department=getattr(profile, 'department', None),
-                client=self._find_client(parsed['client_phone']),
+                client=find_client(parsed['client_phone']),
             )
         except IntegrityError:
             # Второй экземпляр загрузчика успел раньше — это нормально
@@ -222,60 +223,6 @@ class Command(BaseCommand):
             )
 
         return True
-
-    @staticmethod
-    def _find_tracking_number(company_phone, device_id):
-        """
-        Чей это аппарат.
-
-        Сначала по идентификатору устройства — он точнее: номер в выгрузке
-        может быть записан иначе или вовсе отсутствовать. Затем по номеру.
-        """
-        if device_id:
-            found = TrackingNumber.objects.filter(
-                external_id=device_id, is_active=True
-            ).select_related('user', 'user__profile', 'company').first()
-            if found:
-                return found
-        if company_phone:
-            return TrackingNumber.objects.filter(
-                number=company_phone, is_active=True
-            ).select_related('user', 'user__profile', 'company').first()
-        return None
-
-    @staticmethod
-    def _find_client(client_phone):
-        """
-        Клиент по номеру, если он один.
-
-        Если номер нашёлся у нескольких карточек, не привязываем ни к
-        какой: ошибочная привязка разговора к чужому клиенту хуже, чем её
-        отсутствие — менеджер поправит вручную, а неверную связь никто не
-        заметит.
-        """
-        from apps.crm.models import ClientPhoneNumber
-
-        variants = phone_search_variants(client_phone)
-        if not variants:
-            return None
-
-        from django.db.models import Q
-
-        condition = Q()
-        for variant in variants:
-            condition |= Q(phone_number__contains=variant)
-
-        client_ids = list(
-            ClientPhoneNumber.objects.filter(condition)
-            .values_list('client_id', flat=True)
-            .distinct()[:2]
-        )
-        if len(client_ids) != 1:
-            return None
-
-        from apps.crm.models import Client
-
-        return Client.objects.filter(pk=client_ids[0]).first()
 
     # ------------------------------------------------------------------
 

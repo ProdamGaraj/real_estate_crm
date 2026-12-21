@@ -35,6 +35,24 @@ export interface Task {
   time_spent: number;
   comments_count: number;
   subtasks_count: number;
+  /** Карточка задачи: заявка и её клиент */
+  application: number | null;
+  client: number | null;
+  client_name: string | null;
+  deal?: number | null;
+  booking?: number | null;
+  meeting?: number | null;
+  payment?: number | null;
+  /** Всё, к чему привязана задача, с подписями и адресами карточек */
+  links?: TaskLink[];
+}
+
+/** Связь задачи с карточкой: заявка, сделка, бронь, встреча, платёж, клиент */
+export interface TaskLink {
+  kind: 'application' | 'deal' | 'booking' | 'meeting' | 'payment' | 'client';
+  id: number;
+  label: string;
+  url: string;
 }
 
 export interface TaskListItem {
@@ -51,6 +69,14 @@ export interface TaskListItem {
   company_name: string;
   department_name: string | null;
   tags: string;
+  application?: number | null;
+  client?: number | null;
+  client_name?: string | null;
+  deal?: number | null;
+  booking?: number | null;
+  meeting?: number | null;
+  payment?: number | null;
+  links?: TaskLink[];
 }
 
 export interface TaskComment {
@@ -68,8 +94,8 @@ export interface TaskLog {
   task: number;
   user: User | null;
   action: string;
-  old_value: any;
-  new_value: any;
+  old_value: unknown;
+  new_value: unknown;
   created_at: string;
 }
 
@@ -77,7 +103,8 @@ export interface TaskFilters {
   status?: string[];
   priority?: string[];
   creator?: number;
-  assignee?: number;
+  /** Один или несколько id через запятую — кружки исполнителей */
+  assignee?: number | string;
   company?: number;
   department?: number;
   tags?: string;
@@ -93,6 +120,16 @@ export interface TaskFilters {
   is_overdue?: boolean;
   parent_task?: number;
   has_parent?: boolean;
+  /** Задачи карточки: заявки или клиента (у клиента — и по его заявкам) */
+  application?: number;
+  client?: number;
+  /** Задачи карточки сделки, брони, встречи или платежа */
+  deal?: number;
+  booking?: number;
+  meeting?: number;
+  payment?: number;
+  /** Только незакрытые */
+  is_open?: boolean;
 }
 
 export interface TaskPayload {
@@ -105,6 +142,13 @@ export interface TaskPayload {
   tags?: string;
   watcher_ids?: number[];
   parent_task?: number;
+  /** Задача по заявке (сделке, брони, встрече, платежу): клиента сервер возьмёт из неё */
+  application?: number | null;
+  client?: number | null;
+  deal?: number | null;
+  booking?: number | null;
+  meeting?: number | null;
+  payment?: number | null;
 }
 
 export interface TaskUpdatePayload {
@@ -118,6 +162,8 @@ export interface TaskUpdatePayload {
   actual_hours?: number;
   tags?: string;
   watcher_ids?: number[];
+  application?: number | null;
+  client?: number | null;
 }
 
 export interface KanbanColumn {
@@ -142,7 +188,7 @@ export interface TaskStats {
  * Получить список задач с фильтрами
  */
 export const getTasks = async (filters: TaskFilters = {}): Promise<TaskListItem[]> => {
-  const params: any = {};
+  const params: Record<string, unknown> = {};
   
   if (filters.status && filters.status.length > 0) {
     params.status = filters.status.join(',');
@@ -220,7 +266,7 @@ export const getOverdueTasks = async (): Promise<TaskListItem[]> => {
  * Получить данные для канбан-доски
  */
 export const getKanbanData = async (filters: TaskFilters = {}): Promise<KanbanColumn[]> => {
-  const params: any = {};
+  const params: Record<string, unknown> = {};
   Object.entries(filters).forEach(([key, value]) => {
     if (value !== undefined && value !== null && value !== '') {
       params[key] = value;
@@ -234,8 +280,12 @@ export const getKanbanData = async (filters: TaskFilters = {}): Promise<KanbanCo
 /**
  * Получить данные для календаря
  */
-export const getCalendarData = async (year?: number, month?: number): Promise<TaskListItem[]> => {
-  const params: any = {};
+export const getCalendarData = async (year?: number, month?: number, filters: TaskFilters = {}): Promise<TaskListItem[]> => {
+  // Фильтры страницы задач раньше сюда не передавались: календарь всегда
+  // показывал все задачи, что бы ни было выбрано в фильтре
+  const params: Record<string, unknown> = Object.fromEntries(
+    Object.entries(filters).filter(([, value]) => value !== undefined && value !== null && value !== ''),
+  );
   if (year) params.year = year;
   if (month) params.month = month;
   
@@ -264,8 +314,8 @@ export const completeTask = async (id: number, actual_hours?: number): Promise<T
 /**
  * Отменить задачу
  */
-export const cancelTask = async (id: number): Promise<Task> => {
-  const response = await apiClient.post(`/tasks/${id}/cancel/`);
+export const cancelTask = async (id: number, reason?: string): Promise<Task> => {
+  const response = await apiClient.post(`/tasks/${id}/cancel/`, reason ? { reason } : {});
   return response.data;
 };
 

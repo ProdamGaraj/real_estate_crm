@@ -11,6 +11,7 @@ import {
 } from '@mui/material';
 import { useMutation } from '@tanstack/react-query';
 import { createCompany, updateCompany, type Company } from '../../api/permissions';
+import { extractApiError } from '../../utils/apiError';
 import { useState } from 'react';
 
 interface CompanyFormProps {
@@ -55,13 +56,8 @@ export default function CompanyForm({ company, onSuccess, onCancel }: CompanyFor
       setErrorMsg(null);
       onSuccess();
     },
-    onError: (error: any) => {
-      const message =
-        error.response?.data?.detail ||
-        error.response?.data?.message ||
-        error.message ||
-        t('errors.unknown_error');
-      setErrorMsg(message);
+    onError: (error: unknown) => {
+      setErrorMsg(extractApiError(error, t('errors.unknown_error')));
     },
   });
 

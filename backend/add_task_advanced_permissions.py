@@ -95,7 +95,7 @@ def add_task_advanced_permissions():
         )
         for perm in manager_perms:
             manager_role.permissions.add(perm)
-        print(f"✓ Добавлены разрешения для роли Менеджер")
+        print("✓ Добавлены разрешения для роли Менеджер")
     
     # Старший менеджер - компания
     senior_manager_role = Role.objects.filter(name='Старший менеджер').first()
@@ -107,7 +107,7 @@ def add_task_advanced_permissions():
         )
         for perm in senior_perms:
             senior_manager_role.permissions.add(perm)
-        print(f"✓ Добавлены разрешения для роли Старший менеджер")
+        print("✓ Добавлены разрешения для роли Старший менеджер")
     
     # Директор и Администратор - все права
     for role_name in ['Директор', 'Администратор']:

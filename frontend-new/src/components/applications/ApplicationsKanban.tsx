@@ -1,335 +1,152 @@
 // src/components/applications/ApplicationsKanban.tsx
-import { useMemo, useState } from 'react';
+//
+// Доска заявок на общей доске (KanbanBoard) — так же устроена и доска задач.
+//
+// * Статус меняется перетаскиванием карточки в другую колонку (и через меню
+//   «⋮» — на телефоне перетаскивать неудобно). Смена статуса попадает в
+//   журнал заявки на сервере.
+// * На карточке — ближайшая задача: «Нет задач» и просроченные красным,
+//   «Сегодня» оранжевым. Заявки, о которых забыли, видно сразу.
+// * Кружки сверху — фильтр по менеджерам, «Быстрое добавление» вверху
+//   колонки «Новая» — имя и телефон.
+// * Щелчок по карточке открывает её панелью справа, доска остаётся на месте.
+// * У этапа есть обязательные поля: чего не хватает, спрашивает окно
+//   (useStageChange), а метка на карточке показывает недозаполненные заявки.
+// * Чужая заявка, найденная поиском, — с замком: видно, кто её ведёт.
+
+import { useState } from 'react';
 import {
-  Box, Paper, Typography, Card, CardContent, CardActionArea,
-  Chip, Stack, Skeleton, Alert, IconButton, Menu, MenuItem, ListItemIcon, ListItemText,
-  Snackbar, Dialog, DialogTitle, DialogContent, DialogActions, Button, Autocomplete, TextField
+  Alert, Box, Button, Chip, Divider, ListItemIcon, ListItemText, MenuItem, Paper, Skeleton, Snackbar, Stack,
+  TextField, Tooltip, Typography,
 } from '@mui/material';
-import { useNavigate } from 'react-router-dom';
+import AddIcon from '@mui/icons-material/Add';
+import CircleIcon from '@mui/icons-material/Circle';
+import LockIcon from '@mui/icons-material/LockOutlined';
+import SwapHorizIcon from '@mui/icons-material/SwapHoriz';
+import { useMatch, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { getApplicationStatuses, type ApplicationStatus } from '../../api/settings';
-import { updateApplication, getRejectionReasons, type Application } from '../../api/applications';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { getApplicationStatuses } from '../../api/settings';
+import { quickAddApplication, type Application } from '../../api/applications';
 import { applicationSourceLabel } from '../../utils/translations';
 import { extractApiError } from '../../utils/apiError';
-import PersonIcon from '@mui/icons-material/Person';
-import SourceIcon from '@mui/icons-material/Campaign';
-import AccessTimeIcon from '@mui/icons-material/AccessTime';
-import MoreVertIcon from '@mui/icons-material/MoreVert';
-import CircleIcon from '@mui/icons-material/Circle';
+import { getDateLocale } from '../../utils/dateLocale';
+import { useAuthStore } from '../../store/authStore';
+import { hasPermission } from '../../utils/permissions';
+import { useDeadlineLabel } from '../../hooks/useDeadlineLabel';
+import KanbanBoard from '../common/KanbanBoard';
+import KanbanCard from '../common/KanbanCard';
+import { missingFields, useLeadOptions } from '../../hooks/useLeadOptions';
+import TransferDialog from './TransferDialog';
+import { useStageChange } from './useStageChange';
+
+const CHIP = { height: 20, fontSize: '0.7rem', '& .MuiChip-icon': { fontSize: '0.8rem' } };
 
 interface ApplicationsKanbanProps {
   applications: Application[];
   isLoading?: boolean;
+  /** Идёт поиск: пустые колонки прячутся, иначе найденное могло остаться за краем экрана */
+  searching?: boolean;
 }
 
-// Карточка заявки
-function ApplicationCard({ 
-  application, 
-  statuses,
-  onStatusChange 
-}: { 
-  application: Application;
-  statuses: ApplicationStatus[];
-  onStatusChange: (appId: number, newStatus: string) => void;
-}) {
-  const navigate = useNavigate();
-  const { t, i18n } = useTranslation();
-  const [anchorEl, setAnchorEl] = useState<null | HTMLElement>(null);
 
-  const formattedDate = new Date(application.created_at).toLocaleDateString(
-    i18n.language === 'ru' ? 'ru-RU' : i18n.language === 'uz' ? 'uz-UZ' : 'en-US',
-    { day: '2-digit', month: 'short', year: 'numeric' }
-  );
-
-  const handleMenuOpen = (e: React.MouseEvent<HTMLElement>) => {
-    e.stopPropagation();
-    setAnchorEl(e.currentTarget);
-  };
-
-  const handleMenuClose = () => {
-    setAnchorEl(null);
-  };
-
-  const handleStatusSelect = (statusCode: string) => {
-    onStatusChange(application.id, statusCode);
-    handleMenuClose();
-  };
-
-  // Фильтруем статусы - исключаем текущий
-  const availableStatuses = statuses.filter(s => s.code !== application.status && s.is_active);
-
-  return (
-    <Card 
-      sx={{ 
-        mb: 1.5,
-        '&:hover': { 
-          boxShadow: 3,
-          transform: 'translateY(-2px)',
-          transition: 'all 0.2s ease-in-out'
-        }
-      }}
-    >
-      <CardContent sx={{ p: 1.5, '&:last-child': { pb: 1.5 } }}>
-        <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', mb: 1 }}>
-          <Typography 
-            variant="subtitle2" 
-            color="primary" 
-            sx={{ cursor: 'pointer' }}
-            onClick={() => navigate(`/applications/${application.id}`)}
-          >
-            #{application.id}
-          </Typography>
-          <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
-            <Chip 
-              label={applicationSourceLabel(application)} 
-              size="small" 
-              variant="outlined"
-              sx={{ height: 20, fontSize: '0.7rem' }}
-            />
-            <IconButton size="small" onClick={handleMenuOpen} sx={{ ml: 0.5, p: 0.25 }}>
-              <MoreVertIcon fontSize="small" />
-            </IconButton>
-          </Box>
-        </Box>
-        
-        <Stack spacing={0.5} onClick={() => navigate(`/applications/${application.id}`)} sx={{ cursor: 'pointer' }}>
-          <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
-            <PersonIcon sx={{ fontSize: 14, color: 'text.secondary' }} />
-            <Typography variant="body2" noWrap title={application.client}>
-              {application.client || t('common.no_client')}
-            </Typography>
-          </Box>
-          
-          {application.created_by && (
-            <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
-              <SourceIcon sx={{ fontSize: 14, color: 'text.secondary' }} />
-              <Typography variant="caption" color="text.secondary" noWrap>
-                {application.created_by}
-              </Typography>
-            </Box>
-          )}
-          
-          <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
-            <AccessTimeIcon sx={{ fontSize: 14, color: 'text.secondary' }} />
-            <Typography variant="caption" color="text.secondary">
-              {formattedDate}
-            </Typography>
-          </Box>
-        </Stack>
-
-        {/* Меню смены статуса */}
-        <Menu
-          anchorEl={anchorEl}
-          open={Boolean(anchorEl)}
-          onClose={handleMenuClose}
-          anchorOrigin={{ vertical: 'bottom', horizontal: 'right' }}
-          transformOrigin={{ vertical: 'top', horizontal: 'right' }}
-        >
-          <Typography variant="caption" color="text.secondary" sx={{ px: 2, py: 0.5, display: 'block' }}>
-            {t('pages.applications.kanban.change_status')}
-          </Typography>
-          {availableStatuses.map((status) => (
-            <MenuItem key={status.id} onClick={() => handleStatusSelect(status.code)}>
-              <ListItemIcon>
-                <CircleIcon sx={{ color: status.color, fontSize: 16 }} />
-              </ListItemIcon>
-              <ListItemText>{status.name}</ListItemText>
-            </MenuItem>
-          ))}
-        </Menu>
-      </CardContent>
-    </Card>
-  );
-}
-
-// Колонка Kanban
-function KanbanColumn({ 
-  status, 
-  applications,
-  statuses,
-  onStatusChange
-}: { 
-  status: ApplicationStatus;
-  applications: Application[];
-  statuses: ApplicationStatus[];
-  onStatusChange: (appId: number, newStatus: string) => void;
-}) {
+function QuickAdd({ onDone }: { onDone: (message: string, severity: 'success' | 'error') => void }) {
   const { t } = useTranslation();
-  
+  const queryClient = useQueryClient();
+  const [open, setOpen] = useState(false);
+  const [name, setName] = useState('');
+  const [phone, setPhone] = useState('');
+
+  const mutation = useMutation({
+    mutationFn: () => quickAddApplication({ full_name: name.trim(), phone_number: phone.trim() }),
+    onSuccess: (result) => {
+      queryClient.invalidateQueries({ queryKey: ['applications'] });
+      setName('');
+      setPhone('');
+      setOpen(false);
+      onDone(result.duplicate ? t('kanban.quick_duplicate', { id: result.id }) : t('kanban.quick_created', { id: result.id }), 'success');
+    },
+    onError: (error: unknown) => onDone(extractApiError(error, t('kanban.quick_error')), 'error'),
+  });
+
+  if (!open) {
+    return (
+      <Button fullWidth startIcon={<AddIcon />} onClick={() => setOpen(true)}
+        sx={{ border: 1, borderStyle: 'dashed', borderColor: 'divider', mb: 1 }}>
+        {t('kanban.quick_add')}
+      </Button>
+    );
+  }
   return (
-    <Paper
-      sx={{
-        width: 280,
-        minWidth: 280,
-        maxHeight: 'calc(100vh - 300px)',
-        display: 'flex',
-        flexDirection: 'column',
-        backgroundColor: 'background.default',
-        borderTop: `4px solid ${status.color}`,
-      }}
-      elevation={1}
-    >
-      {/* Заголовок колонки */}
-      <Box 
-        sx={{ 
-          p: 1.5, 
-          borderBottom: 1, 
-          borderColor: 'divider',
-          backgroundColor: 'background.paper',
-          position: 'sticky',
-          top: 0,
-          zIndex: 1
-        }}
-      >
-        <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-          <Typography variant="subtitle1" fontWeight="bold">
-            {status.name}
-          </Typography>
-          <Chip 
-            label={applications.length} 
-            size="small" 
-            sx={{ 
-              backgroundColor: status.color,
-              color: 'white',
-              fontWeight: 'bold',
-              minWidth: 28
-            }} 
-          />
-        </Box>
-      </Box>
-      
-      {/* Карточки */}
-      <Box 
-        sx={{ 
-          p: 1.5, 
-          overflowY: 'auto',
-          flexGrow: 1,
-          '&::-webkit-scrollbar': { width: 6 },
-          '&::-webkit-scrollbar-thumb': { 
-            backgroundColor: 'divider',
-            borderRadius: 3 
-          }
-        }}
-      >
-        {applications.length === 0 ? (
-          <Typography 
-            variant="body2" 
-            color="text.secondary" 
-            sx={{ textAlign: 'center', py: 2 }}
-          >
-            {t('pages.applications.kanban.no_applications')}
-          </Typography>
-        ) : (
-          applications.map((app) => (
-            <ApplicationCard 
-              key={app.id} 
-              application={app} 
-              statuses={statuses}
-              onStatusChange={onStatusChange}
-            />
-          ))
-        )}
-      </Box>
+    <Paper variant="outlined" sx={{ p: 1, mb: 1 }} component="form"
+      onSubmit={(event) => { event.preventDefault(); if (name.trim() && phone.trim()) mutation.mutate(); }}>
+      <Stack spacing={1}>
+        <TextField size="small" autoFocus label={t('kanban.quick_name')} value={name} onChange={(e) => setName(e.target.value)} />
+        <TextField size="small" label={t('kanban.quick_phone')} value={phone} onChange={(e) => setPhone(e.target.value)}
+          placeholder="+998 90 123 45 67" />
+        <Stack direction="row" spacing={1} justifyContent="flex-end">
+          <Button onClick={() => setOpen(false)}>{t('common.cancel')}</Button>
+          <Button variant="contained" type="submit" disabled={!name.trim() || !phone.trim() || mutation.isPending}>
+            {t('common.add')}
+          </Button>
+        </Stack>
+      </Stack>
     </Paper>
   );
 }
 
-export default function ApplicationsKanban({ applications, isLoading }: ApplicationsKanbanProps) {
-  const { t } = useTranslation();
-  const queryClient = useQueryClient();
-  const [snackbar, setSnackbar] = useState<{ open: boolean; message: string; severity: 'success' | 'error' }>({
-    open: false,
-    message: '',
-    severity: 'success'
-  });
+export default function ApplicationsKanban({ applications, isLoading, searching }: ApplicationsKanbanProps) {
+  const { t, i18n } = useTranslation();
+  const navigate = useNavigate();
+  const deadlineLabel = useDeadlineLabel();
+  const { user } = useAuthStore();
+  const canAdd = hasPermission(user, 'ADD', 'APPLICATION');
+  const canEdit = hasPermission(user, 'EDIT', 'APPLICATION');
+  const openMatch = useMatch('/applications/:applicationId');
+  const openId = Number(openMatch?.params.applicationId) || null;
 
-  // Загружаем статусы
+  const [snackbar, setSnackbar] = useState<{ message: string; severity: 'success' | 'error' | 'info' } | null>(null);
+  // Перенесённые карточки стоят в новой колонке сразу, не дожидаясь ответа
+  const [pendingStatus, setPendingStatus] = useState<Record<number, string>>({});
+
   const { data: statuses, isLoading: statusesLoading, isError: statusesError } = useQuery({
     queryKey: ['applicationStatuses', true],
-    queryFn: () => getApplicationStatuses(true), // только активные
+    queryFn: () => getApplicationStatuses(true),
   });
 
-  // Эти статусы сервер не примет без указанной причины
-  const REASON_REQUIRED_STATUSES = ['JUNK', 'REJECTED'];
+  const { label: optionLabel, byId } = useLeadOptions();
+  // Чужую заявку без права на всю компанию сервер передать не даст и скажет об этом
+  const canAssign = hasPermission(user, 'ASSIGN', 'APPLICATION');
+  const [transferring, setTransferring] = useState<Application | null>(null);
 
-  // Заявка, которую переводим в отказ, и выбранная причина
-  const [reasonTarget, setReasonTarget] = useState<{ id: number; status: string } | null>(null);
-  const [selectedReasonId, setSelectedReasonId] = useState<number | null>(null);
-
-  const { data: rejectionReasons, isLoading: reasonsLoading } = useQuery({
-    queryKey: ['rejectionReasons'],
-    queryFn: getRejectionReasons,
-    enabled: reasonTarget !== null,
+  const clearPending = (id: number) => setPendingStatus((current) => {
+    const next = { ...current };
+    delete next[id];
+    return next;
   });
 
-  // Мутация для смены статуса
-  const statusMutation = useMutation({
-    mutationFn: ({ id, status, reasonId }: { id: number; status: string; reasonId?: number }) =>
-      updateApplication({
-        id,
-        payload: reasonId ? { status, rejection_reason_id: reasonId } : { status },
-      }),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['applications'] });
-      closeReasonDialog();
-      setSnackbar({ open: true, message: t('pages.applications.kanban.status_changed'), severity: 'success' });
+  const { changeStage, dialog: stageDialog } = useStageChange({
+    onMove: (id, status) => setPendingStatus((current) => ({ ...current, [id]: status })),
+    onDone: (id) => {
+      clearPending(id);
+      setSnackbar({ message: t('pages.applications.kanban.status_changed'), severity: 'success' });
     },
-    onError: (error: unknown) => {
-      // Показываем, что именно ответил сервер: общее «ошибка» ничего не объясняет
-      setSnackbar({
-        open: true,
-        message: extractApiError(error, t('pages.applications.kanban.status_change_error')),
-        severity: 'error',
-      });
-    }
+    onFail: (id, message) => {
+      // Карточка возвращается в прежнюю колонку, причина — от сервера
+      clearPending(id);
+      setSnackbar({ message, severity: 'error' });
+    },
   });
-
-  const closeReasonDialog = () => {
-    setReasonTarget(null);
-    setSelectedReasonId(null);
-  };
 
   const handleStatusChange = (appId: number, newStatus: string) => {
-    // «Отказ» и «Нецелевая» требуют причины — сначала спрашиваем её
-    if (REASON_REQUIRED_STATUSES.includes(newStatus)) {
-      setReasonTarget({ id: appId, status: newStatus });
-      setSelectedReasonId(null);
+    const app = applications.find((row) => row.id === appId);
+    if (!app) return;
+    if (!canEdit || app.is_foreign) {
+      setSnackbar({ message: t('kanban.no_edit_rights'), severity: 'error' });
       return;
     }
-    statusMutation.mutate({ id: appId, status: newStatus });
+    changeStage(app, newStatus);
   };
-
-  const handleReasonConfirm = () => {
-    if (!reasonTarget || !selectedReasonId) return;
-    statusMutation.mutate({
-      id: reasonTarget.id,
-      status: reasonTarget.status,
-      reasonId: selectedReasonId,
-    });
-  };
-
-  // Группируем заявки по статусам
-  const applicationsByStatus = useMemo(() => {
-    if (!statuses || !applications) return new Map<string, Application[]>();
-    
-    const grouped = new Map<string, Application[]>();
-    
-    // Инициализируем все статусы пустыми массивами
-    statuses.forEach(status => {
-      grouped.set(status.code, []);
-    });
-    
-    // Распределяем заявки
-    applications.forEach(app => {
-      const existing = grouped.get(app.status);
-      if (existing) {
-        existing.push(app);
-      }
-    });
-    
-    return grouped;
-  }, [applications, statuses]);
 
   if (statusesLoading || isLoading) {
     return (
@@ -344,107 +161,117 @@ export default function ApplicationsKanban({ applications, isLoading }: Applicat
       </Box>
     );
   }
-
-  if (statusesError) {
-    return <Alert severity="error">{t('errors.load_statuses_error')}</Alert>;
-  }
-
+  if (statusesError) return <Alert severity="error">{t('errors.load_statuses_error')}</Alert>;
   if (!statuses || statuses.length === 0) {
-    return (
-      <Alert severity="info">
-        {t('pages.applications.kanban.no_statuses')}
-      </Alert>
-    );
+    return <Alert severity="info">{t('pages.applications.kanban.no_statuses')}</Alert>;
   }
 
-  // Сортируем статусы по order
   const sortedStatuses = [...statuses].sort((a, b) => a.order - b.order);
+  const statusByCode = new Map(statuses.map((status) => [status.code, status]));
+  const firstColumn = sortedStatuses.find((status) => status.code === 'NEW')?.code ?? sortedStatuses[0].code;
+  const columnOf = (app: Application) => pendingStatus[app.id] ?? app.status;
+  const shown = searching && applications.length > 0
+    ? sortedStatuses.filter((status) => applications.some((app) => columnOf(app) === status.code))
+    : sortedStatuses;
 
   return (
     <>
-      <Box
-        sx={{
-          display: 'flex',
-          gap: 2,
-          overflowX: 'auto',
-          py: 2,
-          px: 1,
-          minHeight: 400,
-          '&::-webkit-scrollbar': { height: 8 },
-          '&::-webkit-scrollbar-thumb': { 
-            backgroundColor: 'divider',
-            borderRadius: 4 
-          }
-        }}
-      >
-        {sortedStatuses.map((status) => (
-          <KanbanColumn
-            key={status.id}
-            status={status}
-            applications={applicationsByStatus.get(status.code) || []}
-            statuses={statuses}
-            onStatusChange={handleStatusChange}
-          />
-        ))}
-      </Box>
-      
-      {/* «Отказ» и «Нецелевая» не сохранятся без причины — спрашиваем её здесь */}
-      
-      <Dialog open={reasonTarget !== null} onClose={closeReasonDialog} fullWidth maxWidth="xs">
-      
-        <DialogTitle>{t('pages.applications.specify_reason')}</DialogTitle>
-      
-        <DialogContent>
-      
-          <Autocomplete
-      
-            options={rejectionReasons || []}
-      
-            loading={reasonsLoading}
-      
-            getOptionLabel={(option) => option.name}
-      
-            onChange={(_, data) => setSelectedReasonId(data?.id ?? null)}
-      
-            renderInput={(params) => (
-      
-              <TextField {...params} sx={{ mt: 1 }} label={t('pages.applications.reason')} required />
-      
-            )}
-      
-          />
-      
-        </DialogContent>
-      
-        <DialogActions>
-      
-          <Button onClick={closeReasonDialog}>{t('common.cancel')}</Button>
-      
-          <Button
-      
-            variant="contained"
-      
-            onClick={handleReasonConfirm}
-      
-            disabled={!selectedReasonId || statusMutation.isPending}
-      
-          >
-      
-            {t('common.confirm')}
-      
-          </Button>
-      
-        </DialogActions>
-      
-      </Dialog>
 
-      
-      <Snackbar
-        open={snackbar.open}
-        autoHideDuration={3000}
-        onClose={() => setSnackbar(prev => ({ ...prev, open: false }))}
-        message={snackbar.message}
+      <KanbanBoard
+        columns={shown.map((status) => ({ key: status.code, title: status.name, color: status.color }))}
+        items={applications}
+        getId={(app) => app.id}
+        getColumn={columnOf}
+        draggable={(app) => canEdit && !app.is_foreign}
+        onMove={handleStatusChange}
+        emptyText={t('pages.applications.kanban.no_applications')}
+        columnTop={(key) => (key === firstColumn && canAdd
+          ? <QuickAdd onDone={(message, severity) => setSnackbar({ message, severity })} />
+          : null)}
+        renderCard={(app) => {
+          const isFinal = Boolean(statusByCode.get(columnOf(app))?.is_final);
+          const label = app.open_tasks_count && app.next_task_deadline
+            ? deadlineLabel(app.next_task_deadline)
+            : isFinal || app.is_foreign ? null : { text: t('kanban.no_tasks'), tone: 'error' as const };
+          const created = new Date(app.created_at).toLocaleString(getDateLocale(i18n.language), {
+            day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit',
+          });
+          // Заявка попала на этап по событию (клиент пришёл), а данных ещё нет
+          const missing = app.is_foreign ? [] : missingFields(
+            statusByCode.get(columnOf(app))?.required_fields, app, app.created_by_id);
+          const quality = app.lead_quality ? byId.get(app.lead_quality) : undefined;
+          return (
+            <KanbanCard
+              title={app.client || t('common.no_client')}
+              subtitle={`#${app.id} · ${created}`}
+              chips={(
+                <>
+                  {app.is_foreign && (
+                    <Chip icon={<LockIcon />} label={t('foreign.chip')} size="small" sx={CHIP} />
+                  )}
+                  <Chip label={applicationSourceLabel(app)} size="small" variant="outlined" sx={CHIP} />
+                  {app.client_type && (
+                    <Chip label={optionLabel(app.client_type)} size="small" variant="outlined" sx={CHIP}
+                      title={t('lead_fields.client_type')} />
+                  )}
+                  {quality && (
+                    <Chip label={optionLabel(quality.id)} size="small" variant="outlined" sx={CHIP}
+                      color={quality.is_qualified ? 'success' : 'default'} title={t('lead_fields.lead_quality')} />
+                  )}
+                  {missing.length > 0 && (
+                    <Tooltip title={missing.map((key) => t(`lead_fields.${key}`)).join(', ')}>
+                      <Chip label={t('lead_fields.missing_count', { count: missing.length })} size="small"
+                        color="warning" variant="outlined" sx={CHIP} />
+                    </Tooltip>
+                  )}
+                </>
+              )}
+              label={label}
+              person={{ name: app.created_by, seed: app.created_by_id ?? app.created_by }}
+              selected={openId === app.id}
+              onOpen={() => (app.is_foreign
+                ? setSnackbar({ message: t('foreign.closed', { name: app.created_by }), severity: 'info' })
+                : navigate(`/applications/${app.id}`))}
+              menuLabel={t('pages.applications.kanban.change_status')}
+              menuItems={app.is_foreign ? undefined : (close) => [
+                ...(canAssign ? [
+                  <MenuItem key="transfer" onClick={() => { close(); setTransferring(app); }}>
+                    <ListItemIcon><SwapHorizIcon fontSize="small" /></ListItemIcon>
+                    <ListItemText>{t('transfer.action')}</ListItemText>
+                  </MenuItem>,
+                  <Divider key="divider" />,
+                ] : []),
+                <Typography key="caption" variant="caption" color="text.secondary" sx={{ px: 2, py: 0.5, display: 'block' }}>
+                  {t('pages.applications.kanban.change_status')}
+                </Typography>,
+                ...statuses.filter((row) => row.code !== app.status && row.is_active).map((row) => (
+                  <MenuItem key={row.id} onClick={() => { close(); handleStatusChange(app.id, row.code); }}>
+                    <ListItemIcon><CircleIcon sx={{ color: row.color, fontSize: 16 }} /></ListItemIcon>
+                    <ListItemText>{row.name}</ListItemText>
+                  </MenuItem>
+                )),
+              ]}
+            />
+          );
+        }}
       />
+
+      {stageDialog}
+      {transferring && (
+        <TransferDialog
+          ids={[transferring.id]} currentId={transferring.created_by_id} onClose={() => setTransferring(null)}
+          onDone={() => { setTransferring(null); setSnackbar({ message: t('transfer.done_one'), severity: 'success' }); }}
+        />
+      )}
+
+      <Snackbar
+        open={snackbar !== null}
+        autoHideDuration={3500}
+        onClose={() => setSnackbar(null)}
+        anchorOrigin={{ vertical: 'bottom', horizontal: 'left' }}
+      >
+        {snackbar ? <Alert severity={snackbar.severity} variant="filled" onClose={() => setSnackbar(null)}>{snackbar.message}</Alert> : undefined}
+      </Snackbar>
     </>
   );
 }

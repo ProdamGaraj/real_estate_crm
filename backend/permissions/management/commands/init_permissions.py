@@ -78,7 +78,7 @@ class Command(BaseCommand):
         created_count = 0
         
         for resource in resources:
-            for action in actions:
+            for action in [*actions, *Permission.EXTRA_ACTIONS.get(resource, ())]:
                 for scope in scopes:
                     code = f"{action}_{resource}_{scope}"
                     
@@ -97,6 +97,17 @@ class Command(BaseCommand):
                         self.stdout.write(f'  ✓ Создано разрешение: {permission.name}')
         
         self.stdout.write(self.style.SUCCESS(f'Создано {created_count} новых разрешений'))
+
+    @staticmethod
+    def _call_permissions(scopes):
+        """
+        Звонки для типовых ролей: просмотр, ручной звонок и результат звонка,
+        прослушивание записей. Удалять звонки типовым ролям нельзя — это
+        журнал разговоров колл-центра.
+        """
+        return Permission.objects.filter(
+            resource='CALL', action__in=['VIEW', 'ADD', 'EDIT'], scope__in=scopes,
+        ) | Permission.objects.filter(resource='CALL_RECORDING', action='VIEW', scope__in=scopes)
 
     @staticmethod
     def _schedule_references():
@@ -252,6 +263,9 @@ class Command(BaseCommand):
                 resource__in=main_resources,
                 scope__in=['DEPARTMENT', 'OWN']
             )
+            # Звонки отдела и записи разговоров: без них раздел «Звонки»
+            # (появился в декабре 2026) типовой роли не виден вовсе
+            permissions = list(permissions) + list(self._call_permissions(['DEPARTMENT', 'OWN']))
             
             # VIEW для проектов и объектов недвижимости уровня COMPANY
             view_permissions = Permission.objects.filter(
@@ -292,10 +306,18 @@ class Command(BaseCommand):
         if self._should_fill(role, created):
             # Полный доступ к своим клиентам, заявкам, встречам, сделкам, задачам
             own_resources = ['CLIENT', 'APPLICATION', 'MEETING', 'BOOKING', 'DEAL', 'PAYMENT', 'TASK']
+            # Выгрузка базы и расторжение договоров — за руководителем
             own_permissions = Permission.objects.filter(
                 resource__in=own_resources,
                 scope='OWN'
+            ).exclude(action__in=['EXPORT', 'CANCEL', 'SEARCH'])
+            # Чужую заявку менеджер находит поиском, чтобы не завести клиента
+            # второй раз, но карточку её не открывает
+            search_permission = Permission.objects.filter(
+                resource='APPLICATION', action='SEARCH', scope='COMPANY'
             )
+            # Свои звонки и записи: результат звонка проставляет сам менеджер
+            own_permissions = list(own_permissions) + list(self._call_permissions(['OWN']))
             
             # VIEW для ресурсов отдела
             dept_view_permissions = Permission.objects.filter(
@@ -320,6 +342,7 @@ class Command(BaseCommand):
             
             role.permissions.set(
                 list(own_permissions) + 
+                list(search_permission) +
                 list(dept_view_permissions) + 
                 list(realty_view) +
                 list(dashboard_perms) +
@@ -348,7 +371,7 @@ class Command(BaseCommand):
             main_resources = [
                 'CLIENT', 'APPLICATION', 'MEETING',
                 'PROJECT', 'BUILDING', 'PROPERTY',
-                'BOOKING', 'DEAL', 'PAYMENT', 'TASK',
+                'BOOKING', 'DEAL', 'PAYMENT', 'TASK', 'CALL',
                 'DASHBOARD', 'REPORT'
             ]
             

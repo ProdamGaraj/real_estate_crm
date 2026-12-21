@@ -985,8 +985,10 @@ def inc_catalog(gd, *args):
     models = load_json('models.json')
     app_names = {
         'realty': 'Каталог недвижимости', 'crm': 'Работа с клиентами', 'deals': 'Сделки',
-        'finances': 'Финансы', 'tasks': 'Задачи', 'documents': 'Документы',
-        'reports': 'Планы и отчёты', 'permissions': 'Организационная структура и права доступа',
+        'finances': 'Финансы', 'tasks': 'Задачи', 'calls': 'Звонки',
+        'meta_leads': 'Лиды из рекламы Meta', 'sms': 'SMS', 'documents': 'Документы',
+        'reports': 'Планы и отчёты', 'dashboards': 'Дашборд',
+        'permissions': 'Организационная структура и права доступа',
     }
     out = []
     current_app = None
@@ -1055,10 +1057,10 @@ def inc_routes(gd, *args):
         ('Публичный API партнёров', ('/api/public',)),
         ('Клиенты, заявки, встречи', ('/api/clients', '/api/applications', '/api/application-statuses',
                                        '/api/meetings', '/api/rejection-reasons', '/api/users',
-                                       '/api/dashboard')),
+                                       '/api/dashboard/analytics')),
         ('Каталог недвижимости и скидки', ('/api/projects', '/api/buildings', '/api/building-types', '/api/discounts')),
         ('Сделки, платежи, документы', ('/api/deals', '/api/finances', '/api/templates')),
-        ('Отчёты и планы', ('/api/reports',)),
+        ('Дашборд, отчёты и планы', ('/api/dashboard', '/api/reports')),
         ('Задачи', ('/api/tasks', '/api/task-comments')),
         ('Организационная структура и права', ('/api/permissions',)),
     ]

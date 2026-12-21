@@ -182,6 +182,12 @@ class ApplicationStatus(models.Model):
     order = models.PositiveIntegerField(default=0, verbose_name="Порядок сортировки")
     is_active = models.BooleanField(default=True, verbose_name="Активен")
     is_final = models.BooleanField(default=False, verbose_name="Финальный статус")
+    # Что должно быть заполнено, чтобы заявку можно было перевести на этот
+    # этап: ключи полей из apps/crm/funnel.py (REQUIRABLE). Пусто — без условий
+    required_fields = models.JSONField(default=list, blank=True, verbose_name="Обязательные поля этапа")
+    # Пока заявка на этом этапе, CRM ставит задачи перезвонить клиенту по
+    # расписанию из apps/crm/callbacks.py
+    auto_callbacks = models.BooleanField(default=False, verbose_name="Ставить задачи на повторный звонок")
     created_at = models.DateTimeField(auto_now_add=True, verbose_name="Дата создания")
 
     class Meta:
@@ -192,6 +198,65 @@ class ApplicationStatus(models.Model):
 
     def __str__(self):
         return self.name
+
+
+class LeadOption(models.Model):
+    """
+    Вариант поля-меню заявки: «30–50 млн», «Ипотека», «Клиент A»…
+
+    Варианты лежат в справочнике, а не в коде: диапазоны и причины у каждой
+    компании свои, и менять их должен администратор в настройках. Отключённый
+    вариант пропадает из выбора, но остаётся в заявках, где его поставили.
+    """
+
+    class Field(models.TextChoices):
+        # Значение совпадает с именем поля заявки
+        INITIAL_PAYMENT = 'initial_payment', 'Первоначальный взнос'
+        DESIRED_AREA = 'desired_area', 'Желаемая площадь'
+        PAYMENT_METHOD = 'payment_method', 'Способ оплаты'
+        REGION = 'region', 'Регион'
+        LEAD_QUALITY = 'lead_quality', 'Качество лида'
+        PURCHASE_TERM = 'purchase_term', 'Когда купит'
+        CLIENT_TYPE = 'client_type', 'Тип клиента'
+
+    # Пустая компания — общесистемная запись, как и в остальных справочниках
+    company = models.ForeignKey(
+        'permissions.Company',
+        on_delete=models.CASCADE,
+        related_name='lead_options',
+        verbose_name="Компания",
+        null=True,
+        blank=True
+    )
+    field = models.CharField(max_length=20, choices=Field.choices, verbose_name="Поле заявки")
+    name = models.CharField(max_length=100, verbose_name="Название")
+    # Пустой перевод — показывается основное название
+    name_en = models.CharField(max_length=100, blank=True, verbose_name="Название (английский)")
+    name_uz = models.CharField(max_length=100, blank=True, verbose_name="Название (узбекский)")
+    order = models.PositiveIntegerField(default=0, verbose_name="Порядок")
+    is_active = models.BooleanField(default=True, verbose_name="Действует")
+    # Только для «Качества лида»: такой лид считается качественным в отчёте «Конверсия»
+    is_qualified = models.BooleanField(default=False, verbose_name="Качественный лид")
+
+    class Meta:
+        verbose_name = "Вариант поля заявки"
+        verbose_name_plural = "Варианты полей заявки"
+        ordering = ['field', 'order', 'id']
+        constraints = [
+            models.UniqueConstraint(fields=['company', 'field', 'name'], name='lead_option_unique_name'),
+        ]
+
+    def __str__(self):
+        return self.name
+
+    def label(self, lang='ru'):
+        return getattr(self, f'name_{lang}', '') or self.name
+
+
+def lead_option_field(field):
+    # PROTECT: удаление варианта обезличило бы заявки. Ненужный отключают
+    return models.ForeignKey('LeadOption', on_delete=models.PROTECT, null=True, blank=True,
+                             related_name='+', verbose_name=field.label)
 
 
 class Application(models.Model):
@@ -254,6 +319,15 @@ class Application(models.Model):
     min_floor = models.IntegerField(null=True, blank=True, verbose_name="Этаж от")
     max_floor = models.IntegerField(null=True, blank=True, verbose_name="Этаж до")
 
+    # --- Данные лида: менеджер выбирает из меню (справочник LeadOption) ---
+    initial_payment = lead_option_field(LeadOption.Field.INITIAL_PAYMENT)
+    desired_area = lead_option_field(LeadOption.Field.DESIRED_AREA)
+    payment_method = lead_option_field(LeadOption.Field.PAYMENT_METHOD)
+    region = lead_option_field(LeadOption.Field.REGION)
+    lead_quality = lead_option_field(LeadOption.Field.LEAD_QUALITY)
+    purchase_term = lead_option_field(LeadOption.Field.PURCHASE_TERM)
+    client_type = lead_option_field(LeadOption.Field.CLIENT_TYPE)
+
     # --- Причина отказа/нецелевой ---
     rejection_reason = models.ForeignKey(
         'RejectionReason',
@@ -268,12 +342,15 @@ class Application(models.Model):
     # --- Системные поля ---
     created_at = models.DateTimeField(auto_now_add=True, verbose_name="Дата создания")
     updated_at = models.DateTimeField(auto_now=True, verbose_name="Дата последнего изменения")
+    # Когда заявка попала на текущий этап: от этого дня считаются повторные
+    # звонки «Недозвона» (apps/crm/callbacks.py)
+    status_changed_at = models.DateTimeField(null=True, blank=True, verbose_name="На этапе с")
     created_by = models.ForeignKey(
         settings.AUTH_USER_MODEL,
         on_delete=models.SET_NULL,
         null=True,
         blank=True,
-        verbose_name="Кем создана (менеджер)"
+        verbose_name="Ответственный менеджер"
     )
 
 
@@ -302,6 +379,30 @@ class Application(models.Model):
             models.Index(fields=['created_by', '-created_at']),
             models.Index(fields=['updated_at']),
         ]
+
+    @classmethod
+    def from_db(cls, db, field_names, values):
+        instance = super().from_db(db, field_names, values)
+        # Только если статус загружен: обращение к отложенному полю сделало
+        # бы лишний запрос на каждую строку списка
+        if 'status' in instance.__dict__:
+            instance._loaded_status = instance.status
+        return instance
+
+    def refresh_from_db(self, *args, **kwargs):
+        super().refresh_from_db(*args, **kwargs)
+        if 'status' in self.__dict__:
+            self._loaded_status = self.status
+
+    def save(self, *args, **kwargs):
+        """Запоминает момент перехода на этап, откуда бы его ни сделали."""
+        if self.status_changed_at is None or self.status != getattr(self, '_loaded_status', self.status):
+            self.status_changed_at = timezone.now()
+            update_fields = kwargs.get('update_fields')
+            if update_fields is not None:
+                kwargs['update_fields'] = {*update_fields, 'status_changed_at'}
+        super().save(*args, **kwargs)
+        self._loaded_status = self.status
 
     def soft_delete(self, user=None):
         """Помечает запись удалённой, сохраняя её историю."""
@@ -629,3 +730,56 @@ class MeetingLog(models.Model):
 
     def __str__(self):
         return f"Лог для встречи №{self.meeting.id}"
+
+
+class Note(models.Model):
+    """
+    Заметка в ленте карточки: заявки или клиента.
+
+    Раньше записать итог разговора можно было только в поле «Комментарии»
+    заявки — одно на всю заявку, без автора и времени: следующий менеджер
+    затирал написанное предыдущим. Заметка — отдельная запись с автором и
+    временем, и в ленте она стоит рядом со звонками и задачами.
+
+    Клиент заполнен всегда: заметка, оставленная в заявке, видна и в
+    карточке клиента.
+    """
+    company = models.ForeignKey(
+        'permissions.Company',
+        on_delete=models.PROTECT,
+        related_name='crm_notes',
+        verbose_name="Компания",
+        null=True,
+        blank=True,
+    )
+    # feed_notes, а не notes: у заявки уже есть текстовое поле «notes»
+    client = models.ForeignKey(Client, on_delete=models.CASCADE, related_name='feed_notes', verbose_name="Клиент")
+    application = models.ForeignKey(
+        Application,
+        on_delete=models.CASCADE,
+        null=True,
+        blank=True,
+        related_name='feed_notes',
+        verbose_name="Заявка",
+    )
+    text = models.TextField(verbose_name="Текст")
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        related_name='crm_notes',
+        verbose_name="Автор",
+    )
+    created_at = models.DateTimeField(auto_now_add=True, verbose_name="Время")
+
+    class Meta:
+        verbose_name = "Заметка"
+        verbose_name_plural = "Заметки"
+        ordering = ['-created_at']
+        indexes = [
+            models.Index(fields=['client', '-created_at']),
+            models.Index(fields=['application', '-created_at']),
+        ]
+
+    def __str__(self):
+        return f"Заметка №{self.pk} по клиенту {self.client_id}"

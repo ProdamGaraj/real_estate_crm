@@ -85,6 +85,22 @@
   "doc": ""
  },
  {
+  "path": "/api/clients/<int:pk>/feed/",
+  "methods": [
+   "GET"
+  ],
+  "view": "apps.crm.feed.ClientFeedView",
+  "doc": "GET /api/clients/<id>/feed/ — лента клиента."
+ },
+ {
+  "path": "/api/clients/<int:pk>/notes/",
+  "methods": [
+   "POST"
+  ],
+  "view": "apps.crm.feed.ClientNoteView",
+  "doc": "POST /api/clients/<id>/notes/ — заметка в ленту клиента."
+ },
+ {
   "path": "/api/applications/",
   "methods": [
    "GET",
@@ -111,6 +127,46 @@
   ],
   "view": "apps.crm.views.ApplicationRestoreView",
   "doc": "Возвращает удалённую заявку в работу."
+ },
+ {
+  "path": "/api/applications/<int:pk>/feed/",
+  "methods": [
+   "GET"
+  ],
+  "view": "apps.crm.feed.ApplicationFeedView",
+  "doc": "GET /api/applications/<id>/feed/ — лента заявки."
+ },
+ {
+  "path": "/api/applications/<int:pk>/notes/",
+  "methods": [
+   "POST"
+  ],
+  "view": "apps.crm.feed.ApplicationNoteView",
+  "doc": "POST /api/applications/<id>/notes/ — заметка в ленту заявки."
+ },
+ {
+  "path": "/api/applications/quick/",
+  "methods": [
+   "POST"
+  ],
+  "view": "apps.crm.feed.QuickApplicationView",
+  "doc": "POST /api/applications/quick/ — «Быстрое добавление» на доске заявок."
+ },
+ {
+  "path": "/api/applications/transfer/",
+  "methods": [
+   "POST"
+  ],
+  "view": "apps.crm.lead_option_views.ApplicationTransferView",
+  "doc": "``POST /api/applications/transfer/ {\"ids\": [1, 2], \"user\": 5}``"
+ },
+ {
+  "path": "/api/applications/assignees/",
+  "methods": [
+   "GET"
+  ],
+  "view": "apps.crm.lead_option_views.AssigneesView",
+  "doc": "``GET /api/applications/assignees/`` — кому можно передать заявку."
  },
  {
   "path": "/api/applications/summary/",
@@ -147,6 +203,70 @@
   ],
   "view": "apps.crm.views.ApplicationStatusDetailView",
   "doc": "GET: Детали статуса заявки (доступно всем авторизованным пользователям)"
+ },
+ {
+  "path": "/api/lead-options/",
+  "methods": [
+   "GET",
+   "POST"
+  ],
+  "view": "apps.crm.lead_option_views.LeadOptionListCreateView",
+  "doc": "``GET /api/lead-options/`` — варианты всех полей, вместе с отключёнными:"
+ },
+ {
+  "path": "/api/lead-options/<int:pk>/",
+  "methods": [
+   "DELETE",
+   "GET",
+   "PATCH",
+   "PUT"
+  ],
+  "view": "apps.crm.lead_option_views.LeadOptionDetailView",
+  "doc": ""
+ },
+ {
+  "path": "/api/lead-sources/",
+  "methods": [
+   "GET",
+   "POST"
+  ],
+  "view": "apps.crm.lead_source_views.LeadSourceListCreateView",
+  "doc": ""
+ },
+ {
+  "path": "/api/lead-sources/unknown-labels/",
+  "methods": [
+   "GET"
+  ],
+  "view": "apps.crm.lead_source_views.UnknownLabelsView",
+  "doc": "Метки из заявок, которых нет в справочнике: их осталось привязать."
+ },
+ {
+  "path": "/api/lead-sources/<int:pk>/",
+  "methods": [
+   "DELETE",
+   "GET",
+   "PATCH",
+   "PUT"
+  ],
+  "view": "apps.crm.lead_source_views.LeadSourceDetailView",
+  "doc": ""
+ },
+ {
+  "path": "/api/lead-source-tags/",
+  "methods": [
+   "POST"
+  ],
+  "view": "apps.crm.lead_source_views.LeadSourceTagCreateView",
+  "doc": "Привязывает метку к источнику и сразу разбирает с ней принятые заявки."
+ },
+ {
+  "path": "/api/lead-source-tags/<int:pk>/",
+  "methods": [
+   "DELETE"
+  ],
+  "view": "apps.crm.lead_source_views.LeadSourceTagDeleteView",
+  "doc": ""
  },
  {
   "path": "/api/meetings/",
@@ -287,13 +407,29 @@
   "doc": ""
  },
  {
-  "path": "/api/projects/<int>/buildings/<int:building_pk>/properties/<int:pk>/",
+  "path": "/api/projects/<int:project_pk>/buildings/<int:building_pk>/properties/",
+  "methods": [
+   "GET"
+  ],
+  "view": "apps.realty.views.PropertyListView",
+  "doc": "Объекты дома с отбором страницы дома."
+ },
+ {
+  "path": "/api/projects/<int:project_pk>/buildings/<int:building_pk>/properties/<int:pk>/",
   "methods": [
    "GET",
    "PATCH",
    "PUT"
   ],
   "view": "apps.realty.views.PropertyDetailView",
+  "doc": ""
+ },
+ {
+  "path": "/api/projects/<int:project_pk>/buildings/<int:building_pk>/properties/<int:pk>/logs/",
+  "methods": [
+   "GET"
+  ],
+  "view": "apps.realty.views.PropertyLogListView",
   "doc": ""
  },
  {
@@ -497,7 +633,15 @@
    "GET"
   ],
   "view": "apps.finances.views.PaymentListView",
-  "doc": ""
+  "doc": "Список платежей — постранично и без сборки объектов моделей."
+ },
+ {
+  "path": "/api/finances/payments/totals/",
+  "methods": [
+   "GET"
+  ],
+  "view": "apps.finances.views.PaymentTotalsView",
+  "doc": "Итоги под отфильтрованным списком платежей: план, оплачено, остаток."
  },
  {
   "path": "/api/finances/payment-types/",
@@ -574,6 +718,30 @@
   "doc": ""
  },
  {
+  "path": "/api/finances/calendar/",
+  "methods": [
+   "GET"
+  ],
+  "view": "apps.finances.calendar_views.PaymentCalendarView",
+  "doc": "GET /api/finances/calendar/?date_from=&date_to=&project=&manager="
+ },
+ {
+  "path": "/api/finances/calendar/payments/",
+  "methods": [
+   "GET"
+  ],
+  "view": "apps.finances.calendar_views.CalendarPaymentsView",
+  "doc": "GET /api/finances/calendar/payments/?date_from=&date_to=&status=&project=&manager="
+ },
+ {
+  "path": "/api/finances/debts/",
+  "methods": [
+   "GET"
+  ],
+  "view": "apps.finances.calendar_views.DebtListView",
+  "doc": "GET /api/finances/debts/?project=&manager=&search=&ordering=&export=excel"
+ },
+ {
   "path": "/api/finances/currency-settings/",
   "methods": [
    "GET",
@@ -633,7 +801,7 @@
    "GET"
   ],
   "view": "apps.documents.views.DealTemplatesListView",
-  "doc": ""
+  "doc": "Шаблоны договора по сделке. Доступ решает право на сделку."
  },
  {
   "path": "/api/deals/<int:deal_pk>/generate-document/<int:template_pk>/",
@@ -641,7 +809,7 @@
    "GET"
   ],
   "view": "apps.documents.views.GenerateDocumentView",
-  "doc": ""
+  "doc": "Договор по сделке. Доступ решает право на сделку, не право TEMPLATE."
  },
  {
   "path": "/api/bookings/<int:booking_pk>/available-templates/",
@@ -874,6 +1042,294 @@
   ],
   "view": "rest_framework.routers.APIRootView",
   "doc": "The default basic root view for DefaultRouter"
+ },
+ {
+  "path": "/api/calls/pbx/",
+  "methods": [
+   "POST"
+  ],
+  "view": "apps.calls.pbx.PbxCallUploadView",
+  "doc": "``POST /api/calls/pbx/`` — звонок и запись с офисной АТС."
+ },
+ {
+  "path": "/api/calls/pbx/heartbeat/",
+  "methods": [
+   "POST"
+  ],
+  "view": "apps.calls.pbx.PbxHeartbeatView",
+  "doc": "``POST /api/calls/pbx/heartbeat/`` — АТС на связи, состояние линий."
+ },
+ {
+  "path": "/api/calls/",
+  "methods": [
+   "GET",
+   "POST"
+  ],
+  "view": "apps.calls.views.CallViewSet",
+  "doc": "Звонки колл-центра."
+ },
+ {
+  "path": "/api/calls/stats/",
+  "methods": [
+   "GET"
+  ],
+  "view": "apps.calls.views.CallViewSet",
+  "doc": "Звонки колл-центра."
+ },
+ {
+  "path": "/api/calls/<id>/",
+  "methods": [
+   "DELETE",
+   "GET",
+   "PATCH",
+   "PUT"
+  ],
+  "view": "apps.calls.views.CallViewSet",
+  "doc": "Звонки колл-центра."
+ },
+ {
+  "path": "/api/calls/<id>/recording/",
+  "methods": [
+   "GET"
+  ],
+  "view": "apps.calls.views.CallViewSet",
+  "doc": "Звонки колл-центра."
+ },
+ {
+  "path": "/api/call-results/",
+  "methods": [
+   "GET",
+   "POST"
+  ],
+  "view": "apps.calls.views.CallResultViewSet",
+  "doc": "Справочник результатов звонка."
+ },
+ {
+  "path": "/api/call-results/<id>/",
+  "methods": [
+   "DELETE",
+   "GET",
+   "PATCH",
+   "PUT"
+  ],
+  "view": "apps.calls.views.CallResultViewSet",
+  "doc": "Справочник результатов звонка."
+ },
+ {
+  "path": "/api/tracking-numbers/",
+  "methods": [
+   "GET",
+   "POST"
+  ],
+  "view": "apps.calls.views.TrackingNumberViewSet",
+  "doc": "Рабочие номера компании и их владельцы."
+ },
+ {
+  "path": "/api/tracking-numbers/<id>/",
+  "methods": [
+   "DELETE",
+   "GET",
+   "PATCH",
+   "PUT"
+  ],
+  "view": "apps.calls.views.TrackingNumberViewSet",
+  "doc": "Рабочие номера компании и их владельцы."
+ },
+ {
+  "path": "/api/public/meta/<uuid:key>/",
+  "methods": [
+   "GET"
+  ],
+  "view": "apps.meta_leads.views",
+  "doc": "Адрес, на который Meta присылает уведомления о лидах."
+ },
+ {
+  "path": "/api/meta-lead-sources/",
+  "methods": [
+   "GET",
+   "POST"
+  ],
+  "view": "apps.meta_leads.views.MetaLeadSourceViewSet",
+  "doc": "Подключения страниц Meta."
+ },
+ {
+  "path": "/api/meta-lead-sources/employees/",
+  "methods": [
+   "GET"
+  ],
+  "view": "apps.meta_leads.views.MetaLeadSourceViewSet",
+  "doc": "Подключения страниц Meta."
+ },
+ {
+  "path": "/api/meta-lead-sources/<id>/",
+  "methods": [
+   "DELETE",
+   "GET",
+   "PATCH",
+   "PUT"
+  ],
+  "view": "apps.meta_leads.views.MetaLeadSourceViewSet",
+  "doc": "Подключения страниц Meta."
+ },
+ {
+  "path": "/api/meta-lead-sources/<id>/connect/",
+  "methods": [
+   "POST"
+  ],
+  "view": "apps.meta_leads.views.MetaLeadSourceViewSet",
+  "doc": "Подключения страниц Meta."
+ },
+ {
+  "path": "/api/meta-lead-sources/<id>/leads/",
+  "methods": [
+   "GET"
+  ],
+  "view": "apps.meta_leads.views.MetaLeadSourceViewSet",
+  "doc": "Подключения страниц Meta."
+ },
+ {
+  "path": "/api/dashboard/catalog/",
+  "methods": [
+   "GET"
+  ],
+  "view": "apps.dashboards.views.CatalogView",
+  "doc": "Каталог дашборда: наборы, списки, доски и шаблоны, доступные сотруднику."
+ },
+ {
+  "path": "/api/dashboard/layout/",
+  "methods": [
+   "DELETE",
+   "GET",
+   "PUT"
+  ],
+  "view": "apps.dashboards.views.LayoutView",
+  "doc": "Доски сотрудника: чтение, сохранение, возврат досок по умолчанию."
+ },
+ {
+  "path": "/api/dashboard/presets/<str:key>/",
+  "methods": [
+   "GET"
+  ],
+  "view": "apps.dashboards.views.PresetBoardView",
+  "doc": "Встроенная доска для добавления: собирается под права сотрудника."
+ },
+ {
+  "path": "/api/dashboard/widget/",
+  "methods": [
+   "POST"
+  ],
+  "view": "apps.dashboards.views.WidgetDataView",
+  "doc": "Данные одного виджета по его настройке и фильтрам доски."
+ },
+ {
+  "path": "/api/dashboard/templates/",
+  "methods": [
+   "GET",
+   "POST"
+  ],
+  "view": "apps.dashboards.views.TemplateListView",
+  "doc": "Шаблоны досок компании для ролей: список и создание."
+ },
+ {
+  "path": "/api/dashboard/templates/<int:pk>/",
+  "methods": [
+   "DELETE",
+   "PATCH"
+  ],
+  "view": "apps.dashboards.views.TemplateDetailView",
+  "doc": "Шаблон досок компании: изменение названия, ролей, доски и удаление."
+ },
+ {
+  "path": "/api/reports/catalog/",
+  "methods": [
+   "GET"
+  ],
+  "view": "apps.dashboards.views.ReportCatalogView",
+  "doc": "``GET /api/reports/catalog/`` — наборы данных, быстрые отчёты, периоды и"
+ },
+ {
+  "path": "/api/reports/table/",
+  "methods": [
+   "GET"
+  ],
+  "view": "apps.dashboards.views.ReportTableView",
+  "doc": "``GET /api/reports/table/?dataset=…&group_by=…&split=…&measure=…&period=…``"
+ },
+ {
+  "path": "/api/reports/conversion/",
+  "methods": [
+   "GET"
+  ],
+  "view": "apps.dashboards.views.ConversionReportView",
+  "doc": "``GET /api/reports/conversion/?period=…&from=…&to=…&people=3,7,none`` —"
+ },
+ {
+  "path": "/api/reports/conversion/items/",
+  "methods": [
+   "GET"
+  ],
+  "view": "apps.dashboards.views.ConversionItemsView",
+  "doc": "``GET /api/reports/conversion/items/?metric=visits&user=12|none&period=…`` —"
+ },
+ {
+  "path": "/api/public/sms/<uuid:key>/",
+  "methods": [
+   "GET"
+  ],
+  "view": "apps.sms.views",
+  "doc": "Отчёт провайдера о доставке."
+ },
+ {
+  "path": "/api/sms-gateways/",
+  "methods": [
+   "GET",
+   "POST"
+  ],
+  "view": "apps.sms.views.SmsGatewayViewSet",
+  "doc": "Подключения к SMS-провайдерам."
+ },
+ {
+  "path": "/api/sms-gateways/<id>/",
+  "methods": [
+   "DELETE",
+   "GET",
+   "PATCH",
+   "PUT"
+  ],
+  "view": "apps.sms.views.SmsGatewayViewSet",
+  "doc": "Подключения к SMS-провайдерам."
+ },
+ {
+  "path": "/api/sms-gateways/<id>/check/",
+  "methods": [
+   "POST"
+  ],
+  "view": "apps.sms.views.SmsGatewayViewSet",
+  "doc": "Подключения к SMS-провайдерам."
+ },
+ {
+  "path": "/api/sms-gateways/<id>/primary/",
+  "methods": [
+   "POST"
+  ],
+  "view": "apps.sms.views.SmsGatewayViewSet",
+  "doc": "Подключения к SMS-провайдерам."
+ },
+ {
+  "path": "/api/sms-gateways/<id>/test/",
+  "methods": [
+   "POST"
+  ],
+  "view": "apps.sms.views.SmsGatewayViewSet",
+  "doc": "Подключения к SMS-провайдерам."
+ },
+ {
+  "path": "/api/sms-messages/",
+  "methods": [
+   "GET"
+  ],
+  "view": "apps.sms.views.SmsMessageViewSet",
+  "doc": "Последние SMS компании и чем они закончились."
  },
  {
   "path": "/api/permissions/companies/",

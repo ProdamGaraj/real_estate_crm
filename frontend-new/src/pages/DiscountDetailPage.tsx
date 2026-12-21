@@ -87,7 +87,6 @@ export default function DiscountDetailPage() {
   });
 
   const handleFormSubmit = (data: DiscountPayload) => {
-    console.log('Submitting discount data:', data);
     updateMutation.mutate(data);
   };
 

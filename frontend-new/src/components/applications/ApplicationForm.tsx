@@ -12,21 +12,27 @@ import { Box, Button, TextField, Stack, Autocomplete, CircularProgress } from '@
 
 interface ApplicationFormProps {
   onSuccess: () => void;
+  /** Заявка из карточки клиента: клиент уже выбран и не меняется */
+  clientId?: number;
+  clientName?: string;
 }
 
-export default function ApplicationForm({ onSuccess }: ApplicationFormProps) {
+export default function ApplicationForm({ onSuccess, clientId, clientName }: ApplicationFormProps) {
   const { t } = useTranslation();
   const { handleSubmit, control, watch, setValue, formState: { errors } } = useForm<ApplicationPayload>({
     defaultValues: {
       source: 'OFFICE',
       lead_source: null,
+      client_id: clientId,
     }
   });
 
-  // Запрос на получение списка клиентов для выпадающего списка
+  // Запрос на получение списка клиентов для выпадающего списка.
+  // Если клиент задан заранее, весь справочник не нужен
   const { data: clients, isLoading: isLoadingClients } = useQuery<Client[]>({
     queryKey: ['clients'],
     queryFn: () => getClients(),
+    enabled: !clientId,
   });
 
   const mutation = useMutation({
@@ -41,15 +47,21 @@ export default function ApplicationForm({ onSuccess }: ApplicationFormProps) {
   return (
     <Box component="form" onSubmit={handleSubmit(onSubmit)} sx={{ mt: 1 }}>
       <Stack spacing={3}>
+        {clientId ? (
+          <TextField label={t('applications.client')} value={clientName || `№${clientId}`} fullWidth
+            slotProps={{ input: { readOnly: true } }} />
+        ) : (
         <Controller
           name="client_id" // <-- ИЗМЕНЕНИЕ ЗДЕСЬ
           control={control}
           rules={{ required: t('applications.client_required') }}
           render={({ field }) => (
             <Autocomplete
-              {...field}
               options={clients || []}
               loading={isLoadingClients}
+              // В поле хранится id клиента, а Autocomplete ждёт объект клиента
+              value={clients?.find((c) => c.id === field.value) ?? null}
+              onBlur={field.onBlur}
               getOptionLabel={(option) => option.full_name}
               onChange={(_, data) => field.onChange(data?.id)} // Передаем только ID
               renderInput={(params) => (
@@ -72,6 +84,7 @@ export default function ApplicationForm({ onSuccess }: ApplicationFormProps) {
             />
           )}
         />
+        )}
         {/* Источник обязателен: по нему считается эффективность каналов
             на дашборде. Пока поля не было, каждая заявка записывалась
             как «Офис», и виджет «Источники заявок» ничего не показывал. */}

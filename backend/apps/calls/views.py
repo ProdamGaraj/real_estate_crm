@@ -18,7 +18,6 @@ from django.db.models import Count, Q, Sum
 from django_filters.rest_framework import DjangoFilterBackend
 from rest_framework import status, viewsets
 from rest_framework.decorators import action
-from rest_framework.exceptions import PermissionDenied
 from rest_framework.filters import OrderingFilter
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
@@ -26,6 +25,10 @@ from rest_framework.response import Response
 from permissions.backends import get_filtered_queryset
 from permissions.reference_scope import CompanyScopedReferenceMixin
 
+from apps.table_export import ExcelExportMixin
+from apps.people_filter import PeopleOptionsMixin
+
+from .exports import CALLS_EXPORT
 from .filters import CallFilter
 from .models import Call, CallRecording, CallResult, TrackingNumber
 from .permissions import (
@@ -44,7 +47,7 @@ from .serializers import (
 )
 
 
-class CallViewSet(viewsets.ModelViewSet):
+class CallViewSet(PeopleOptionsMixin, ExcelExportMixin, viewsets.ModelViewSet):
     """
     Звонки колл-центра.
 
@@ -54,7 +57,12 @@ class CallViewSet(viewsets.ModelViewSet):
     ``GET  /api/calls/{id}/recording/``  ссылка на запись
     ``GET  /api/calls/stats/``           сводка за период
     ``POST /api/calls/``                 звонок, заведённый вручную
+    ``GET  /api/calls/?export=excel``    выгрузка с выбором столбцов и сводных листов
     """
+
+    export_table = CALLS_EXPORT
+    # ?people=options — кружки сотрудников (apps/people_filter.py)
+    people_field = 'user'
 
     queryset = Call.objects.all()
     permission_classes = [IsAuthenticated, CallPermission, CallRecordingPermission]

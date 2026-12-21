@@ -3,7 +3,7 @@ import apiClient from './axios';
 import type { Company } from './permissions';
 
 // Типы доступных scopes
-export type AllowedScope = 'VIEW_PROJECTS' | 'VIEW_BUILDINGS' | 'VIEW_LAYOUTS' | 'CREATE_APPLICATION';
+export type AllowedScope = 'VIEW_PROJECTS' | 'VIEW_BUILDINGS' | 'VIEW_LAYOUTS' | 'CREATE_APPLICATION' | 'UPLOAD_CALLS';
 
 export interface ScopeOption {
   value: AllowedScope;

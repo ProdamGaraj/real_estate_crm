@@ -121,8 +121,7 @@ export default function UserForm({ userProfile, onSuccess, onCancel }: UserFormP
       // Очищаем сообщение об успехе через 5 секунд
       setTimeout(() => setPasswordSuccess(null), 5000);
     },
-    onError: (err: any) => {
-      console.error('Password change error:', err.response?.data);
+    onError: (err: unknown) => {
       // Отказ валидаторов сервер присылает в поле error («слишком простой
       // пароль») — раньше вместо него показывалось «Request failed with status code 400»
       setError(extractApiError(err, t('errors.password_change_error')));
@@ -130,10 +129,10 @@ export default function UserForm({ userProfile, onSuccess, onCancel }: UserFormP
   });
 
   const mutation = useMutation({
-    mutationFn: (data: any) => {
+    mutationFn: (data: typeof formData) => {
       if (isCreating) {
         // Создание нового пользователя
-        const payload: any = {
+        const payload: Parameters<typeof createUserProfile>[0] = {
           username: data.username,
           password: data.password,
           is_system_admin: data.is_system_admin,
@@ -150,7 +149,6 @@ export default function UserForm({ userProfile, onSuccess, onCancel }: UserFormP
         if (data.position?.trim()) payload.position = data.position.trim();
         if (data.phone?.trim()) payload.phone = data.phone.trim();
         
-        console.log('Creating user with payload:', payload);
         return createUserProfile(payload);
       } else {
         // Обновление существующего профиля
@@ -161,7 +159,7 @@ export default function UserForm({ userProfile, onSuccess, onCancel }: UserFormP
         // Имя, фамилия, e-mail, должность и телефон отправляются всегда — их можно
         // и очистить. Флаг администратора — только если его меняли: сервер
         // отказывал администратору компании в любой правке, видя этот флаг
-        const payload: any = {
+        const payload: Parameters<typeof updateUserProfile>[1] = {
           role_ids: data.roles || [],
           first_name: data.first_name.trim(),
           last_name: data.last_name.trim(),
@@ -192,35 +190,9 @@ export default function UserForm({ userProfile, onSuccess, onCancel }: UserFormP
     onSuccess: () => {
       onSuccess();
     },
-    onError: (err: any) => {
-      console.error('User form error:', err.response?.data);
-      
-      // Собираем все ошибки валидации
-      if (err.response?.data && typeof err.response.data === 'object') {
-        const errors = err.response.data;
-        const errorMessages: string[] = [];
-        
-        // Проверяем каждое поле на ошибки
-        Object.keys(errors).forEach(field => {
-          const fieldErrors = errors[field];
-          if (Array.isArray(fieldErrors)) {
-            errorMessages.push(...fieldErrors);
-          } else if (typeof fieldErrors === 'string') {
-            errorMessages.push(fieldErrors);
-          }
-        });
-        
-        if (errorMessages.length > 0) {
-          setError(errorMessages.join('. '));
-          return;
-        }
-      }
-      
-      // Fallback сообщение
-      const errorMessage = err.response?.data?.detail 
-        || err.message 
-        || t(isCreating ? 'errors.create_user_error' : 'errors.save_user_error');
-      setError(errorMessage);
+    onError: (err: unknown) => {
+      // Саму ошибку в консоль не пишем: в ней лежит тело запроса с паролем
+      setError(extractApiError(err, t(isCreating ? 'errors.create_user_error' : 'errors.save_user_error')));
     },
   });
 

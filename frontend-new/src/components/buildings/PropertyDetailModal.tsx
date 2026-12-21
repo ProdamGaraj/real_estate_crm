@@ -10,10 +10,10 @@ import {
 import { useForm } from 'react-hook-form';
 import type { Property } from '../../api/buildings';
 import { updateProperty } from '../../api/properties';
-import { createDeal } from '../../api/deals';
 import { createBooking, getPropertyBookingQueue } from '../../api/bookings';
 import type { BookingPayload } from '../../api/bookings';
 import BookingForm from '../deals/BookingForm';
+import PropertyHistory from './PropertyHistory';
 import KeyboardArrowLeft from '@mui/icons-material/KeyboardArrowLeft';
 import KeyboardArrowRight from '@mui/icons-material/KeyboardArrowRight';
 import ImageNotSupportedOutlinedIcon from '@mui/icons-material/ImageNotSupportedOutlined';
@@ -28,6 +28,7 @@ import { getDateLocale } from '../../utils/dateLocale';
 
 interface ModalProps {
   property: Property | null;
+  projectId: number;
   buildingId: number;
   /** Для шапки расчёта рассрочки */
   buildingName?: string;
@@ -36,7 +37,7 @@ interface ModalProps {
   onClose: () => void;
 }
 
-export default function PropertyDetailModal({ property, buildingId, buildingName, projectName, open, onClose }: ModalProps) {
+export default function PropertyDetailModal({ property, projectId, buildingId, buildingName, projectName, open, onClose }: ModalProps) {
   const { t, i18n } = useTranslation();
   const queryClient = useQueryClient();
   const navigate = useNavigate();
@@ -148,31 +149,17 @@ export default function PropertyDetailModal({ property, buildingId, buildingName
       },
   });
 
-  // Сделка оформляется по действующей брони: цена берётся из брони
-  const createDealMutation = useMutation({
-      mutationFn: createDeal,
-      onSuccess: (data) => {
-          refreshBuilding();
-          onClose();
-          navigate(`/deals/${data.id}`);
-      },
-      onError: (error: unknown) => {
-          refreshBuilding();
-          alert(extractApiError(error, t('errors.error_occurred')));
-      },
-  });
-
   // Резерв ставит и снимает только тот, кто может изменять объекты
   const canManageReserve = hasPermission(user, 'EDIT', 'PROPERTY');
 
   const handleStatusChange = (status: 'SELECTION' | 'RESERVE') => {
     if (!property) return;
-    updatePropMutation.mutate({ buildingId, propertyId: property.id, payload: { status } });
+    updatePropMutation.mutate({ projectId, buildingId, propertyId: property.id, payload: { status } });
   };
 
   const onCommentSave = (data: { description: string }) => {
     if (!property) return;
-    updatePropMutation.mutate({ buildingId, propertyId: property.id, payload: { description: data.description } });
+    updatePropMutation.mutate({ projectId, buildingId, propertyId: property.id, payload: { description: data.description } });
   };
 
   const onBookingSubmit = (data: BookingPayload) => {
@@ -189,7 +176,7 @@ export default function PropertyDetailModal({ property, buildingId, buildingName
         <DialogContent>
           <Grid container spacing={3} sx={{ mt: 1 }}>
 
-            <Grid item xs={12} md={6}>
+            <Grid size={{ xs: 12, md: 6 }}>
                 {maxSteps > 0 ? (
                     <Box sx={{ flexGrow: 1 }}>
                         <Paper
@@ -256,7 +243,7 @@ export default function PropertyDetailModal({ property, buildingId, buildingName
                 )}
             </Grid>
 
-            <Grid item xs={12} md={6}>
+            <Grid size={{ xs: 12, md: 6 }}>
               <Typography variant="h6">{t('common.details')}</Typography>
               <Stack spacing={1} sx={{mb:2}}>
                 <Typography><b>{t('forms.status')}:</b> {t(`statuses.property.${property.status}`)}</Typography>
@@ -381,6 +368,10 @@ export default function PropertyDetailModal({ property, buildingId, buildingName
                   {updatePropMutation.isPending ? <CircularProgress size={24} /> : t('pages.properties.save_comment')}
                 </Button>
               </Box>
+
+              <Divider sx={{ my: 2 }} />
+              <Typography variant="subtitle2" gutterBottom>{t('pages.properties.events_title')}</Typography>
+              <PropertyHistory projectId={projectId} buildingId={buildingId} propertyId={property.id} />
             </Grid>
           </Grid>
         </DialogContent>

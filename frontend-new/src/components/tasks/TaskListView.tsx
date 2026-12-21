@@ -15,6 +15,7 @@ import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import type { TaskListItem } from '../../api/tasks';
 import { translateStatus } from '../../utils/translations';
+import TaskLinkChips from './TaskLinkChips';
 
 interface TaskListViewProps {
   tasks: TaskListItem[];
@@ -102,6 +103,19 @@ const TaskListView: React.FC<TaskListViewProps> = ({ tasks, loading, onEdit }) =
           onClick={() => navigate(`/tasks/${params.row.id}`)}
         >
           {params.row.title}
+        </Box>
+      ),
+    },
+    {
+      // Заявка, сделка, бронь, встреча, платёж, клиент — метками со ссылками на карточки
+      field: 'links',
+      headerName: t('task_link.linked_to'),
+      flex: 1,
+      minWidth: 220,
+      sortable: false,
+      renderCell: (params: GridRenderCellParams<TaskListItem>) => (
+        <Box sx={{ display: 'flex', alignItems: 'center', height: '100%' }}>
+          <TaskLinkChips links={params.row.links} max={1} nowrap />
         </Box>
       ),
     },

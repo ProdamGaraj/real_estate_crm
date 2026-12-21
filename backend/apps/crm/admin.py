@@ -1,7 +1,6 @@
 from django.contrib import admin
 from .models import (
-    Client, Application, ApplicationStatus, PreciseSource, 
-    RejectionReason, Meeting, ClientPhoneNumber, ClientFile, LeadSource, LeadSourceTag, ClientAccessLog
+    Client, Application, ApplicationStatus, RejectionReason, Meeting, LeadSource, LeadSourceTag, ClientAccessLog
 )
 
 

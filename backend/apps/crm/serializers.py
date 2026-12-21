@@ -3,11 +3,12 @@ import re
 from rest_framework import serializers
 from django.contrib.auth.models import User
 from .models import (
-    Client, Application, PreciseSource, ClientLog, RejectionReason,
+    Client, Application, ClientLog, RejectionReason,
     ApplicationLog, ClientPhoneNumber, Meeting, MeetingLog, ClientFile,
-    ApplicationStatus, LeadSource, LeadSourceTag
+    ApplicationStatus, LeadOption, LeadSource, LeadSourceTag
 )
 from .attribution import UTM_FIELDS, clean_label
+from .funnel import LEAD_FIELDS, REQUIRABLE, REQUIRABLE_LABELS, missing_fields, required_for
 from apps.realty.serializers import BuildingMiniSerializer
 from apps.common import EmployeeNameField
 
@@ -23,8 +24,16 @@ LOG_PAGE_SIZE = 50
 class ApplicationStatusSerializer(serializers.ModelSerializer):
     class Meta:
         model = ApplicationStatus
-        fields = ['id', 'code', 'name', 'color', 'order', 'is_active', 'is_final', 'created_at']
+        fields = ['id', 'code', 'name', 'color', 'order', 'is_active', 'is_final',
+                  'required_fields', 'auto_callbacks', 'created_at']
         read_only_fields = ['created_at']
+
+    def validate_required_fields(self, value):
+        unknown = [key for key in value if key not in REQUIRABLE] if isinstance(value, list) else [value]
+        if unknown:
+            raise serializers.ValidationError(f'Неизвестные поля: {", ".join(map(str, unknown))}.')
+        # Порядок — как в карточке заявки, без повторов
+        return [key for key in REQUIRABLE if key in value]
 
     def validate_code(self, value):
         """
@@ -44,6 +53,39 @@ class ApplicationStatusSerializer(serializers.ModelSerializer):
         if queryset.exists():
             raise serializers.ValidationError('Статус с таким кодом уже есть.')
         return value
+
+
+class LeadOptionSerializer(serializers.ModelSerializer):
+    """Вариант поля-меню заявки («30–50 млн», «Ипотека»…)."""
+    # Общесистемный вариант правит только администратор — фронт прячет кнопки
+    is_shared = serializers.SerializerMethodField()
+
+    class Meta:
+        model = LeadOption
+        fields = ['id', 'field', 'name', 'name_en', 'name_uz', 'order', 'is_active', 'is_qualified', 'is_shared']
+        # Уникальность проверяем сами: компания в сериализатор не входит
+        validators = []
+
+    def get_is_shared(self, obj):
+        return obj.company_id is None
+
+    def validate(self, data):
+        from permissions.reference_scope import company_for_new_record
+
+        field = data.get('field', getattr(self.instance, 'field', None))
+        if self.instance is not None and field != self.instance.field:
+            raise serializers.ValidationError({'field': 'Поле варианта не меняется: заведите новый.'})
+        name = data.get('name', getattr(self.instance, 'name', ''))
+        company_id = (self.instance.company_id if self.instance is not None
+                      else getattr(company_for_new_record(self.context['request']), 'pk', None))
+        same = LeadOption.objects.filter(company_id=company_id, field=field, name=name)
+        if self.instance is not None:
+            same = same.exclude(pk=self.instance.pk)
+        if same.exists():
+            raise serializers.ValidationError({'name': 'Такой вариант уже есть.'})
+        if data.get('is_qualified') and field != LeadOption.Field.LEAD_QUALITY:
+            raise serializers.ValidationError({'is_qualified': 'Отметка есть только у качества лида.'})
+        return data
 
 
 # --- Сериализаторы для Клиентов ---
@@ -89,6 +131,19 @@ class ClientListSerializer(serializers.ModelSerializer):
             if phone.is_primary:
                 return phone.phone_number
         return phones[0].phone_number
+
+
+class ClientRowSerializer(ClientListSerializer):
+    """
+    Строка раздела «Клиенты»: к краткой карточке — статус и менеджер.
+
+    Отдельный класс, а не поля в ClientListSerializer: тот вложен в списки
+    встреч, сделок и платежей, и менеджер там стоил бы запроса на строку.
+    """
+    created_by = EmployeeNameField()
+
+    class Meta(ClientListSerializer.Meta):
+        fields = ClientListSerializer.Meta.fields + ['status', 'created_by']
 
 class ClientPhoneNumberSerializer(serializers.ModelSerializer):
     class Meta:
@@ -143,11 +198,35 @@ class ApplicationListSerializer(serializers.ModelSerializer):
     # Заявка с сайта приходит без сотрудника: в списке поле «Кем создана»
     # оставалось пустым, и такие заявки выглядели как потерянные данные
     created_by = ApplicationAuthorField()
+    # Для доски заявок: кто ведёт (кружок с инициалами и фильтр по
+    # менеджерам), чей это клиент и ближайшая незакрытая задача. Задачи
+    # добавляет список (with_next_task); без них поля пустые
+    created_by_id = serializers.IntegerField(read_only=True, allow_null=True)
+    client_id = serializers.IntegerField(read_only=True)
+    next_task_deadline = serializers.SerializerMethodField()
+    open_tasks_count = serializers.SerializerMethodField()
+    # Чужая заявка, найденная поиском: видно, кто её ведёт, карточка закрыта
+    is_foreign = serializers.SerializerMethodField()
+
     class Meta:
         model = Application
         fields = ['id', 'status', 'source', 'lead_source_name', 'client', 'precise_source',
-                  'created_by', 'created_at']
-        read_only_fields = ['created_at']
+                  'created_by', 'created_at', 'created_by_id', 'client_id',
+                  'next_task_deadline', 'open_tasks_count', 'is_foreign',
+                  # Номера вариантов: по ним доска знает, чего не хватает
+                  # для следующего этапа, ещё до запроса на сервер
+                  *LEAD_FIELDS]
+        read_only_fields = fields
+
+    def get_is_foreign(self, obj):
+        return bool(getattr(obj, 'is_foreign', False))
+
+    def get_next_task_deadline(self, obj):
+        value = getattr(obj, 'next_task_deadline', None)
+        return value.isoformat() if value is not None else None
+
+    def get_open_tasks_count(self, obj):
+        return getattr(obj, 'open_tasks_count', None) or 0
 
 class ApplicationLogSerializer(serializers.ModelSerializer):
     user = EmployeeNameField()
@@ -630,6 +709,16 @@ class ApplicationDetailSerializer(serializers.ModelSerializer):
         return obj.logs.count()
     rejection_reason = RejectionReasonSerializer(read_only=True)
     rejection_reason_id = serializers.IntegerField(write_only=True, required=False, allow_null=True)
+    # Кто ведёт заявку. Меняется здесь, только чтобы назначить менеджера и
+    # перевести на этап одним действием; просто передать — ApplicationTransferView
+    created_by_id = serializers.IntegerField(read_only=True, allow_null=True)
+    responsible_id = serializers.IntegerField(write_only=True, required=False)
+    # Чего не хватает для этапа, на котором заявка стоит: она могла попасть
+    # на него сама, по событию
+    missing_fields = serializers.SerializerMethodField()
+
+    def get_missing_fields(self, obj):
+        return missing_fields(required_for(obj.company_id, obj.status), obj)
     meetings = MeetingSerializer(many=True, read_only=True)
     # Статус проверяется по настраиваемому справочнику, а не по зашитому
     # списку choices: иначе добавленный в настройках статус никуда не применялся
@@ -684,7 +773,66 @@ class ApplicationDetailSerializer(serializers.ModelSerializer):
                 'rejection_reason_id': 'Укажите причину: она нужна для аналитики отказов.'
             })
         self._align_source(data)
+        self._check_lead_options(data)
+        self._check_responsible(data)
+        self._check_stage(data)
         return data
+
+    def _company_id(self, data):
+        """Компания заявки: своя или, у новой, компания её клиента."""
+        if self.instance is not None:
+            return self.instance.company_id
+        company_id = Client.objects.filter(pk=data.get('client_id')).values_list('company_id', flat=True).first()
+        if company_id is None:
+            company_id = getattr(getattr(self.context['request'].user, 'profile', None), 'company_id', None)
+        return company_id
+
+    def _check_lead_options(self, data):
+        """Вариант — из своего поля, своей компании и действующий."""
+        for key in LEAD_FIELDS:
+            option = data.get(key)
+            if option is None or option.pk == getattr(self.instance, f'{key}_id', None):
+                continue
+            if option.field != key or not option.is_active or option.company_id not in (None, self._company_id(data)):
+                raise serializers.ValidationError({key: 'Такого варианта нет в списке.'})
+
+    def _check_responsible(self, data):
+        from .transfer import can_transfer, find_assignee
+
+        if 'responsible_id' not in data:
+            return
+        user_id = data.pop('responsible_id')
+        if self.instance is not None and user_id == self.instance.created_by_id:
+            return
+        if self.instance is None or not can_transfer(self.context['request'].user, self.instance):
+            raise serializers.ValidationError({'responsible_id': 'Нет права передавать эту заявку.'})
+        assignee = find_assignee(self.instance.company_id, user_id)
+        if assignee is None:
+            raise serializers.ValidationError({'responsible_id': 'Сотрудник не найден или не работает в компании.'})
+        data['created_by'] = assignee
+
+    def _check_stage(self, data):
+        """
+        На новый этап — только с заполненными полями этого этапа.
+
+        Проверяется смена этапа, а не любая правка: заявку, которая уже
+        стоит на этапе без данных, нужно мочь сохранить, чтобы их внести.
+        """
+        status = data.get('status')
+        if not status or status == getattr(self.instance, 'status', Application.ApplicationStatusChoices.NEW):
+            return
+        required = required_for(self._company_id(data), status)
+        changes = dict(data)
+        if self.instance is None:
+            # Новую заявку ведёт тот, кто её заводит
+            changes['created_by'] = self.context['request'].user
+        missing = missing_fields(required, self.instance, changes)
+        if missing:
+            names = ', '.join(REQUIRABLE_LABELS[key].lower() for key in missing)
+            raise serializers.ValidationError({
+                'detail': [f'Заполните для этого этапа: {names}.'],
+                'missing_fields': missing,
+            })
 
     def validate_status(self, value):
         if not value:
@@ -709,13 +857,14 @@ class ApplicationDetailSerializer(serializers.ModelSerializer):
             'precise_source', 'campaign', *UTM_FIELDS,
             'interested_projects', 'interested_property_type',
             'min_area', 'max_area', 'min_floor', 'max_floor',
-            'notes', 'created_by', 'created_at', 'updated_at',
+            *LEAD_FIELDS, 'missing_fields',
+            'notes', 'created_by', 'created_by_id', 'responsible_id', 'created_at', 'updated_at',
             'rejection_reason', 'rejection_reason_id', 'logs', 'meetings',
-            'status_info', 'is_deleted', 'deleted_at', 'logs_total'
+            'status_info', 'status_changed_at', 'is_deleted', 'deleted_at', 'logs_total'
         ]
         # Признак удаления меняется только кнопками удаления и восстановления
         # Метки пришли из рекламы: переписанные вручную, они ничего не доказывают
-        read_only_fields = ['created_at', 'updated_at', 'is_deleted', 'deleted_at', *UTM_FIELDS]
+        read_only_fields = ['created_at', 'updated_at', 'status_changed_at', 'is_deleted', 'deleted_at', *UTM_FIELDS]
 
     def _align_source(self, data):
         """

@@ -16,14 +16,12 @@ from django.core.mail import send_mail
 from django.conf import settings
 from django.utils.http import urlsafe_base64_encode, urlsafe_base64_decode
 from django.utils.encoding import force_bytes, force_str
-from django.template.loader import render_to_string
 
 logger = logging.getLogger(__name__)
 
 from django.contrib.auth.password_validation import validate_password
 from django.core.exceptions import ValidationError as DjangoValidationError
 
-from .models import UserProfile
 from .token_cookies import clear_refresh_cookie, get_refresh_token, set_refresh_cookie
 from .serializers import UserProfileDetailSerializer
 from .throttles import (

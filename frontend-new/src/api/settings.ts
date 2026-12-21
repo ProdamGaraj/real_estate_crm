@@ -1,4 +1,5 @@
 import apiClient from './axios';
+import type { RequirableField } from './leadOptions';
 import type { RejectionReason } from './applications';
 
 export interface BuildingType { id: number; name: string; }
@@ -13,6 +14,10 @@ export interface ApplicationStatus {
   order: number;
   is_active: boolean;
   is_final: boolean;
+  /** Поля, без которых заявку на этот этап не перевести */
+  required_fields: RequirableField[];
+  /** Ставить задачи на повторный звонок, пока заявка на этапе */
+  auto_callbacks: boolean;
   created_at: string;
 }
 
@@ -23,6 +28,8 @@ export interface ApplicationStatusPayload {
   order?: number;
   is_active?: boolean;
   is_final?: boolean;
+  required_fields?: RequirableField[];
+  auto_callbacks?: boolean;
 }
 
 export const getApplicationStatuses = async (isActive?: boolean): Promise<ApplicationStatus[]> => {

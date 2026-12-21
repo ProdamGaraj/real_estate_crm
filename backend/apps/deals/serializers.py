@@ -433,6 +433,8 @@ class DealDetailSerializer(serializers.ModelSerializer):
     # признака кнопки «Отменить / Расторгнуть», «Применить скидки» отвечали
     # непонятным отказом сервера
     can_edit = serializers.SerializerMethodField()
+    # Отмена и расторжение — отдельное право: договор менеджер правит, а расторгает руководитель
+    can_cancel = serializers.SerializerMethodField()
     logs_total = serializers.SerializerMethodField()
     # Незаполненные паспортные данные клиента: карточка сделки предупреждает
     # заранее, а не отказом при сохранении графика или подписании
@@ -441,6 +443,21 @@ class DealDetailSerializer(serializers.ModelSerializer):
     # Бронь, из которой выросла сделка: даты, цена и договор брони живут
     # на ней, а не на сделке
     booking_info = serializers.SerializerMethodField()
+    # Где объект: проект и дом. Карточка сделки показывает их рядом с
+    # клиентом, а сериализатор объекта отдаёт только номер, этаж и площадь
+    property_location = serializers.SerializerMethodField()
+
+    def get_property_location(self, obj):
+        building = getattr(obj.property, 'building', None)
+        if building is None:
+            return None
+        project = getattr(building, 'project', None)
+        return {
+            'project_id': getattr(project, 'pk', None),
+            'project': getattr(project, 'name', None),
+            'building_id': building.pk,
+            'building': building.name,
+        }
 
     def get_booking_info(self, obj):
         from .booking import booking_for_deal
@@ -638,8 +655,8 @@ class DealDetailSerializer(serializers.ModelSerializer):
             'payments', 'contract_number', 'contract_date', 'application', 'logs_total',
             'signed_document_scan', 'client_signature_date', 'company_signature_date','logs','cancellation_reason', 'termination_document_scan', 'termination_date',
             'catalog_price', 'catalog_currency', 'catalog_rate', 'company',
-            'payment_plan', 'payment_plan_name', 'payment_terms', 'can_edit',
-            'client_missing_passport_fields',
+            'payment_plan', 'payment_plan_name', 'payment_terms', 'can_edit', 'can_cancel',
+            'client_missing_passport_fields', 'property_location',
         ]
         # Валюта сделки задаётся настройкой компании при брони и дальше не меняется:
         # весь график платежей хранится в ней
@@ -655,6 +672,13 @@ class DealDetailSerializer(serializers.ModelSerializer):
             return None
         from permissions.backends import can_user_perform_action
         return can_user_perform_action(request.user, 'EDIT', 'DEAL', obj=obj)
+
+    def get_can_cancel(self, obj):
+        request = self.context.get('request')
+        if request is None:
+            return None
+        from permissions.backends import can_user_perform_action
+        return can_user_perform_action(request.user, 'CANCEL', 'DEAL', obj=obj)
 
     # ИСПРАВЛЕНИЕ: Добавляем метод для сериализации платежей
     def get_payments(self, obj):

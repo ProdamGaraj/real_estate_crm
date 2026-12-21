@@ -37,7 +37,8 @@ from django.apps import apps  # noqa: E402
 from django.db import models  # noqa: E402
 from django.urls import URLPattern, URLResolver, get_resolver  # noqa: E402
 
-PROJECT_APPS = ('realty', 'crm', 'deals', 'finances', 'tasks', 'documents', 'reports', 'permissions')
+PROJECT_APPS = ('realty', 'crm', 'deals', 'finances', 'tasks', 'calls', 'meta_leads', 'sms',
+                'documents', 'reports', 'dashboards', 'permissions')
 
 
 def field_info(f):

@@ -34,6 +34,7 @@ import BusinessIcon from '@mui/icons-material/Business';
 import StarIcon from '@mui/icons-material/Star';
 
 import Chessboard from '../components/buildings/Chessboard';
+import ExportButton from '../components/common/ExportButton';
 import LayoutsTab from '../components/buildings/LayoutsTab';
 import PropertyDetailModal from '../components/buildings/PropertyDetailModal';
 import HumanizedLog from '../components/logs/HumanizedLog';
@@ -123,6 +124,23 @@ export default function BuildingDetailPage() {
       queryClient.invalidateQueries({ queryKey: ['building', buildingId] });
       alert(t('pages.buildings.update_success'));
     },
+    // Без этого отказ сервера не был виден: кнопка просто ничего не делала
+    onError: (error: unknown) => alert(extractApiError(error, t('errors.update_error'))),
+  });
+
+  // Только поля формы: в её значениях лежит весь дом вместе с объектами и
+  // журналом. Очищенная дата или высота — null: пустую строку сервер не примет
+  const handleDetailsSubmit = (data: BuildingUpdatePayload) => updateMutation.mutate({
+    name: data.name,
+    status: data.status,
+    material: data.material,
+    usp_1: data.usp_1,
+    usp_2: data.usp_2,
+    floors_count: data.floors_count,
+    building_type_id: data.building_type_id || null,
+    ceiling_height: data.ceiling_height || null,
+    cadastre_date_plan: data.cadastre_date_plan || null,
+    sales_start_date: data.sales_start_date || null,
   });
 
   const uploadMutation = useMutation({
@@ -276,7 +294,7 @@ export default function BuildingDetailPage() {
 
       {/* ВКЛАДКА "ДЕТАЛИ ДОМА" */}
       <TabPanel value={tabValue} index={0}>
-        <form onSubmit={handleSubmit((data) => updateMutation.mutate(data))}>
+        <form onSubmit={handleSubmit(handleDetailsSubmit)}>
           <Stack spacing={3}>
             <Card variant="outlined">
               <CardHeader title={t('pages.buildings.main_info')} avatar={<BusinessIcon />} />
@@ -305,9 +323,9 @@ export default function BuildingDetailPage() {
                     )} />
                   </Grid>
                   <Grid size={{ xs: 12, md: 4 }}>
-                    <Controller name="building_type_id" control={control} defaultValue={building.building_type?.id || ''} render={({ field }) => (
+                    <Controller name="building_type_id" control={control} defaultValue={building.building_type?.id ?? null} render={({ field }) => (
                       <FormControl fullWidth><InputLabel>{t('pages.buildings.building_type')}</InputLabel>
-                        <Select {...field} label={t('pages.buildings.building_type')}>
+                        <Select {...field} value={field.value ?? ''} label={t('pages.buildings.building_type')}>
                           {buildingTypes?.map(bt => <MenuItem key={bt.id} value={bt.id}>{bt.name}</MenuItem>)}
                         </Select></FormControl>
                     )} />
@@ -369,7 +387,7 @@ export default function BuildingDetailPage() {
             </ToggleButtonGroup>
           </Stack>
 
-          <Stack direction="row" spacing={2} alignItems="center">
+          <Stack direction="row" spacing={2} alignItems="center" flexWrap="wrap" useFlexGap>
             <TextField
               label={t('pages.buildings.search_by_number')}
               size="small"
@@ -391,6 +409,18 @@ export default function BuildingDetailPage() {
                 <MenuItem value="SOLD">{t('statuses.property.SOLD')}</MenuItem>
               </Select>
             </FormControl>
+            <Box sx={{ flex: 1 }} />
+            {/* Прайс дома с тем же отбором, что у таблицы и шахматки */}
+            <ExportButton resource="PROPERTY"
+              endpoint={`/projects/${projectId}/buildings/${buildingId}/properties/`}
+              filters={{ property_type: selectedType ?? '', ...propertyFilters }}
+              storageKey="units"
+              chips={[
+                ...(selectedType ? [{ key: 'type', label: t(`property_types.${selectedType}`, selectedType), onDelete: () => undefined }] : []),
+                ...(propertyFilters.unit_number ? [{ key: 'unit', label: `${t('pages.buildings.search_by_number')}: ${propertyFilters.unit_number}`, onDelete: () => undefined }] : []),
+                ...(propertyFilters.status ? [{ key: 'status', label: `${t('common.status')}: ${t(`statuses.property.${propertyFilters.status}`)}`, onDelete: () => undefined }] : []),
+              ]}
+            />
           </Stack>
 
           <Stack direction="row" spacing={2}>
@@ -496,6 +526,7 @@ export default function BuildingDetailPage() {
 
       <PropertyDetailModal
         property={selectedProperty}
+        projectId={Number(projectId)}
         buildingId={Number(buildingId)}
         buildingName={building.name}
         projectName={building.project.name}

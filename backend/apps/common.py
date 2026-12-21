@@ -14,6 +14,7 @@
 
 from decimal import Decimal
 
+from django.utils import timezone
 from rest_framework import serializers
 
 
@@ -72,6 +73,17 @@ class EmployeeNameField(serializers.Field):
 
     def to_internal_value(self, data):  # pragma: no cover - поле только для чтения
         raise NotImplementedError
+
+
+def local_stamp(value, pattern='%d.%m.%Y %H:%M'):
+    """
+    Дата и время для текста журнала — по местному времени, а не по UTC.
+
+    Django хранит и отдаёт время в UTC. Подставленное в строку напрямую, оно
+    расходилось с часами сотрудника на пять часов: в журнале стояло «бронь
+    активирована до 10:33», а снималась она в 15:33 по Ташкенту.
+    """
+    return timezone.localtime(value).strftime(pattern) if value else ''
 
 
 def field_display_name(model, field_name):

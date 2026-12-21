@@ -73,7 +73,15 @@ export interface BuildingDetail {
   sales_start_date: string | null;
   gallery_images: BuildingImage[];
   cadastre_date_plan: string | null;
-  logs: any[]; // Можно создать более строгий тип для логов
+  logs: BuildingLogEntry[];
+}
+
+/** Запись журнала дома (BuildingLogSerializer) */
+export interface BuildingLogEntry {
+  id: number;
+  user: string | null;
+  action: string;
+  created_at: string;
 }
 
 /**
@@ -135,7 +143,10 @@ export interface BuildingImage {
   caption: string;
 }
 // Тип для данных при обновлении дома
-export type BuildingUpdatePayload = Partial<Omit<BuildingDetail, 'id' | 'project' | 'properties' | 'gallery_images' | 'logs'>>;
+export type BuildingUpdatePayload = Partial<Omit<BuildingDetail, 'id' | 'project' | 'properties' | 'gallery_images' | 'logs'>> & {
+  /** Принимается сервером; в ответе вместо него приходит объект `building_type` */
+  building_type_id?: number | null;
+};
 // Функция для обновления данных дома
 export const updateBuilding = async ({ projectId, buildingId, payload }: { projectId: number; buildingId: number; payload: BuildingUpdatePayload }): Promise<BuildingDetail> => {
   const response = await apiClient.patch(`/projects/${projectId}/buildings/${buildingId}/`, payload);

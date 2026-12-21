@@ -98,7 +98,8 @@ export function ResponsiveDataView<T extends { id: number | string }>({
 
   // Пагинация управляемая, поэтому из initialState её нужно убрать:
   // MUI не принимает одновременно значение и начальное состояние
-  const { pagination: _pagination, ...initialStateWithoutPagination } = ownInitialState || {};
+  const initialStateWithoutPagination = { ...ownInitialState };
+  delete initialStateWithoutPagination.pagination;
   const paginationModel: GridPaginationModel = { page: safePage, pageSize };
 
   return (

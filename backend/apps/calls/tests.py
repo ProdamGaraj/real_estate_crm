@@ -439,3 +439,293 @@ class CallSourceMonitoringTests(TestCase):
         for day in range(6):
             self._call(day, with_recording=day != 0)
         self.assertIn('на связи', self._run())
+
+
+# Минимальные заголовки форматов: проверка сверяет начало файла с расширением
+MP3_BYTES = b'ID3\x04\x00\x00\x00\x00\x00\x00' + b'\x00' * 2048
+WAV_BYTES = b'RIFF\x24\x08\x00\x00WAVEfmt ' + b'\x00' * 2048
+
+
+@override_settings(
+    MEDIA_ROOT=MEDIA_FOR_TESTS,
+    CACHES={'default': {'BACKEND': 'django.core.cache.backends.locmem.LocMemCache'}},
+)
+class PbxUploadTests(TestCase):
+    """
+    Приём звонков с офисной АТС.
+
+    Закрепляет то, что нельзя сломать незаметно: АТС повторяет отправку,
+    пока не получит ответ, — значит повтор не должен плодить звонки; ключ
+    привязан к компании — значит звонок не должен уйти сотруднику или
+    клиенту другой компании; запись — свидетельство разговора, и под её
+    видом нельзя положить в хранилище произвольный файл.
+    """
+
+    URL = '/api/calls/pbx/'
+    HEARTBEAT_URL = '/api/calls/pbx/heartbeat/'
+
+    def setUp(self):
+        from permissions.models import PartnerAPIKey
+
+        self.company = Company.objects.create(
+            name='Альфа', code='PBX_A', deal_currency='UZS', supported_currencies=['UZS'])
+        self.other_company = Company.objects.create(
+            name='Бета', code='PBX_B', deal_currency='UZS', supported_currencies=['UZS'])
+        self.department = Department.objects.create(
+            company=self.company, name='Продажи', code='PBX_DA')
+
+        self.manager = User.objects.create_user('pbx_manager', password='pass-for-tests')
+        profile, _ = UserProfile.objects.get_or_create(user=self.manager)
+        profile.company, profile.department = self.company, self.department
+        profile.save()
+
+        self.line = TrackingNumber.objects.create(
+            company=self.company, number='951112233', external_id='a18',
+            source=TrackingNumber.Source.PBX, user=self.manager, label='Менеджер 101')
+
+        key = PartnerAPIKey(name='АТС офиса', allowed_scopes=['UPLOAD_CALLS'])
+        key.save()
+        key.companies.add(self.company)
+        self.key = key
+        self.api_key = key.issued_key
+
+    # ─────────────────────────── помощники ───────────────────────────
+
+    def _payload(self, **overrides):
+        payload = {
+            'call_id': '1797252936.23',
+            'direction': 'out',
+            'status': 'answered',
+            'client_phone': '+998901234567',
+            'line': 'a18',
+            'line_number': '+998951112233',
+            'started_at': '2026-12-14T17:55:36+05:00',
+            'answered_at': '2026-12-14T17:55:48+05:00',
+            'ended_at': '2026-12-14T17:56:25+05:00',
+            'duration_sec': 49,
+            'talk_sec': 37,
+        }
+        payload.update(overrides)
+        return payload
+
+    def _post(self, payload, recording=None, key=None, name='call.mp3'):
+        data = dict(payload)
+        if recording is not None:
+            data['recording'] = ContentFile(recording, name=name)
+        headers = {} if key is False else {'HTTP_X_API_KEY': key or self.api_key}
+        return APIClient().post(self.URL, data, format='multipart', secure=True, **headers)
+
+    def _heartbeat(self, payload):
+        return APIClient().post(self.HEARTBEAT_URL, payload, format='json', secure=True,
+                                HTTP_X_API_KEY=self.api_key)
+
+    # ─────────────────────────── доступ ──────────────────────────────
+
+    def test_upload_requires_key(self):
+        response = self._post(self._payload(), key=False)
+        # Не 401: у этих адресов нет входа по паролю, и DRF без класса
+        # аутентификации отвечает на отсутствие ключа 403 — как партнёрский API
+        self.assertEqual(response.status_code, 403)
+        self.assertFalse(Call.objects.exists())
+
+    def test_key_without_calls_scope_is_refused(self):
+        """Ключ сайта-партнёра не должен уметь подкладывать звонки."""
+        from permissions.models import PartnerAPIKey
+
+        site_key = PartnerAPIKey(name='Сайт', allowed_scopes=['CREATE_APPLICATION'])
+        site_key.save()
+        site_key.companies.add(self.company)
+
+        response = self._post(self._payload(), key=site_key.issued_key)
+        self.assertEqual(response.status_code, 403)
+        self.assertFalse(Call.objects.exists())
+
+    def test_key_without_company_is_refused(self):
+        self.key.companies.clear()
+        response = self._post(self._payload(), recording=MP3_BYTES)
+        self.assertEqual(response.status_code, 403)
+        self.assertFalse(Call.objects.exists())
+
+    # ─────────────────────────── звонок ──────────────────────────────
+
+    def test_call_is_assigned_to_line_owner(self):
+        response = self._post(self._payload(), recording=MP3_BYTES)
+        self.assertEqual(response.status_code, 201, response.data)
+
+        call = Call.objects.get()
+        self.assertEqual(call.source, Call.Source.PBX)
+        self.assertEqual(call.user, self.manager)
+        self.assertEqual(call.company, self.company)
+        self.assertEqual(call.department, self.department)
+        self.assertEqual(call.tracking_number, self.line)
+        self.assertEqual(call.client_phone, '+998901234567')
+        self.assertEqual(call.company_phone, '+998951112233')
+        self.assertEqual((call.duration_sec, call.talk_sec), (49, 37))
+
+        recording = call.recording
+        self.assertEqual(recording.status, CallRecording.Status.READY)
+        self.assertEqual(recording.content_type, 'audio/mpeg')
+        self.assertTrue(recording.file.name.startswith('calls/'))
+        self.assertFalse(is_public_media(recording.file.name))
+
+    def test_shared_number_is_split_by_extension(self):
+        """Номер один на весь отдел: менеджера отличает внутренний номер."""
+        second = User.objects.create_user('pbx_second', password='pass-for-tests')
+        for extension, user in (('101', self.manager), ('102', second)):
+            TrackingNumber.objects.create(
+                company=self.company, number=extension, external_id=extension,
+                source=TrackingNumber.Source.PBX, user=user)
+
+        # Третий — пропущенный: не ответил никто, и приписывать его некому
+        for call_id, line, expected in (('1.1', '101', self.manager), ('1.2', '102', second),
+                                        ('1.3', '', None)):
+            response = self._post(self._payload(
+                call_id=call_id, line=line, line_number='+998781130000'))
+            self.assertEqual(response.status_code, 201, response.data)
+            call = Call.objects.get(pk=response.data['id'])
+            self.assertEqual(call.user, expected)
+            self.assertEqual(call.company_phone, '+998781130000')
+
+    def test_repeated_upload_does_not_duplicate_call(self):
+        """АТС повторяет отправку, если не дождалась ответа."""
+        first = self._post(self._payload(), recording=MP3_BYTES)
+        second = self._post(self._payload(), recording=MP3_BYTES)
+
+        self.assertEqual(first.status_code, 201)
+        self.assertEqual(second.status_code, 200)
+        self.assertFalse(second.data['created'])
+        self.assertEqual(Call.objects.count(), 1)
+        self.assertEqual(CallRecording.objects.count(), 1)
+
+    def test_recording_may_arrive_after_call(self):
+        self._post(self._payload())
+        self.assertFalse(CallRecording.objects.exists())
+
+        response = self._post(self._payload(), recording=WAV_BYTES, name='call.wav')
+        self.assertEqual(response.status_code, 200)
+        recording = Call.objects.get().recording
+        self.assertEqual(recording.status, CallRecording.Status.READY)
+        self.assertEqual(recording.content_type, 'audio/wav')
+
+    def test_same_call_id_from_another_pbx_is_separate_call(self):
+        """Идентификаторы звонков у двух АТС могут совпасть."""
+        from permissions.models import PartnerAPIKey
+
+        second_pbx = PartnerAPIKey(name='АТС филиала', allowed_scopes=['UPLOAD_CALLS'])
+        second_pbx.save()
+        second_pbx.companies.add(self.company)
+
+        self._post(self._payload())
+        self._post(self._payload(), key=second_pbx.issued_key)
+        self.assertEqual(Call.objects.count(), 2)
+
+    def test_line_of_another_company_is_not_used(self):
+        """Линия с тем же идентификатором в другой компании — не наша."""
+        self.line.delete()
+        stranger = User.objects.create_user('pbx_stranger', password='pass-for-tests')
+        TrackingNumber.objects.create(
+            company=self.other_company, number='951112233', external_id='a18', user=stranger)
+
+        self._post(self._payload())
+        call = Call.objects.get()
+        self.assertIsNone(call.user)
+        self.assertEqual(call.company, self.company)
+
+    def test_client_is_matched_only_within_company(self):
+        from apps.crm.models import Client, ClientPhoneNumber
+
+        foreign = Client.objects.create(full_name='Чужой Клиент', company=self.other_company)
+        ClientPhoneNumber.objects.create(client=foreign, phone_number='+998901234567')
+        self._post(self._payload(call_id='c1'))
+        self.assertIsNone(Call.objects.get(external_id__endswith=':c1').client)
+
+        own = Client.objects.create(full_name='Свой Клиент', company=self.company)
+        ClientPhoneNumber.objects.create(client=own, phone_number='+998901234567')
+        self._post(self._payload(call_id='c2'))
+        self.assertEqual(Call.objects.get(external_id__endswith=':c2').client, own)
+
+    def test_missed_call_without_recording(self):
+        response = self._post(self._payload(
+            status='no_answer', talk_sec=0, answered_at='', duration_sec=30))
+        self.assertEqual(response.status_code, 201, response.data)
+        call = Call.objects.get()
+        self.assertEqual(call.status, Call.Status.NO_ANSWER)
+        self.assertEqual(response.data['recording'], 'none')
+
+    def test_hidden_caller_number_is_accepted(self):
+        response = self._post(self._payload(direction='in', client_phone=''))
+        self.assertEqual(response.status_code, 201, response.data)
+
+    def test_talk_is_trimmed_to_call_length(self):
+        self._post(self._payload(status='no_answer', duration_sec=40, talk_sec=41))
+        call = Call.objects.get()
+        self.assertEqual(call.talk_sec, 40)
+        self.assertEqual(call.status, Call.Status.ANSWERED)
+
+    def test_disguised_file_is_rejected(self):
+        """Под видом записи разговора нельзя положить страницу со скриптом."""
+        response = self._post(self._payload(), recording=b'<html><script>alert(1)</script>')
+        self.assertEqual(response.status_code, 400)
+        response = self._post(self._payload(), recording=MP3_BYTES, name='call.html')
+        self.assertEqual(response.status_code, 400)
+        self.assertFalse(Call.objects.exists())
+
+    # ─────────────────────────── связь с АТС ─────────────────────────
+
+    def test_heartbeat_reports_disconnected_phone(self):
+        from apps.calls.models import CallSyncState
+
+        response = self._heartbeat({'lines': [
+            {'line': 'a18', 'connected': False, 'state': 'None'},
+            {'line': 'a19', 'connected': True, 'state': 'Free'},
+        ], 'queued': 0})
+        self.assertEqual(response.status_code, 200)
+
+        state = CallSyncState.objects.get(provider='asterisk')
+        self.assertIn('a18', state.last_error)
+        self.assertNotIn('a19', state.last_error)
+
+        out = io.StringIO()
+        call_command('check_call_sources', stdout=out)
+        self.assertIn('не подключены линии: a18', out.getvalue())
+
+    def test_heartbeat_passes_pbx_own_error(self):
+        """Asterisk упал — линий не видно, но АТС должна об этом сказать."""
+        from apps.calls.models import CallSyncState
+
+        self._heartbeat({'lines': [], 'error': 'Asterisk не отвечает'})
+        self.assertIn('Asterisk не отвечает',
+                      CallSyncState.objects.get(provider='asterisk').last_error)
+
+    def test_healthy_heartbeat_clears_alarm(self):
+        from apps.calls.models import CallSyncState
+
+        self._heartbeat({'lines': [{'line': 'a18', 'connected': False}]})
+        self._heartbeat({'lines': [{'line': 'a18', 'connected': True}]})
+        self.assertEqual(CallSyncState.objects.get(provider='asterisk').last_error, '')
+
+    def test_silent_pbx_is_reported(self):
+        """Свет или интернет в офисе пропал — CRM должна это заметить."""
+        from apps.calls.models import CallSyncState
+
+        self._heartbeat({'lines': [{'line': 'a18', 'connected': True}]})
+        CallSyncState.objects.filter(provider='asterisk').update(
+            last_run_at=timezone.now() - timedelta(hours=2))
+
+        out = io.StringIO()
+        call_command('check_call_sources', stdout=out)
+        self.assertIn('не выходит на связь', out.getvalue())
+
+    def test_retired_pbx_is_not_reported(self):
+        """АТС сняли с работы и выключили её ключ — тревога не нужна."""
+        from apps.calls.models import CallSyncState
+
+        self._heartbeat({'lines': [{'line': 'a18', 'connected': False}]})
+        CallSyncState.objects.filter(provider='asterisk').update(
+            last_run_at=timezone.now() - timedelta(hours=2))
+        self.key.is_active = False
+        self.key.save()
+
+        out = io.StringIO()
+        call_command('check_call_sources', stdout=out)
+        self.assertNotIn('АТС', out.getvalue())

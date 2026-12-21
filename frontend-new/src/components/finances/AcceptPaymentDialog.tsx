@@ -23,9 +23,15 @@ import { formatMoney } from '../../utils/currency';
 
 export type AcceptPaymentMode = 'accept' | 'edit';
 
+/**
+ * Что нужно окну от платежа. Строка графика, строка календаря и строка
+ * списка дня несут эти поля одинаково — окно принимает любую из них
+ */
+export type AcceptablePayment = Pick<Payment, 'amount' | 'currency' | 'due_date' | 'payment_date' | 'method'>;
+
 interface AcceptPaymentDialogProps {
   open: boolean;
-  payment: Payment | null;
+  payment: AcceptablePayment | null;
   mode: AcceptPaymentMode;
   isPending?: boolean;
   onClose: () => void;

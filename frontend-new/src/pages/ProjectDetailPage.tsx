@@ -9,7 +9,7 @@ import {
     uploadProjectImage, deleteProjectImage, deleteProject, deleteBuilding
 } from '../api/projects';
 import type {
-    ProjectDetail, BuildingFilters, Building, ProjectUpdatePayload
+    BuildingFilters, Building, ProjectUpdatePayload
 } from '../api/projects';
 import { getMediaUrl } from '../utils/media';
 import {
@@ -19,6 +19,7 @@ import {
     FormControl, InputLabel, Select, MenuItem, FormHelperText
 } from '@mui/material';
 import { getCompanies } from '../api/permissions';
+import type { BuildingPayload } from '../components/buildings/BuildingForm';
 import { getCurrencySettings } from '../api/currency';
 import { useAuthStore } from '../store/authStore';
 import { hasPermission } from '../utils/permissions';
@@ -84,7 +85,7 @@ export default function ProjectDetailPage() {
 
   const { data: companies = [] } = useQuery({
     queryKey: ['companies'],
-    queryFn: getCompanies,
+    queryFn: () => getCompanies(),
     enabled: !!isSystemAdmin,
   });
 
@@ -329,7 +330,7 @@ export default function ProjectDetailPage() {
                                     {...field}
                                     label={t('pages.projects.company')}
                                     value={field.value ?? ''}
-                                    onChange={(e) => field.onChange(e.target.value === '' ? null : Number(e.target.value))}
+                                    onChange={(e) => field.onChange(String(e.target.value) === '' ? null : Number(e.target.value))}
                                   >
                                     <MenuItem value="">{t('common.not_selected')}</MenuItem>
                                     {companies.map((c) => (

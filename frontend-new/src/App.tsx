@@ -86,36 +86,24 @@ const router = createBrowserRouter([
             )
           },
           {
+            // Карточка — дочерний маршрут: открывается панелью поверх списка
             path: 'clients',
             element: (
               <PermissionRoute resource="CLIENT" action="VIEW">
                 <ClientsPage />
               </PermissionRoute>
-            )
+            ),
+            children: [{ path: ':clientId', element: <ClientDetailPage /> }],
           },
           {
-            path: 'clients/:clientId',
-            element: (
-              <PermissionRoute resource="CLIENT" action="VIEW">
-                <ClientDetailPage />
-              </PermissionRoute>
-            )
-          },
-          {
+            // Карточка — дочерний маршрут: открывается панелью поверх списка
             path: 'applications',
             element: (
               <PermissionRoute resource="APPLICATION" action="VIEW">
                 <ApplicationsPage />
               </PermissionRoute>
-            )
-          },
-          {
-            path: 'applications/:applicationId',
-            element: (
-              <PermissionRoute resource="APPLICATION" action="VIEW">
-                <ApplicationDetailPage />
-              </PermissionRoute>
-            )
+            ),
+            children: [{ path: ':applicationId', element: <ApplicationDetailPage /> }],
           },
           {
             path: 'meetings',
@@ -126,12 +114,14 @@ const router = createBrowserRouter([
             )
           },
           {
+            // Карточка — дочерний маршрут: открывается панелью поверх списка
             path: 'tasks',
             element: (
               <PermissionRoute resource="TASK" action="VIEW">
                 <TasksPage />
               </PermissionRoute>
-            )
+            ),
+            children: [{ path: ':id', element: <TaskDetailPage /> }],
           },
           {
             path: 'calls',
@@ -142,44 +132,24 @@ const router = createBrowserRouter([
             )
           },
           {
-            path: 'tasks/:id',
-            element: (
-              <PermissionRoute resource="TASK" action="VIEW">
-                <TaskDetailPage />
-              </PermissionRoute>
-            )
-          },
-          {
+            // Карточка — дочерний маршрут: открывается панелью поверх списка
             path: 'bookings',
             element: (
               <PermissionRoute resource="BOOKING" action="VIEW">
                 <BookingsPage />
               </PermissionRoute>
-            )
+            ),
+            children: [{ path: ':bookingId', element: <BookingDetailPage /> }],
           },
           {
-            path: 'bookings/:bookingId',
-            element: (
-              <PermissionRoute resource="BOOKING" action="VIEW">
-                <BookingDetailPage />
-              </PermissionRoute>
-            )
-          },
-          {
+            // Карточка — дочерний маршрут: открывается панелью поверх списка
             path: 'deals',
             element: (
               <PermissionRoute resource="DEAL" action="VIEW">
                 <DealsPage />
               </PermissionRoute>
-            )
-          },
-          {
-            path: 'deals/:dealId',
-            element: (
-              <PermissionRoute resource="DEAL" action="VIEW">
-                <DealDetailPage />
-              </PermissionRoute>
-            )
+            ),
+            children: [{ path: ':dealId', element: <DealDetailPage /> }],
           },
           {
             path: 'projects',

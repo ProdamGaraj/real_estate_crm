@@ -4,7 +4,6 @@ os.environ.setdefault('DJANGO_SETTINGS_MODULE', 'real_estate_project.settings')
 django.setup()
 
 from django.contrib.auth.models import User
-from permissions.models import UserProfile
 
 print("Users and their roles:")
 for user in User.objects.all():

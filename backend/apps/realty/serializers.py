@@ -3,7 +3,7 @@ from apps.common import EmployeeNameField
 from django.conf import settings
 from django.db import models
 from .models import (
-    Project, Building, BuildingType, Property, Layout, Discount, DiscountLog,
+    Project, Building, BuildingType, Property, PropertyLog, Layout, Discount, DiscountLog,
     BuildingLog, ProjectImage, BuildingImage
 )
 
@@ -267,6 +267,15 @@ class PropertyListSerializer(serializers.ModelSerializer):
         if obj.status not in ('BOOKING', 'IN_DEAL', 'SOLD') or self.get_active_deal_id(obj):
             return None
         return self._occupancy(obj)._refund_deals.get(obj.pk)
+
+
+class PropertyLogSerializer(serializers.ModelSerializer):
+    user = EmployeeNameField()
+
+    class Meta:
+        model = PropertyLog
+        fields = ['id', 'user', 'action', 'created_at']
+        read_only_fields = ['created_at']
 
 
 class PropertyDetailSerializer(serializers.ModelSerializer):
@@ -606,3 +615,13 @@ class PublicProjectDetailSerializer(serializers.ModelSerializer):
         if obj.logo:
             return f"{settings.SITE_URL}{obj.logo.url}"
         return None
+
+
+class PropertyRowSerializer(serializers.ModelSerializer):
+    """Строка объекта без занятости и очереди — для простого списка."""
+    price_currency = serializers.CharField(source='building.project.price_currency', read_only=True)
+
+    class Meta:
+        model = Property
+        fields = ['id', 'unit_number', 'property_type', 'entrance', 'floor', 'area', 'status', 'price',
+                  'price_currency', 'has_finishing']

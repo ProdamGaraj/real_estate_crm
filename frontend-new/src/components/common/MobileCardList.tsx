@@ -20,7 +20,9 @@ export interface MobileCardField<T> {
   /** Whether to use i18n for the label */
   i18nLabel?: boolean;
   /** Custom render function */
-  render?: (value: any, item: T) => ReactNode;
+  // Значение поля не типизировано: каждая колонка сама знает, какого оно типа
+  // (`value: never` принимает любую функцию-обработчик). Вызываем с приведением.
+  render?: (value: never, item: T) => ReactNode;
   /** Whether this is a primary field (displayed prominently) */
   primary?: boolean;
   /** Whether this is a secondary field (displayed as subtitle) */
@@ -28,7 +30,7 @@ export interface MobileCardField<T> {
   /** Whether to display as a chip */
   chip?: boolean;
   /** Chip color based on value */
-  chipColor?: (value: any) => 'default' | 'primary' | 'secondary' | 'error' | 'info' | 'success' | 'warning';
+  chipColor?: (value: never) => 'default' | 'primary' | 'secondary' | 'error' | 'info' | 'success' | 'warning';
   /** Hide this field on mobile cards */
   hideOnMobile?: boolean;
 }
@@ -55,7 +57,7 @@ export interface MobileCardListProps<T> {
 /**
  * Mobile-optimized card list component that replaces DataGrid on small screens
  */
-export function MobileCardList<T extends Record<string, any>>({
+export function MobileCardList<T extends object>({
   data,
   fields,
   isLoading = false,
@@ -76,11 +78,11 @@ export function MobileCardList<T extends Record<string, any>>({
   const chipFields = visibleFields.filter(f => f.chip);
   const regularFields = visibleFields.filter(f => !f.primary && !f.secondary && !f.chip);
 
-  const getFieldValue = (item: T, field: MobileCardField<T>): any => {
+  const getFieldValue = (item: T, field: MobileCardField<T>): unknown => {
     const keys = String(field.key).split('.');
-    let value: any = item;
+    let value: unknown = item;
     for (const k of keys) {
-      value = value?.[k];
+      value = (value as Record<string, unknown> | null | undefined)?.[k];
     }
     return value;
   };
@@ -88,7 +90,7 @@ export function MobileCardList<T extends Record<string, any>>({
   const renderFieldValue = (item: T, field: MobileCardField<T>): ReactNode => {
     const value = getFieldValue(item, field);
     if (field.render) {
-      return field.render(value, item);
+      return field.render(value as never, item);
     }
     if (value === null || value === undefined) {
       return '-';
@@ -166,7 +168,7 @@ export function MobileCardList<T extends Record<string, any>>({
               <Stack direction="row" spacing={1} flexWrap="wrap" sx={{ mb: 1, gap: 0.5 }}>
                 {chipFields.map((field) => {
                   const value = getFieldValue(item, field);
-                  const color = field.chipColor ? field.chipColor(value) : 'default';
+                  const color = field.chipColor ? field.chipColor(value as never) : 'default';
                   return (
                     <Chip
                       key={String(field.key)}

@@ -1,3 +1,4 @@
+/* eslint-disable react-refresh/only-export-components -- точка входа: экспортов для Fast Refresh здесь нет */
 // frontend-new/src/main.tsx
 
 import React from 'react';
@@ -47,6 +48,9 @@ function ThemedApp() {
   const themeMode = useSelector((state: RootState) => state.theme.mode);
   
   // Recreate theme when language or mode changes
+  // Тема пересоздаётся и при смене языка: подписи пагинации берутся из i18n
+  // внутри createAppTheme, поэтому язык в зависимостях нужен
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   const theme = useMemo(() => createAppTheme(themeMode), [i18n.language, themeMode]);
 
   // CSS-переменные из styles/colors.css и нативные элементы браузера (полосы

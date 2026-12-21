@@ -2,7 +2,6 @@ import React, { useState, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   Box,
-  Paper,
   Tabs,
   Tab,
   Typography,
@@ -12,25 +11,32 @@ import {
   Tooltip,
   Alert,
   Stack,
-  Collapse,
+  TextField,
 } from '@mui/material';
 import {
   Add as AddIcon,
   Refresh as RefreshIcon,
-  FilterList as FilterListIcon,
 } from '@mui/icons-material';
 import { useQuery, keepPreviousData } from '@tanstack/react-query';
 import { useDebouncedValue } from '../hooks/useDebounce';
-import { getTasks, getKanbanData, getTaskStats } from '../api/tasks';
+import { getTasks, getKanbanData, getTaskStats, getTaskById } from '../api/tasks';
 import TaskListView from '../components/tasks/TaskListView';
 import TaskKanbanView from '../components/tasks/TaskKanbanView';
 import TaskCalendarView from '../components/tasks/TaskCalendarView';
 import TaskFilterForm from '../components/tasks/TaskFilterForm';
+import PeopleFilter from '../components/common/PeopleFilter';
+import { joinPeople, peopleNames, splitPeople, usePeopleOptions } from '../hooks/usePeopleOptions';
 import { TaskFormDialog } from '../components/tasks/TaskFormDialog';
-import type { TaskFilters } from '../api/tasks';
+import FilterBar from '../components/common/FilterBar';
+import ExportButton from '../components/common/ExportButton';
+import { asDate, buildChips } from '../utils/filterChips';
+import type { Task, TaskFilters } from '../api/tasks';
+import { extractApiError } from '../utils/apiError';
 import { hasAnyViewPermission } from '../utils/permissions';
 import { useAuthStore } from '../store/authStore';
 import { useIsMobile } from '../hooks/useMobile';
+import DetailPanel from '../components/common/DetailPanel';
+import { useDetailOutlet } from '../hooks/useDetailOutlet';
 
 interface TabPanelProps {
   children?: React.ReactNode;
@@ -50,27 +56,35 @@ function TabPanel(props: TabPanelProps) {
       aria-labelledby={`tasks-tab-${index}`}
       {...other}
     >
-      {value === index && <Box sx={{ py: isMobile ? 1 : 3 }}>{children}</Box>}
+      {value === index && <Box sx={{ pt: isMobile ? 1 : 1.5 }}>{children}</Box>}
     </div>
   );
 }
 
+// Какой вид задач открывать: 0 — список, 1 — канбан, 2 — календарь
+const TASKS_VIEW_KEY = 'tasks:view';
+
 const TasksPage: React.FC = () => {
   const { t } = useTranslation();
   const isMobile = useIsMobile();
-  // On mobile, default to Kanban view (index 1)
-  const [tabValue, setTabValue] = useState(isMobile ? 1 : 0);
-  const [showFilters, setShowFilters] = useState(false);
+  // Карточка открывается панелью поверх списка (дочерний маршрут)
+  const panel = useDetailOutlet('/tasks');
+  // Вид по умолчанию — канбан (вкладка 1). Выбранный вручную вид
+  // запоминается; на телефоне список не показывается, там тоже канбан
+  const [tabValue, setTabValue] = useState(() => {
+    const saved = localStorage.getItem(TASKS_VIEW_KEY);
+    const view = saved === null ? 1 : Number(saved);
+    return [0, 1, 2].includes(view) && !(isMobile && view === 0) ? view : 1;
+  });
   const [filters, setFilters] = useState<TaskFilters>({});
   const [createDialogOpen, setCreateDialogOpen] = useState(false);
   const [editDialogOpen, setEditDialogOpen] = useState(false);
-  const [editingTask, setEditingTask] = useState<any>(null);
+  const [editingTask, setEditingTask] = useState<Task | null>(null);
 
-  // Update tabValue if isMobile changes
+  // Экран стал узким — со списка переходим на канбан. Только в этот момент:
+  // открыть список на телефоне вручную по-прежнему можно
   useEffect(() => {
-    if (isMobile && tabValue === 0) {
-      setTabValue(1); // Switch to Kanban on mobile
-    }
+    if (isMobile) setTabValue((current) => (current === 0 ? 1 : current));
   }, [isMobile]);
 
   const { user } = useAuthStore();
@@ -88,7 +102,9 @@ const TasksPage: React.FC = () => {
     error: tasksError,
     refetch: refetchTasks,
   } = useQuery({
-    queryKey: ['tasks', debouncedFilters],
+    // Все запросы задач начинаются с 'tasks': одно сброшенное ['tasks']
+    // обновляет и список, и доску, и календарь, и счётчики
+    queryKey: ['tasks', 'list', debouncedFilters],
     queryFn: () => getTasks(debouncedFilters),
     enabled: canView && tabValue === 0,
     // Смена фильтра — новый ключ запроса: без этого список на миг пустел
@@ -101,7 +117,7 @@ const TasksPage: React.FC = () => {
     error: kanbanError,
     refetch: refetchKanban,
   } = useQuery({
-    queryKey: ['tasks-kanban', debouncedFilters],
+    queryKey: ['tasks', 'kanban', debouncedFilters],
     queryFn: () => getKanbanData(debouncedFilters),
     enabled: canView && tabValue === 1,
     placeholderData: keepPreviousData,
@@ -112,13 +128,14 @@ const TasksPage: React.FC = () => {
     error: statsError,
     refetch: refetchStats,
   } = useQuery({
-    queryKey: ['tasks-stats'],
+    queryKey: ['tasks', 'stats'],
     queryFn: getTaskStats,
     enabled: canView,
   });
 
   const handleTabChange = (_event: React.SyntheticEvent, newValue: number) => {
     setTabValue(newValue);
+    localStorage.setItem(TASKS_VIEW_KEY, String(newValue));
   };
 
   const handleRefresh = () => {
@@ -130,14 +147,34 @@ const TasksPage: React.FC = () => {
     refetchStats();
   };
 
-  const handleApplyFilters = (newFilters: TaskFilters) => {
-    setFilters(newFilters);
-    setShowFilters(false);
-  };
+  // Поле окна фильтров меняет отбор сразу; пустое значение снимает его
+  const handleFilterChange = (patch: Partial<TaskFilters>) => setFilters((current) => {
+    const next = { ...current, ...patch } as Record<string, unknown>;
+    Object.keys(patch).forEach((key) => { if (next[key] === undefined) delete next[key]; });
+    return next as TaskFilters;
+  });
 
+  // Метки включённых отборов
+  const clearTaskFilter = (key: string) => setFilters((current) => {
+    const next = { ...current } as Record<string, unknown>;
+    delete next[key];
+    return next as TaskFilters;
+  });
+  const people = usePeopleOptions('/tasks/', canView);
+  const taskChips = buildChips(filters as Record<string, unknown>, [
+    { key: 'assignee', label: t('kanban.assignees'), format: (value) => peopleNames(people, value) },
+    { key: 'status', label: t('common.status'), format: (value) => (value as string[]).map((code) => t(`statuses.task.${code}`)).join(', ') },
+    { key: 'priority', label: t('pages.tasks.priority'),
+      format: (value) => (value as string[]).map((code) => t(`statuses.task_priority.${code}`)).join(', ') },
+    { key: 'deadline_from', label: t('pages.tasks.deadline_from'), format: asDate },
+    { key: 'deadline_to', label: t('pages.tasks.deadline_to'), format: asDate },
+    { key: 'tags', label: t('pages.tasks.tags', { defaultValue: 'Теги' }) },
+    { key: 'is_overdue', label: t('pages.tasks.overdue'), format: () => '' },
+  ], clearTaskFilter);
+
+  // «Сбросить все» не трогает отбор по сотрудникам: его снимают в меню кнопки («Все»)
   const handleResetFilters = () => {
-    setFilters({});
-    setShowFilters(false);
+    setFilters((current) => (current.assignee ? { assignee: current.assignee } : {}));
   };
 
   if (!canView) {
@@ -162,21 +199,21 @@ const TasksPage: React.FC = () => {
   }
 
   return (
-    <Box sx={{ p: isMobile ? 1 : 3 }}>
-      {/* Заголовок */}
+    <Box sx={{ p: isMobile ? 1 : 0 }}>
+      {/* Заголовок: счётчики в одну строку с названием, чтобы доска начиналась выше */}
       <Stack 
         direction={isMobile ? 'column' : 'row'} 
         justifyContent="space-between" 
         alignItems={isMobile ? 'stretch' : 'center'} 
         spacing={2}
-        sx={{ mb: isMobile ? 2 : 3 }}
+        sx={{ mb: 1.5 }}
       >
-        <Box>
-          <Typography variant={isMobile ? 'h5' : 'h4'} gutterBottom>
+        <Box sx={{ display: 'flex', alignItems: 'center', gap: 2, flexWrap: 'wrap' }}>
+          <Typography variant={isMobile ? 'h5' : 'h4'}>
             {t('pages.tasks.title')}
           </Typography>
           {stats && (
-            <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap', mt: 1 }}>
+            <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap' }}>
               <Chip label={`${t('pages.tasks.total_count')} ${stats.total}`} color="default" size="small" />
               <Chip label={`${t('pages.tasks.my_tasks')} ${stats.my_tasks}`} color="primary" size="small" />
               {stats.overdue > 0 && (
@@ -191,15 +228,6 @@ const TasksPage: React.FC = () => {
               <RefreshIcon />
             </IconButton>
           </Tooltip>
-          <Tooltip title={t('common.filters')}>
-            <IconButton
-              onClick={() => setShowFilters(!showFilters)}
-              color={Object.keys(filters).length > 0 ? 'primary' : 'default'}
-              size={isMobile ? 'small' : 'medium'}
-            >
-              <FilterListIcon />
-            </IconButton>
-          </Tooltip>
           <Button
             variant="contained"
             startIcon={!isMobile && <AddIcon />}
@@ -211,29 +239,41 @@ const TasksPage: React.FC = () => {
         </Stack>
       </Stack>
 
-      {/* Панель фильтров */}
-      <Collapse in={showFilters}>
-        <Paper sx={{ p: 2, mb: isMobile ? 2 : 3 }}>
-          <TaskFilterForm
-            filters={filters}
-            onApply={handleApplyFilters}
-            onReset={handleResetFilters}
-          />
-        </Paper>
-      </Collapse>
-
-      {/* Вкладки */}
-      <Paper sx={{ mb: 2 }}>
+      {/* Вкладки; поиск, «Фильтры», исполнители и Excel — строкой ниже */}
+      <Box sx={{ borderBottom: 1, borderColor: 'divider', mb: 1.5, display: 'flex', alignItems: 'center',
+        columnGap: 2, rowGap: 1, flexWrap: 'wrap' }}>
         <Tabs 
           value={tabValue} 
           onChange={handleTabChange}
           variant={isMobile ? 'fullWidth' : 'standard'}
+          sx={isMobile ? { width: '100%' } : undefined}
         >
           <Tab label={t('pages.tasks.list_view')} />
           <Tab label={t('pages.tasks.kanban_view')} />
           {!isMobile && <Tab label={t('pages.tasks.calendar_view')} />}
         </Tabs>
-      </Paper>
+      </Box>
+
+      {/* Фильтры одной строкой: поиск на виду, остальное — окном */}
+      <FilterBar
+        quick={(
+          <TextField
+            fullWidth size="small" label={t('pages.tasks.search_placeholder', { defaultValue: t('common.search') })}
+            value={filters.search || ''}
+            onChange={(event) => setFilters((current) => ({ ...current, search: event.target.value || undefined }))}
+          />
+        )}
+        // Кто выбран — видно на кнопке сотрудников; метка остаётся только в окне выгрузки
+        chips={taskChips.filter((chip) => chip.key !== 'assignee')}
+        people={<PeopleFilter label={t('kanban.assignees')} options={people} value={splitPeople(filters.assignee)}
+            onChange={(keys) => handleFilterChange({ assignee: joinPeople(keys) })} storageKey="tasks" />}
+        onReset={handleResetFilters}
+        title={t('pages.tasks.filters_title')}
+        actions={<ExportButton resource="TASK" endpoint="/tasks/" filters={debouncedFilters} storageKey="tasks"
+          chips={taskChips} search={debouncedFilters.search} />}
+      >
+        <TaskFilterForm filters={filters} onChange={handleFilterChange} />
+      </FilterBar>
 
       {/* Содержимое вкладок */}
       <TabPanel value={tabValue} index={0} isMobile={isMobile}>
@@ -241,9 +281,15 @@ const TasksPage: React.FC = () => {
           tasks={tasks || []}
           loading={tasksLoading}
           onRefresh={refetchTasks}
-          onEdit={(task) => {
-            setEditingTask(task);
-            setEditDialogOpen(true);
+          onEdit={async (item) => {
+            // В списке приходит краткая запись: форма редактирования нужна полная,
+            // иначе при сохранении потеряются описание, наблюдатели и прочие поля
+            try {
+              setEditingTask(await getTaskById(item.id));
+              setEditDialogOpen(true);
+            } catch (error) {
+              alert(extractApiError(error, t('errors.error_occurred')));
+            }
           }}
         />
       </TabPanel>
@@ -277,6 +323,7 @@ const TasksPage: React.FC = () => {
           setEditingTask(null);
         }}
       />
+      <DetailPanel open={panel.open} onClose={panel.close}>{panel.outlet}</DetailPanel>
     </Box>
   );
 };

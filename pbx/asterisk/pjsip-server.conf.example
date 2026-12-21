@@ -1,0 +1,109 @@
+; crm-pbx: линия оператора и софтфоны менеджеров
+; На сервере лежит как /etc/asterisk/pjsip.conf.
+; После правки: asterisk -rx 'pjsip reload'
+
+[global]
+type=global
+; Не подсказывать подборщикам, какие внутренние номера существуют
+endpoint_identifier_order=ip,username
+user_agent=PBX
+
+; ── Соединения ──────────────────────────────────────────────────────
+; Оператор — UDP 5060. Файрвол пускает сюда только адрес оператора
+[transport-udp]
+type=transport
+protocol=udp
+bind=0.0.0.0:5060
+
+; Менеджеры — TLS 5061: пароль и разговор зашифрованы
+[transport-tls]
+type=transport
+protocol=tls
+bind=0.0.0.0:5061
+cert_file=/etc/asterisk/keys/fullchain.pem
+priv_key_file=/etc/asterisk/keys/privkey.pem
+method=tlsv1_2
+; Сервер за NAT (внутренний адрес вместо внешнего) — впишите внешний IP
+; в оба раздела transport:
+;external_media_address=
+;external_signaling_address=
+
+; ── Линия оператора ─────────────────────────────────────────────────
+; Имя «skyline» — то же, что TRUNK в crm-lines.conf и crm-pbx.conf
+[skyline]
+type=registration
+transport=transport-udp
+outbound_auth=skyline-auth
+server_uri=sip:АДРЕС_ОПЕРАТОРА
+client_uri=sip:ЛОГИН@АДРЕС_ОПЕРАТОРА
+contact_user=ЛОГИН
+; Пробовать без конца: по умолчанию после десяти неудач или одного отказа
+; Asterisk сдаётся, и после сбоя у оператора линия сама не вернулась бы
+retry_interval=30
+forbidden_retry_interval=300
+fatal_retry_interval=300
+auth_rejection_permanent=no
+max_retries=1000000
+expiration=600
+
+[skyline-auth]
+type=auth
+auth_type=userpass
+username=ЛОГИН
+password=ПАРОЛЬ
+
+[skyline]
+type=aor
+contact=sip:АДРЕС_ОПЕРАТОРА
+qualify_frequency=60
+
+[skyline]
+type=endpoint
+transport=transport-udp
+context=from-trunk
+disallow=all
+allow=alaw,ulaw
+outbound_auth=skyline-auth
+aors=skyline
+from_user=ЛОГИН
+from_domain=АДРЕС_ОПЕРАТОРА
+direct_media=no
+rtp_symmetric=yes
+; Разговор без звука дольше минуты — оборвавшаяся связь: освободить линию
+rtp_timeout=60
+
+[skyline]
+type=identify
+endpoint=skyline
+match=АДРЕС_ОПЕРАТОРА
+
+; ── Менеджеры: шаблоны ──────────────────────────────────────────────
+; Сами учётные записи создаёт: sudo crm-pbx-manager 101 «Имя»
+[manager-endpoint](!)
+type=endpoint
+transport=transport-tls
+context=managers
+disallow=all
+allow=alaw,ulaw
+media_encryption=sdes
+direct_media=no
+rtp_symmetric=yes
+force_rport=yes
+rewrite_contact=yes
+rtp_timeout=60
+
+[manager-auth](!)
+type=auth
+auth_type=userpass
+
+[manager-aor](!)
+type=aor
+; Телефон и ноутбук одного менеджера одновременно
+max_contacts=2
+remove_existing=yes
+qualify_frequency=30
+; Как часто софтфон обязан напоминать о себе: после перезапуска АТС он
+; снова на связи не позже чем через десять минут
+maximum_expiration=600
+
+#include pjsip_managers.conf

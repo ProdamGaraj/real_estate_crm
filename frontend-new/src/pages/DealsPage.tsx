@@ -1,11 +1,9 @@
 import { useState, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
-    Box, Typography, CircularProgress, Alert, Link as MuiLink,
-    Paper, Grid, TextField, FormControl, InputLabel, Select, MenuItem, 
-    Autocomplete, Stack, Tabs, Tab, IconButton, Collapse
+    Box, Typography, Link as MuiLink, Grid, TextField, FormControl, InputLabel, Select, MenuItem, 
+    Tabs, Tab
 } from '@mui/material';
-import FilterListIcon from '@mui/icons-material/FilterList';
 import type { GridColDef } from '@mui/x-data-grid';
 import ResponsiveDataView from '../components/common/ResponsiveDataView';
 import type { MobileCardField } from '../components/common/MobileCardList';
@@ -13,12 +11,34 @@ import { useQuery, keepPreviousData } from '@tanstack/react-query';
 import { useDebouncedWatch } from '../hooks/useDebounce';
 import { Link as RouterLink, useLocation, useNavigate } from 'react-router-dom';
 import { useForm, Controller } from 'react-hook-form';
+import { getProjects } from '../api/projects';
 import { getDeals, type DealListItem, type DealFilters } from '../api/deals';
-import { getUsers, type User } from '../api/users';
+import PeopleFilter from '../components/common/PeopleFilter';
+import { useAuthStore } from '../store/authStore';
+import { hasPermission } from '../utils/permissions';
+import { joinPeople, peopleNames, splitPeople, usePeopleOptions } from '../hooks/usePeopleOptions';
 import { formatMoney } from '../utils/currency';
 import DealSummary from '../components/deals/DealSummary';
 import { LocalizedDateField } from '../components/common/LocalizedDateField';
 import { useIsMobile } from '../hooks/useMobile';
+import FilterBar from '../components/common/FilterBar';
+import ExportButton from '../components/common/ExportButton';
+import YesNoSelect from '../components/common/YesNoSelect';
+import { getPaymentTypes } from '../api/finances';
+import { asDate, buildChips, byId } from '../utils/filterChips';
+
+const PROPERTY_TYPES = ['APARTMENT', 'COMMERCIAL', 'PARKING', 'STORAGE', 'COTTAGE'] as const;
+const PAYMENT_STATES = ['overdue', 'on_track', 'paid', 'no_schedule'] as const;
+const DEAL_STATUSES = ['IN_PROGRESS', 'CLOSED_WON', 'CANCELLED', 'TERMINATED'] as const;
+// Пустые значения всех полей окна — для «Сбросить»
+const EMPTY_FILTERS: DealFilters = {
+    search: '', contract_number: '', status: '', property_id: null, created_by_id: null, project_id: '',
+    building_id: '', property_type: '', payment_state: '', payment_plan: '', signed: '', has_discount: '',
+    price_min: '', price_max: '', has_debt: undefined, contract_date_after: '', contract_date_before: '',
+    created_at_after: '', created_at_before: '',
+};
+import DetailPanel from '../components/common/DetailPanel';
+import { useDetailOutlet } from '../hooks/useDetailOutlet';
 
 interface TabPanelProps {
     children?: React.ReactNode;
@@ -47,7 +67,8 @@ export default function DealsPage() {
     const { t, i18n } = useTranslation();
     const navigate = useNavigate();
     const isMobile = useIsMobile();
-    const [filtersExpanded, setFiltersExpanded] = useState(!isMobile);
+    // Карточка открывается панелью поверх списка (дочерний маршрут)
+    const panel = useDetailOutlet('/deals');
 
     const columns: GridColDef<DealListItem>[] = [
         {
@@ -127,9 +148,14 @@ export default function DealsPage() {
         },
     ];
     const location = useLocation();
-    const [tabValue, setTabValue] = useState(location.state?.tab || 0);
+    const [rawTab, setTabValue] = useState(location.state?.tab || 0);
+    const { user } = useAuthStore();
+    // «Сводная таблица» — отчёт: без права «Отчёты» сервер отвечает отказом,
+    // поэтому вкладки у такой роли нет (раньше она открывалась с ошибкой)
+    const canSummary = hasPermission(user, 'VIEW', 'REPORT');
+    const tabValue = canSummary ? rawTab : 0;
     const [filters, setFilters] = useState<DealFilters>(location.state?.filters || {});
-    const { control, watch, reset } = useForm<DealFilters>({
+    const { control, watch, reset, setValue } = useForm<DealFilters>({
         defaultValues: filters
     });
 
@@ -141,14 +167,46 @@ export default function DealsPage() {
         }
     }, [location.state, reset]);
 
-    const { data: users, isLoading: isLoadingUsers } = useQuery<User[]>({
-        queryKey: ['users'],
-        queryFn: getUsers,
-    });
+    // Кружки менеджеров — из самих сделок, которые видит сотрудник
+    const people = usePeopleOptions('/deals/');
+    const { data: projects } = useQuery({ queryKey: ['projects'], queryFn: () => getProjects() });
+    const { data: paymentPlans } = useQuery({ queryKey: ['paymentTypes'], queryFn: getPaymentTypes });
+    // Дома выбранного проекта, без проекта — все дома с названием проекта
+    const chosenProject = watch('project_id');
+    const buildings = (projects ?? [])
+        .filter((project) => !chosenProject || project.id === Number(chosenProject))
+        .flatMap((project) => (project.buildings ?? []).map((building) => ({
+            id: building.id, name: chosenProject ? building.name : `${project.name} · ${building.name}`,
+        })));
+    const yesNo = (yes: string, no: string) => (value: unknown) => (value === 'true' ? yes : no);
+    // Метки включённых отборов
+    const filterChips = buildChips(filters as Record<string, unknown>, [
+        { key: 'contract_number', label: t('pages.deals.contract_number') },
+        { key: 'status', label: t('forms.status'), format: (value) => t(`statuses.deal.${value}`) },
+        { key: 'property_id', label: t('pages.deals.property_id_filter') },
+        { key: 'created_by_id', label: t('kanban.managers'), format: (value) => peopleNames(people, value) },
+        { key: 'project_id', label: t('finance_tabs.project'), format: byId(projects, (row) => row.name) },
+        { key: 'building_id', label: t('list_filters.building'), format: byId(buildings, (row) => row.name) },
+        { key: 'property_type', label: t('list_filters.property_type'), format: (value) => t(`property_types.${value}`) },
+        { key: 'payment_state', label: t('list_filters.payment_state'), format: (value) => t(`list_filters.state_${value}`) },
+        { key: 'payment_plan', label: t('pages.deals.payment_plan'), format: byId(paymentPlans, (row) => row.name) },
+        { key: 'signed', label: t('list_filters.signature'),
+          format: yesNo(t('list_filters.signed_yes'), t('list_filters.signed_no')) },
+        { key: 'has_discount', label: t('list_filters.discount'),
+          format: yesNo(t('list_filters.discount_yes'), t('list_filters.discount_no')) },
+        { key: 'created_at_after', label: t('list_filters.created_from'), format: asDate },
+        { key: 'created_at_before', label: t('list_filters.created_to'), format: asDate },
+        { key: 'price_min', label: t('filters_ext.price_from') },
+        { key: 'price_max', label: t('filters_ext.price_to') },
+        // «Есть просрочка» из старых ссылок: в окне её заменил отбор «Оплата по графику»
+        { key: 'has_debt', label: t('filters_ext.has_debt'), format: () => '' },
+        { key: 'contract_date_after', label: t('pages.deals.contract_date_from'), format: asDate },
+        { key: 'contract_date_before', label: t('pages.deals.contract_date_to'), format: asDate },
+    ], (key) => setValue(key as keyof DealFilters, (['property_id', 'created_by_id'].includes(key) ? null : '') as never));
 
     useDebouncedWatch(watch, (value) => {
         const cleanedFilters = Object.fromEntries(
-            Object.entries(value).filter(([_, v]) => v !== '' && v !== null)
+            Object.entries(value).filter(([, v]) => v !== '' && v !== null)
         );
         setFilters(cleanedFilters);
     });
@@ -170,35 +228,42 @@ export default function DealsPage() {
         <Box sx={{ flex: 1, display: 'flex', flexDirection: 'column', gap: isMobile ? 2 : 3 }}>
             <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                 <Typography variant={isMobile ? 'h5' : 'h4'}>{t('pages.deals.title')}</Typography>
-                {isMobile && (
-                    <IconButton onClick={() => setFiltersExpanded(!filtersExpanded)} color="primary">
-                        <FilterListIcon />
-                    </IconButton>
-                )}
             </Box>
 
-            <Box sx={{ borderBottom: 1, borderColor: 'divider' }}>
+            {/* Вкладки; поиск, «Фильтры», менеджеры и Excel — строкой ниже */}
+            <Box sx={{ borderBottom: 1, borderColor: 'divider', display: 'flex', alignItems: 'center', columnGap: 2,
+                rowGap: 1, flexWrap: 'wrap' }}>
                 <Tabs 
                     value={tabValue} 
                     onChange={(_, newValue) => setTabValue(newValue)}
                     variant={isMobile ? 'fullWidth' : 'standard'}
+                    sx={isMobile ? { width: '100%' } : undefined}
                 >
                     <Tab label={t('pages.deals.deal_list')} />
-                    <Tab label={t('pages.deals.summary_table')} />
+                    {canSummary && <Tab label={t('pages.deals.summary_table')} />}
                 </Tabs>
             </Box>
 
             <TabPanel value={tabValue} index={0}>
                 <Box sx={{ flex: 1, display: 'flex', flexDirection: 'column', gap: 2 }}>
-                    <Collapse in={filtersExpanded || !isMobile}>
-                        <Paper sx={{ p: 2 }}>
-                            {!isMobile && <Typography variant="h6" sx={{ mb: 2 }}>{t('common.filters')}</Typography>}
-                            <Grid container spacing={2} alignItems="center">
-                                <Grid size={{ xs: 12, sm: 6, md: 3 }}>
-                                    <Controller name="client_name" control={control} render={({ field }) => (
-                                        <TextField {...field} label={t('pages.deals.client_filter')} fullWidth size="small" />
-                                    )} />
-                                </Grid>
+                    {/* Фильтры одной строкой: поиск на виду, остальное — окном, включённые отборы — метками */}
+                    <FilterBar
+                        quick={<Controller name="search" control={control} render={({ field }) => (
+                                        <TextField {...field} value={field.value || ''} label={t('filters_ext.client_phone_contract')} fullWidth size="small" />
+                                    )} />}
+                        // Кто выбран — видно на кнопке сотрудников; метка остаётся только в окне выгрузки
+                        chips={filterChips.filter((chip) => chip.key !== 'created_by_id')}
+                        people={<PeopleFilter label={t('kanban.managers')} options={people}
+                            value={splitPeople(watch('created_by_id'))}
+                            onChange={(keys) => setValue('created_by_id', (joinPeople(keys) ?? null) as never)} storageKey="deals" />}
+                        onReset={() => reset({ ...EMPTY_FILTERS, created_by_id: watch('created_by_id') ?? null })}
+                        resultCount={deals?.length}
+                        title={t('pages.deals.filters_title')}
+                        actions={<ExportButton resource="DEAL" endpoint="/deals/" filters={filters} storageKey="deals"
+                            chips={filterChips} search={filters.search} />}
+                    >
+                        <Grid container spacing={2} alignItems="center">
+                                
                                 <Grid size={{ xs: 12, sm: 6, md: 3 }}>
                                     <Controller name="contract_number" control={control} render={({ field }) => (
                                         <TextField {...field} value={field.value || ''} label={t('pages.deals.contract_number')} fullWidth size="small" />
@@ -210,15 +275,14 @@ export default function DealsPage() {
                                             <InputLabel>{t('forms.status')}</InputLabel>
                                             <Select {...field} label={t('forms.status')}>
                                                 <MenuItem value=""><em>{t('common.all')}</em></MenuItem>
-                                                <MenuItem value="IN_PROGRESS">{t('statuses.deal.IN_PROGRESS')}</MenuItem>
-                                                <MenuItem value="CLOSED_WON">{t('statuses.deal.CLOSED_WON')}</MenuItem>
-                                                <MenuItem value="CANCELLED">{t('statuses.deal.CANCELLED')}</MenuItem>
-                                                <MenuItem value="TERMINATED">{t('statuses.deal.TERMINATED')}</MenuItem>
+                                                {DEAL_STATUSES.map((status) => (
+                                                    <MenuItem key={status} value={status}>{t(`statuses.deal.${status}`)}</MenuItem>
+                                                ))}
                                             </Select>
                                         </FormControl>
                                     )} />
                                 </Grid>
-                                {!isMobile && (
+                                {(
                                     <>
                                         <Grid size={{ xs: 12, sm: 6, md: 3 }}>
                                             <Controller name="property_id" control={control} render={({ field }) => (
@@ -226,17 +290,94 @@ export default function DealsPage() {
                                             )} />
                                         </Grid>
                                         <Grid size={{ xs: 12, sm: 6, md: 3 }}>
-                                            <Controller name="created_by_id" control={control} render={({ field }) => (
-                                                <Autocomplete
-                                                    options={users || []}
-                                                    loading={isLoadingUsers}
-                                                    getOptionLabel={(option) => `${option.first_name} ${option.last_name}`.trim() || option.username}
-                                                    onChange={(_, data) => field.onChange(data?.id || null)}
-                                                    renderInput={(params) => <TextField {...params} label={t('pages.deals.manager')} size="small" />}
-                                                />
+                                            <Controller name="project_id" control={control} render={({ field }) => (
+                                                <FormControl fullWidth size="small">
+                                                    <InputLabel>{t('finance_tabs.project')}</InputLabel>
+                                                    <Select {...field} value={field.value ?? ''} label={t('finance_tabs.project')}
+                                                        onChange={(event) => { field.onChange(event.target.value); setValue('building_id', ''); }}>
+                                                        <MenuItem value=""><em>{t('common.all')}</em></MenuItem>
+                                                        {(projects ?? []).map((project) => (
+                                                            <MenuItem key={project.id} value={project.id}>{project.name}</MenuItem>
+                                                        ))}
+                                                    </Select>
+                                                </FormControl>
                                             )} />
                                         </Grid>
-                                        <Grid size={{ xs: 6, md: 3 }}>
+                                        <Grid size={{ xs: 12, sm: 6, md: 3 }}>
+                                            <Controller name="building_id" control={control} render={({ field }) => (
+                                                <FormControl fullWidth size="small">
+                                                    <InputLabel>{t('list_filters.building')}</InputLabel>
+                                                    <Select {...field} value={field.value ?? ''} label={t('list_filters.building')}>
+                                                        <MenuItem value=""><em>{t('common.all')}</em></MenuItem>
+                                                        {buildings.map((building) => (
+                                                            <MenuItem key={building.id} value={building.id}>{building.name}</MenuItem>
+                                                        ))}
+                                                    </Select>
+                                                </FormControl>
+                                            )} />
+                                        </Grid>
+                                        <Grid size={{ xs: 12, sm: 6, md: 3 }}>
+                                            <Controller name="property_type" control={control} render={({ field }) => (
+                                                <FormControl fullWidth size="small">
+                                                    <InputLabel>{t('list_filters.property_type')}</InputLabel>
+                                                    <Select {...field} value={field.value ?? ''} label={t('list_filters.property_type')}>
+                                                        <MenuItem value=""><em>{t('common.all')}</em></MenuItem>
+                                                        {PROPERTY_TYPES.map((type) => (
+                                                            <MenuItem key={type} value={type}>{t(`property_types.${type}`)}</MenuItem>
+                                                        ))}
+                                                    </Select>
+                                                </FormControl>
+                                            )} />
+                                        </Grid>
+                                        <Grid size={{ xs: 12, sm: 6, md: 3 }}>
+                                            <Controller name="payment_state" control={control} render={({ field }) => (
+                                                <FormControl fullWidth size="small">
+                                                    <InputLabel>{t('list_filters.payment_state')}</InputLabel>
+                                                    <Select {...field} value={field.value ?? ''} label={t('list_filters.payment_state')}>
+                                                        <MenuItem value=""><em>{t('list_filters.any')}</em></MenuItem>
+                                                        {PAYMENT_STATES.map((state) => (
+                                                            <MenuItem key={state} value={state}>{t(`list_filters.state_${state}`)}</MenuItem>
+                                                        ))}
+                                                    </Select>
+                                                </FormControl>
+                                            )} />
+                                        </Grid>
+                                        <Grid size={{ xs: 12, sm: 6, md: 3 }}>
+                                            <Controller name="payment_plan" control={control} render={({ field }) => (
+                                                <FormControl fullWidth size="small">
+                                                    <InputLabel>{t('pages.deals.payment_plan')}</InputLabel>
+                                                    <Select {...field} value={field.value ?? ''} label={t('pages.deals.payment_plan')}>
+                                                        <MenuItem value=""><em>{t('common.all')}</em></MenuItem>
+                                                        {(paymentPlans ?? []).map((plan) => (
+                                                            <MenuItem key={plan.id} value={plan.id}>{plan.name}</MenuItem>
+                                                        ))}
+                                                    </Select>
+                                                </FormControl>
+                                            )} />
+                                        </Grid>
+                                        <Grid size={{ xs: 12, sm: 6, md: 3 }}>
+                                            <Controller name="signed" control={control} render={({ field }) => (
+                                                <YesNoSelect label={t('list_filters.signature')} value={field.value} onChange={field.onChange}
+                                                    yesLabel={t('list_filters.signed_yes')} noLabel={t('list_filters.signed_no')} />
+                                            )} />
+                                        </Grid>
+                                        <Grid size={{ xs: 12, sm: 6, md: 3 }}>
+                                            <Controller name="has_discount" control={control} render={({ field }) => (
+                                                <YesNoSelect label={t('list_filters.discount')} value={field.value} onChange={field.onChange}
+                                                    yesLabel={t('list_filters.discount_yes')} noLabel={t('list_filters.discount_no')} />
+                                            )} />
+                                        </Grid>
+                                        <Grid size={{ xs: 12, sm: 6, md: 3 }}>
+                                            <Controller name="price_min" control={control} render={({ field }) => (
+                                                <TextField {...field} value={field.value ?? ''} type="number" label={t('filters_ext.price_from')} fullWidth size="small" />
+                                            )} />
+                                        </Grid>
+                                        <Grid size={{ xs: 12, sm: 6, md: 3 }}>
+                                            <Controller name="price_max" control={control} render={({ field }) => (
+                                                <TextField {...field} value={field.value ?? ''} type="number" label={t('filters_ext.price_to')} fullWidth size="small" />
+                                            )} />
+                                        </Grid>
+                                        <Grid size={{ xs: 12, sm: 6, md: 3 }}>
                                             <Controller name="contract_date_after" control={control} render={({ field }) => (
                                                 <LocalizedDateField
                                                     label={t('pages.deals.contract_date_from')}
@@ -245,7 +386,7 @@ export default function DealsPage() {
                                                 />
                                             )} />
                                         </Grid>
-                                        <Grid size={{ xs: 6, md: 3 }}>
+                                        <Grid size={{ xs: 12, sm: 6, md: 3 }}>
                                             <Controller name="contract_date_before" control={control} render={({ field }) => (
                                                 <LocalizedDateField
                                                     label={t('pages.deals.contract_date_to')}
@@ -254,11 +395,22 @@ export default function DealsPage() {
                                                 />
                                             )} />
                                         </Grid>
+                                        <Grid size={{ xs: 12, sm: 6, md: 3 }}>
+                                            <Controller name="created_at_after" control={control} render={({ field }) => (
+                                                <LocalizedDateField label={t('list_filters.created_from')} value={field.value || null}
+                                                    onChange={field.onChange} />
+                                            )} />
+                                        </Grid>
+                                        <Grid size={{ xs: 12, sm: 6, md: 3 }}>
+                                            <Controller name="created_at_before" control={control} render={({ field }) => (
+                                                <LocalizedDateField label={t('list_filters.created_to')} value={field.value || null}
+                                                    onChange={field.onChange} />
+                                            )} />
+                                        </Grid>
                                     </>
                                 )}
                             </Grid>
-                        </Paper>
-                    </Collapse>
+                    </FilterBar>
 
                     <Box sx={{ flex: 1, width: '100%', minHeight: 0, display: 'flex', flexDirection: 'column' }}>
                         <ResponsiveDataView
@@ -277,6 +429,8 @@ export default function DealsPage() {
             <TabPanel value={tabValue} index={1}>
                 <DealSummary />
             </TabPanel>
+            {/* Сделка — широкой панелью: в ней плитки сумм и график платежей */}
+            <DetailPanel open={panel.open} onClose={panel.close} size="wide">{panel.outlet}</DetailPanel>
         </Box>
     );
 }
