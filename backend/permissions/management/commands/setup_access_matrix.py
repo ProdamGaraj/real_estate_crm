@@ -4,7 +4,7 @@
     python manage.py setup_access_matrix                    # показать разницу
     python manage.py setup_access_matrix --apply            # изменить роли
     python manage.py setup_access_matrix --create-missing   # ещё и завести
-                                                            # «РОП» и «Бухгалтер»
+                                                            # «РОП» и «Финансист» (в таблице — «Бухгалтер»)
 
 Команда трогает только права, о которых говорит таблица: заявки, брони, сделки,
 объекты, платежи и выгрузку списков. Остальное (задачи, встречи, дашборд,
@@ -43,7 +43,7 @@ ANY_OWN = Keep(OWN)
 ROLES = {
     'head': ('Руководитель', ('RUKOVODITEL', 'HEAD', 'DIRECTOR'), ('руководитель', 'директор')),
     'rop': ('РОП', ('ROP',), ('роп', 'руководитель отдела продаж')),
-    'accountant': ('Бухгалтер', ('BUXGALTER', 'BUHGALTER', 'ACCOUNTANT'), ('бухгалтер', 'финансист')),
+    'accountant': ('Финансист', ('BUXGALTER', 'BUHGALTER', 'ACCOUNTANT'), ('бухгалтер', 'финансист')),
     'manager': ('Менеджер', ('MANAGER',), ('менеджер',)),
     'operator': ('Оператор', ('OPERATOR',), ('оператор',)),
     'collector': ('Коллектор', ('COLLECTOR', 'KOLLEKTOR'), ('коллектор',)),
@@ -99,7 +99,7 @@ class Command(BaseCommand):
     def add_arguments(self, parser):
         parser.add_argument('--apply', action='store_true', help='Записать изменения (без ключа — только показать)')
         parser.add_argument('--create-missing', action='store_true',
-                            help='Завести роли из таблицы, которых в системе нет (РОП, Бухгалтер)')
+                            help='Завести роли из таблицы, которых в системе нет (РОП, Финансист)')
 
     @transaction.atomic
     def handle(self, *args, **options):
