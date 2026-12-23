@@ -20,6 +20,7 @@ import TaskAltIcon from '@mui/icons-material/TaskAlt';
 import StickyNote2Icon from '@mui/icons-material/StickyNote2';
 import HistoryIcon from '@mui/icons-material/History';
 import EventIcon from '@mui/icons-material/Event';
+import SmsIcon from '@mui/icons-material/SmsOutlined';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { Link as RouterLink } from 'react-router-dom';
@@ -174,6 +175,8 @@ function EventIconBadge({ event }: { event: FeedEvent }) {
     note: theme.palette.secondary.main,
     log: theme.palette.text.secondary,
     meeting: theme.palette.success.main,
+    sms: event.kind === 'sms' && ['FAILED', 'UNDELIVERED'].includes(event.status)
+      ? theme.palette.error.main : theme.palette.info.main,
   }[event.kind];
   let icon = <HistoryIcon sx={{ fontSize: 16 }} />;
   if (event.kind === 'call') {
@@ -184,6 +187,7 @@ function EventIconBadge({ event }: { event: FeedEvent }) {
   }
   if (event.kind === 'task') icon = <TaskAltIcon sx={{ fontSize: 16 }} />;
   if (event.kind === 'note') icon = <StickyNote2Icon sx={{ fontSize: 16 }} />;
+  if (event.kind === 'sms') icon = <SmsIcon sx={{ fontSize: 16 }} />;
   if (event.kind === 'meeting') icon = <EventIcon sx={{ fontSize: 16 }} />;
   return (
     <Avatar sx={{ width: 28, height: 28, bgcolor: alpha(palette, 0.14), color: palette }}>
@@ -244,6 +248,16 @@ function EventBody({ event }: { event: FeedEvent }) {
         </Box>
       );
     }
+    case 'sms':
+      return (
+        <Box>
+          <Typography variant="body2">
+            <b>SMS</b>{' · '}{t(`pages.sms.purpose.${event.purpose}`)}{' · '}{event.phone}{' · '}
+            {t(`pages.sms.status.${event.status}`)}
+          </Typography>
+          <Typography variant="body2" color="text.secondary" sx={{ whiteSpace: 'pre-wrap' }}>{event.text}</Typography>
+        </Box>
+      );
     case 'meeting':
       return (
         <Typography variant="body2">

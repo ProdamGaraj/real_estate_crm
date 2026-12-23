@@ -6,23 +6,30 @@ from django.http import HttpResponse, HttpResponseNotFound
 from django.urls import reverse
 from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_http_methods
+from django_filters.rest_framework import DjangoFilterBackend
 from rest_framework import mixins, status, viewsets
 from rest_framework.decorators import action
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
+from rest_framework.views import APIView
 
+from apps.distribution.views import target_company
+from apps.table_export import ExcelExportMixin
 from permissions.permissions import SettingsPermission
 from permissions.reference_scope import is_admin
 
+from .exports import SMS_EXPORT
+from .filters import SmsMessageFilter
 from .models import SmsGateway, SmsMessage
-from .providers import SmsProviderError
-from .serializers import SmsGatewaySerializer, SmsMessageSerializer, TestSmsSerializer
-from .services import apply_delivery_report, check_gateway, send_sms
+from .providers import SmsProviderError, provider_for
+from .reminders import preview, sample, settings_for
+from .serializers import (
+    PaymentReminderSettingsSerializer, SmsGatewaySerializer, SmsMessageSerializer, TemplateSerializer,
+    TestSmsSerializer,
+)
+from .services import active_gateways, apply_delivery_report, check_gateway, send_sms
 
 logger = logging.getLogger(__name__)
-
-# Журнал в настройках — для проверки, а не для отчётов: последних сотни хватает
-RECENT_MESSAGES = 100
 
 
 def scope_to_company(user, queryset):
@@ -107,22 +114,85 @@ class SmsGatewayViewSet(viewsets.ModelViewSet):
 
     primary.permission_action = 'EDIT'
 
+    @action(detail=True, methods=['get', 'post'])
+    def templates(self, request, pk=None):
+        """Тексты на модерации у провайдера; POST отдаёт новый (есть только у Eskiz)."""
+        gateway = self.get_object()
+        provider = provider_for(gateway)
+        if not hasattr(provider, 'templates'):
+            return Response({'detail': 'Этот провайдер не принимает тексты на модерацию через API.'},
+                            status=status.HTTP_400_BAD_REQUEST)
+        try:
+            if request.method == 'POST':
+                data = TemplateSerializer(data=request.data)
+                data.is_valid(raise_exception=True)
+                provider.submit_template(sample(data.validated_data['text'], gateway.company))
+            return Response(provider.templates())
+        except SmsProviderError as exc:
+            return Response({'detail': str(exc)}, status=status.HTTP_400_BAD_REQUEST)
 
-class SmsMessageViewSet(mixins.ListModelMixin, viewsets.GenericViewSet):
-    """Последние SMS компании и чем они закончились."""
+    # Список открывает кабинет провайдера, а не данные CRM: как и проверка входа
+    templates.permission_action = 'EDIT'
+
+
+class PaymentReminderSettingsView(APIView):
+    """GET/PATCH /api/sms-reminders/?company= — правила напоминаний о платежах."""
+
+    permission_classes = [IsAuthenticated, SettingsPermission]
+
+    def _response(self, rules):
+        return Response({
+            **PaymentReminderSettingsSerializer(rules).data,
+            # Без провайдера напоминания не уйдут — окно предупредит
+            'has_gateway': active_gateways(rules.company).exists(),
+        })
+
+    def get(self, request):
+        return self._response(settings_for(target_company(request).pk))
+
+    def patch(self, request):
+        rules = settings_for(target_company(request).pk)
+        serializer = PaymentReminderSettingsSerializer(rules, data=request.data, partial=True)
+        serializer.is_valid(raise_exception=True)
+        return self._response(serializer.save(updated_by=request.user))
+
+
+class PaymentReminderPreviewView(APIView):
+    """
+    POST /api/sms-reminders/preview/?company= — что ушло бы сегодня.
+
+    В теле — правила из окна настроек, ещё не сохранённые. Ничего не
+    отправляет и не меняет, поэтому хватает права на просмотр.
+    """
+
+    permission_classes = [IsAuthenticated, SettingsPermission]
+    action = 'post'
+
+    def post(self, request):
+        rules = settings_for(target_company(request).pk)
+        serializer = PaymentReminderSettingsSerializer(rules, data=request.data, partial=True)
+        serializer.is_valid(raise_exception=True)
+        for name, value in serializer.validated_data.items():
+            setattr(rules, name, value)
+        return Response(preview(rules))
+
+    post.permission_action = 'VIEW'
+
+
+class SmsMessageViewSet(ExcelExportMixin, mixins.ListModelMixin, viewsets.GenericViewSet):
+    """Журнал SMS компании: что, кому ушло и чем закончилось."""
+
+    export_table = SMS_EXPORT
+    filter_backends = [DjangoFilterBackend]
+    filterset_class = SmsMessageFilter
 
     serializer_class = SmsMessageSerializer
     permission_classes = [IsAuthenticated, SettingsPermission]
-    pagination_class = None
 
     def get_queryset(self):
-        queryset = scope_to_company(
-            self.request.user, SmsMessage.objects.select_related('created_by'),
+        return scope_to_company(
+            self.request.user, SmsMessage.objects.select_related('created_by', 'client', 'deal'),
         )
-        company = self.request.query_params.get('company', '')
-        if company.isdigit():
-            queryset = queryset.filter(company_id=int(company))
-        return queryset[:RECENT_MESSAGES]
 
 
 def _report_payload(request):

@@ -1,13 +1,12 @@
 """
 Клиенты SMS-провайдеров: Eskiz и SMS Xabar (Play Mobile).
 
-Написаны по открытым клиентам с GitHub, официальной документации у нас нет:
-
-- Eskiz — mlkvdev/eskiz-sms (адреса взяты авторами из официальной коллекции
-  Postman) и Muhammadali-Akbarov/eskiz-pkg. Вход по почте и паролю даёт
-  токен на 30 дней; текст SMS должен пройти модерацию в кабинете Eskiz,
-  а тестовый аккаунт отправляет только «Bu Eskiz dan test».
-- Play Mobile — absolutionsuz/playmobile-client, khakimjanovich/smsxabar,
+- Eskiz — по официальной документации
+  (https://documenter.getpostman.com/view/663428/RzfmES4z). Вход по почте и
+  паролю даёт токен на 30 дней; текст SMS должен пройти модерацию, а
+  тестовый аккаунт отправляет только «Bu Eskiz dan test» и ещё два текста.
+- Play Mobile — по открытым клиентам с GitHub, официальной документации у
+  нас нет: absolutionsuz/playmobile-client, khakimjanovich/smsxabar,
   professor93/laravel-playmobile-client. Один запрос с HTTP Basic; адрес
   сервера Play Mobile выдаёт клиенту при заключении договора. Отчёты о
   доставке у Play Mobile настраиваются по договору, их формат неизвестен.
@@ -176,14 +175,53 @@ class EskizProvider:
         payload = _json(raw)
         if status >= 400 or not isinstance(payload, dict):
             raise SmsProviderError(self._refusal(status, raw, 'баланс'))
+        info = 'Вход выполнен'
         balance = (payload.get('data') or {}).get('balance')
-        if balance is None:
-            return 'Вход выполнен'
-        try:
-            balance = f'{float(balance):,.0f}'.replace(',', ' ')
-        except (TypeError, ValueError):
-            pass
-        return f'Вход выполнен, баланс: {balance}'
+        if balance is not None:
+            try:
+                balance = f'{float(balance):,.0f}'.replace(',', ' ')
+            except (TypeError, ValueError):
+                pass
+            info += f', баланс: {balance}'
+        return info + self._sender_note()
+
+    def _sender_note(self):
+        """
+        Есть ли у аккаунта указанное имя отправителя.
+
+        С чужим именем SMS не доставляются, а отказ приходит позже и
+        непонятный (DELETED). Не удалось спросить — молчим: вход-то верный.
+        """
+        sender = self.gateway.sender
+        if not sender or sender == self.DEFAULT_SENDER:
+            return ''
+        status, raw = self._call('GET', '/nick/me')
+        names = _json(raw)
+        if status >= 400 or not isinstance(names, list) or sender in names:
+            return ''
+        return f'. Отправителя «{sender}» у аккаунта нет' + (f', есть: {", ".join(map(str, names))}' if names else '')
+
+    # --- модерация текстов ---
+
+    def templates(self):
+        """Тексты аккаунта и что решила модерация."""
+        status, raw = self._call('GET', '/user/templates')
+        payload = _json(raw)
+        rows = payload.get('result') if isinstance(payload, dict) else None
+        if status >= 400 or not isinstance(rows, list):
+            raise SmsProviderError(self._refusal(status, raw, 'список шаблонов'))
+        return [
+            {'id': row.get('id'), 'text': row.get('original_text') or row.get('template') or '',
+             'status': str(row.get('status') or '')}
+            for row in rows if isinstance(row, dict)
+        ]
+
+    def submit_template(self, text):
+        """Отдать текст на модерацию."""
+        status, raw = self._call('POST', '/user/template', form={'template': text})
+        payload = _json(raw)
+        if status >= 400 or (isinstance(payload, dict) and payload.get('status') == 'error'):
+            raise SmsProviderError(self._refusal(status, raw, 'модерация'))
 
     def send(self, message, callback_url=''):
         form = {
@@ -208,9 +246,8 @@ class EskizProvider:
         """
         Отчёт о доставке: номера, по которым искать сообщение, и статус.
 
-        Eskiz присылает ``message_id`` и ``request_id``; какой из них совпадает
-        с ``id`` из ответа на отправку, открытые клиенты не говорят, поэтому
-        ищем по обоим.
+        С ``id`` из ответа на отправку совпадает ``request_id``;
+        ``message_id`` — внутренний номер Eskiz, на всякий случай ищем и по нему.
         """
         ids = [str(payload[key]) for key in ('message_id', 'request_id', 'id', 'user_sms_id')
                if payload.get(key) not in (None, '')]

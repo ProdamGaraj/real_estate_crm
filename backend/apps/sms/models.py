@@ -6,6 +6,9 @@
 через первое по порядку, а если провайдер отказал или недоступен — через
 следующее. Так запасной провайдер подхватывает отправку без участия людей.
 
+``PaymentReminderSettings`` — кому, когда и какими словами напоминать о
+платежах; сама рассылка — в ``reminders.py``.
+
 ``SmsMessage`` — журнал: что, кому и через кого ушло и чем закончилось.
 По нему видно, дошло ли напоминание до клиента, и по нему же провайдер
 сообщает о доставке.
@@ -14,6 +17,7 @@
 import uuid
 
 from django.conf import settings
+from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models
 
 from permissions.crypto import decrypt_api_key, encrypt_api_key
@@ -104,6 +108,54 @@ class SmsGateway(models.Model):
         self.token_encrypted = encrypt_api_key(value) if value else ''
 
 
+def default_days_before():
+    return [10, 1]
+
+
+class PaymentReminderSettings(models.Model):
+    """Напоминания о платежах: правила одной компании. По умолчанию выключены."""
+
+    company = models.OneToOneField(
+        'permissions.Company',
+        on_delete=models.CASCADE,
+        related_name='payment_reminder_settings',
+        verbose_name="Компания",
+    )
+    is_enabled = models.BooleanField(default=False, verbose_name="Включены")
+    # За сколько дней до срока; пустой список — до срока не напоминать
+    days_before = models.JSONField(default=default_days_before, blank=True, verbose_name="За сколько дней до срока")
+    # 0 — о просрочке не напоминать
+    overdue_every_days = models.PositiveSmallIntegerField(
+        default=3, validators=[MaxValueValidator(90)], verbose_name="При просрочке каждые, дней")
+    # Пусто — напоминать, пока долг не погашен
+    overdue_limit_days = models.PositiveSmallIntegerField(
+        null=True, blank=True, validators=[MinValueValidator(1)], verbose_name="Не дольше, дней просрочки")
+    # Часы по времени сервера: с send_from включительно до send_until
+    send_from = models.PositiveSmallIntegerField(default=10, validators=[MaxValueValidator(23)],
+                                                 verbose_name="Отправлять с, час")
+    send_until = models.PositiveSmallIntegerField(
+        default=19, validators=[MinValueValidator(1), MaxValueValidator(24)], verbose_name="Отправлять до, час")
+    text_before = models.TextField(blank=True, verbose_name="Текст до срока")
+    text_overdue = models.TextField(blank=True, verbose_name="Текст при просрочке")
+
+    updated_at = models.DateTimeField(auto_now=True, verbose_name="Дата изменения")
+    updated_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='+',
+        verbose_name="Кто изменил",
+    )
+
+    class Meta:
+        verbose_name = "Напоминания о платежах"
+        verbose_name_plural = "Напоминания о платежах"
+
+    def __str__(self):
+        return f'Напоминания о платежах: {self.company}'
+
+
 class SmsMessage(models.Model):
     """Одно отправленное (или не отправленное) SMS."""
 
@@ -148,6 +200,18 @@ class SmsMessage(models.Model):
         related_name='sms_messages',
         verbose_name="Клиент",
     )
+    deal = models.ForeignKey(
+        'deals.Deal',
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='sms_messages',
+        verbose_name="Сделка",
+    )
+    # О чём напоминание («before:10:2027-01-19»): по ключу одно и то же не
+    # уходит дважды. Новая попытка — только после отказа провайдера
+    reminder_key = models.CharField(max_length=40, blank=True, editable=False, verbose_name="Ключ напоминания")
+    attempt = models.PositiveSmallIntegerField(default=1, editable=False, verbose_name="Попытка")
 
     status = models.CharField(max_length=12, choices=Status.choices, default=Status.PENDING,
                               verbose_name="Состояние")
@@ -175,6 +239,12 @@ class SmsMessage(models.Model):
         ordering = ['-created_at', '-id']
         indexes = [
             models.Index(fields=['gateway', 'provider_message_id'], name='sms_message_provider_id'),
+            models.Index(fields=['company', '-created_at'], name='sms_message_company_date'),
+        ]
+        constraints = [
+            # Два прохода одновременно не отправят одно напоминание дважды
+            models.UniqueConstraint(fields=['deal', 'reminder_key', 'attempt'],
+                                    condition=~models.Q(reminder_key=''), name='uniq_sms_reminder_attempt'),
         ]
 
     def __str__(self):

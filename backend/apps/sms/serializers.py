@@ -4,7 +4,8 @@ from apps.common import employee_name
 from permissions.models import Company
 from permissions.reference_scope import is_admin
 
-from .models import SmsGateway, SmsMessage
+from .models import PaymentReminderSettings, SmsGateway, SmsMessage
+from .reminders import unknown_tokens
 
 
 class SmsGatewaySerializer(serializers.ModelSerializer):
@@ -111,12 +112,15 @@ class SmsGatewaySerializer(serializers.ModelSerializer):
 class SmsMessageSerializer(serializers.ModelSerializer):
     provider_label = serializers.CharField(source='get_provider_display', read_only=True)
     created_by_name = serializers.SerializerMethodField()
+    client_name = serializers.CharField(source='client.full_name', read_only=True, default=None)
+    contract_number = serializers.CharField(source='deal.contract_number', read_only=True, default=None)
 
     class Meta:
         model = SmsMessage
         fields = [
             'id', 'phone', 'text', 'purpose', 'status', 'provider', 'provider_label',
-            'provider_status', 'error', 'client', 'created_by_name', 'created_at',
+            'provider_status', 'error', 'client', 'client_name', 'deal', 'contract_number',
+            'created_by_name', 'created_at',
             'sent_at', 'delivered_at',
         ]
 
@@ -124,6 +128,53 @@ class SmsMessageSerializer(serializers.ModelSerializer):
         return employee_name(obj.created_by) if obj.created_by else None
 
 
+class PaymentReminderSettingsSerializer(serializers.ModelSerializer):
+    days_before = serializers.ListField(
+        child=serializers.IntegerField(min_value=1, max_value=90), max_length=5, required=False)
+    text_before = serializers.CharField(max_length=600, allow_blank=True, required=False)
+    text_overdue = serializers.CharField(max_length=600, allow_blank=True, required=False)
+
+    class Meta:
+        model = PaymentReminderSettings
+        fields = [
+            'is_enabled', 'days_before', 'overdue_every_days', 'overdue_limit_days',
+            'send_from', 'send_until', 'text_before', 'text_overdue', 'updated_at',
+        ]
+        read_only_fields = ['updated_at']
+
+    def validate_days_before(self, value):
+        return sorted(set(value), reverse=True)
+
+    def _text(self, value):
+        unknown = unknown_tokens(value)
+        if unknown:
+            names = ', '.join('{%s}' % name for name in unknown)
+            raise serializers.ValidationError(f'Неизвестная подстановка: {names}.')
+        return value.strip()
+
+    validate_text_before = _text
+    validate_text_overdue = _text
+
+    def validate(self, attrs):
+        def value(name):
+            return attrs.get(name, getattr(self.instance, name))
+
+        if value('send_from') >= value('send_until'):
+            raise serializers.ValidationError({'send_until': 'Конец отправки должен быть позже начала.'})
+        if value('is_enabled'):
+            if not value('days_before') and not value('overdue_every_days'):
+                raise serializers.ValidationError({'days_before': 'Укажите, когда напоминать.'})
+            if value('days_before') and not value('text_before'):
+                raise serializers.ValidationError({'text_before': 'Напишите текст напоминания до срока.'})
+            if value('overdue_every_days') and not value('text_overdue'):
+                raise serializers.ValidationError({'text_overdue': 'Напишите текст напоминания о просрочке.'})
+        return attrs
+
+
 class TestSmsSerializer(serializers.Serializer):
     phone = serializers.CharField(max_length=32)
     text = serializers.CharField(max_length=1000)
+
+
+class TemplateSerializer(serializers.Serializer):
+    text = serializers.CharField(max_length=600)

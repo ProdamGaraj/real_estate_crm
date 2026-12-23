@@ -1,7 +1,7 @@
 """
 Отправка SMS и приём отчётов о доставке.
 
-Всё, что шлёт SMS — проверка подключения, будущие напоминания о платежах, —
+Всё, что шлёт SMS — проверка подключения, напоминания о платежах, —
 идёт через ``send_sms``: она приводит номер к виду провайдера, пишет журнал
 и при отказе основного провайдера пробует запасной.
 """
@@ -9,6 +9,7 @@
 import logging
 import re
 
+from django.db import transaction
 from django.db.models import Q
 from django.utils import timezone
 
@@ -61,7 +62,7 @@ def active_gateways(company):
 
 
 def send_sms(company, phone, text, *, user=None, client=None,
-             purpose=SmsMessage.Purpose.MANUAL, gateway=None):
+             purpose=SmsMessage.Purpose.MANUAL, gateway=None, deal=None, reminder_key='', attempt=1):
     """
     Отправить SMS и вернуть запись журнала.
 
@@ -72,16 +73,20 @@ def send_sms(company, phone, text, *, user=None, client=None,
 
     Неверный номер или пустой текст — ValueError: это ошибка того, кто
     отправляет, и провайдеры тут ни при чём.
+
+    ``reminder_key`` и ``attempt`` — для напоминаний (``reminders.py``): повтор
+    той же попытки — IntegrityError, и до провайдера дело не доходит.
     """
     text = (text or '').strip()
     if not text:
         raise ValueError('Пустой текст SMS.')
     phone = sms_phone(phone)
 
-    message = SmsMessage.objects.create(
-        company=company, phone=phone, text=text, purpose=purpose,
-        client=client, created_by=user,
-    )
+    with transaction.atomic():
+        message = SmsMessage.objects.create(
+            company=company, phone=phone, text=text, purpose=purpose,
+            client=client, deal=deal, created_by=user, reminder_key=reminder_key, attempt=attempt,
+        )
     gateways = [gateway] if gateway is not None else list(active_gateways(company))
     if not gateways:
         message.status = SmsMessage.Status.FAILED

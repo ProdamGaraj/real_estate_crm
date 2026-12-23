@@ -4,8 +4,8 @@
 Карточка заявки раньше раскладывала историю по вкладкам: журнал отдельно,
 встречи отдельно, звонки — в другом разделе, задачи — тоже. Чтобы понять,
 что с клиентом уже было, менеджер обходил четыре экрана. Лента собирает
-всё в один список по времени: журнал, заметки, задачи, звонки с записями и
-встречи.
+всё в один список по времени: журнал, заметки, задачи, звонки с записями,
+встречи и SMS.
 
 Каждый вид событий отбирается своими правами: звонки — по правам на
 звонки, задачи — по правам на задачи и так далее. Сотрудник без права
@@ -135,6 +135,26 @@ def _meeting_events(meetings):
     ]
 
 
+def _sms_events(client_id):
+    """SMS клиенту: отдельного права нет, их видит каждый, кому открыта карточка."""
+    from apps.sms.models import SmsMessage
+
+    messages = SmsMessage.objects.filter(client_id=client_id).select_related('created_by')[:FEED_LIMIT]
+    return [
+        {
+            'kind': 'sms',
+            'id': f'sms-{message.pk}',
+            'at': _iso(message.created_at),
+            'user': employee_name(message.created_by),
+            'text': message.text,
+            'phone': message.phone,
+            'purpose': message.purpose,
+            'status': message.status,
+        }
+        for message in messages
+    ]
+
+
 def _visible_tasks(user, queryset):
     if not _can_view(user, 'TASK'):
         return []
@@ -180,6 +200,7 @@ def application_feed(user, application):
     # а говорил менеджер с тем же человеком
     events += _call_events(_visible_calls(user, Call.objects.filter(client_id=application.client_id)))
     events += _meeting_events(_visible_meetings(user, Meeting.objects.filter(application=application)))
+    events += _sms_events(application.client_id)
     return _sorted(events)
 
 
@@ -197,6 +218,7 @@ def client_feed(user, client):
     ))
     events += _call_events(_visible_calls(user, Call.objects.filter(client=client)))
     events += _meeting_events(_visible_meetings(user, Meeting.objects.filter(client=client)))
+    events += _sms_events(client.pk)
     return _sorted(events)
 
 

@@ -160,6 +160,7 @@ services:
       python manage.py pull_calls || true;
       python manage.py process_meta_leads || true;
       python manage.py sync_onec || true;
+      python manage.py send_payment_reminders || true;
       for j in 1 2 3 4 5; do
       touch /tmp/scheduler-alive;
       python manage.py distribute_applications || true;

@@ -791,14 +791,30 @@ python manage.py import_leads leads.xlsx --company 5 --apply</code></pre>
     <ol class="steps">
       <li><p><span class="path">Sozlamalar<i>&rsaquo;</i>SMS</span> ni oching va kerakli provayder yonidagi <span class="ui">Ulash</span> ni bosing.</p></li>
       <li><p>Login, parol va jo&lsquo;natuvchini kiriting. Eskiz&lsquo;da jo&lsquo;natuvchi bo&lsquo;sh bo&lsquo;lsa, umumiy 4546 raqami ishlatiladi; o&lsquo;z jo&lsquo;natuvchi nomi Eskiz kabinetida ulanadi. SMS Xabar uchun jo&lsquo;natuvchi majburiy; Play Mobile o&lsquo;z API manzilini bergan bo&lsquo;lsa, uni kiriting.</p></li>
-      <li><p><span class="ui">Saqlash</span> ni bosing. CRM SMS yubormasdan kirishni darhol tekshiradi: Eskiz&lsquo;da balansni ko&lsquo;rsatadi, SMS Xabar&lsquo;da — login va parol qabul qilinganini. Provayder rad etsa, sababi ulanish kartochkasida chiqadi.</p></li>
-      <li><p><span class="ui">Sinov SMS</span> ni bosing va o&lsquo;z raqamingizga xabar yuboring. Natija quyidagi <span class="ui">So&lsquo;nggi SMS</span> jurnalida paydo bo&lsquo;ladi.</p></li>
+      <li><p><span class="ui">Saqlash</span> ni bosing. CRM SMS yubormasdan kirishni darhol tekshiradi: Eskiz&lsquo;da balansni ko&lsquo;rsatadi va kiritilgan yuboruvchi nomi akkauntda bo&lsquo;lmasa ogohlantiradi, SMS Xabar&lsquo;da — login va parol qabul qilinganini. Provayder rad etsa, sababi ulanish kartochkasida chiqadi.</p></li>
+      <li><p><span class="ui">Sinov SMS</span> ni bosing va o&lsquo;z raqamingizga xabar yuboring. Natija quyidagi <span class="ui">SMS jurnali</span> jurnalida paydo bo&lsquo;ladi.</p></li>
       <li><p>Ikkala provayder ulangan bo&lsquo;lsa, asosiysida <span class="ui">Asosiy</span> belgisi turadi. <span class="ui">Asosiy qilish</span> tugmasi ularning o&lsquo;rnini almashtiradi.</p></li>
     </ol>
     <div class="warn">
       <p><b>SMS matnlarini provayder tekshiradi.</b> Eskiz faqat kabinetida moderatsiyadan o&lsquo;tgan matnlarni yuboradi, sinov akkaunti esa faqat «Bu Eskiz dan test» matnini. Tasdiqlanmagan matn rad javobi bilan qaytadi va sababi jurnalda ko&lsquo;rinadi.</p>
     </div>
     <p>Jurnaldagi holatlar: <span class="ui">Provayder qabul qildi</span> — SMS aloqa operatoriga uzatildi; <span class="ui">Yetkazildi</span> va <span class="ui">Yetkazilmadi</span> — Eskiz o&lsquo;zi yuboradigan yetkazish hisoboti bo&lsquo;yicha. SMS Xabar bunday hisobotlarni faqat shartnomada kelishilgan bo&lsquo;lsa yuboradi; ular uchun manzil ulanish kartochkasida ko&lsquo;rsatilgan.</p>
+    <p>Jurnalda har bir ustun bo&lsquo;yicha filtr va Excelga yuklash bor — yuklash mijozlarni yuklash huquqi bor xodimga ko&lsquo;rinadi. Qo&lsquo;ng&lsquo;iroq qilish uchun ro&lsquo;yxat kerak bo&lsquo;lsa, <span class="ui">Yetkazilmadi</span> holatini tanlang. SMSlar mijoz va ariza kartochkasi lentasida ham ko&lsquo;rinadi.</p>
+
+    <h4>To&lsquo;lov eslatmalari</h4>
+    <p>CRM mijozlarga to&lsquo;lov muddati va kechikish haqida o&lsquo;zi eslatadi. Bitta shartnomaga bitta SMS: muddati bir xil to&lsquo;lovlar qo&lsquo;shiladi, shartnomaning butun kechikkan qarzi ham. Bekor qilingan va tugatilgan bitimlar hamda bron badallari bo&lsquo;yicha eslatma yuborilmaydi. Sozlash — shu yorliqda, <span class="ui">To&lsquo;lov eslatmalari</span> bloki.</p>
+    <ol class="steps">
+      <li><p>Muddatlarni kiriting. <span class="ui">Muddatdan necha kun oldin</span> — masalan, <code>10, 1</code>. <span class="ui">Kechikkanda har necha kunda</span> — masalan, 3: birinchi SMS kechikishning uchinchi kuni, keyin har uch kunda yuboriladi. To&lsquo;liq to&lsquo;languncha eslatish kerak bo&lsquo;lsa, <span class="ui">Necha kun kechikkandan keyin to&lsquo;xtatish</span> maydonini bo&lsquo;sh qoldiring.</p></li>
+      <li><p>Soatlarni tanlang: <span class="ui">Yuborish boshlanishi</span> va <span class="ui">Yuborish tugashi</span>. Kechasi SMS yuborilmaydi.</p></li>
+      <li><p>Matnlarni yozing yoki tayyorini oling: <span class="ui">O&lsquo;zbekcha namuna</span>, <span class="ui">Ruscha namuna</span>. Maydon ostidagi belgilar (<span class="ui">Shartnoma raqami</span>, <span class="ui">Summa</span>, <span class="ui">To&lsquo;lov muddati</span> va boshqalar) SMSda shartnoma ma&lsquo;lumotlari bilan almashtiriladigan joyni qo&lsquo;yadi.</p></li>
+      <li><p>Har bir matn ostidagi <span class="ui">Eskiz moderatsiyasiga</span> ni bosing. Qaror <span class="ui">Eskizdagi matnlar</span> tugmasi orqali ko&lsquo;rinadi: matn tasdiqlanmaguncha Eskiz uni yubormaydi.</p></li>
+      <li><p><span class="ui">Bugun nima yuboriladi</span> ni bosing: CRM nechta SMS, kimga va qanday matn bilan yuborilishini hamda kim SMS olmasligini ko&lsquo;rsatadi. Bunda hech narsa yuborilmaydi.</p></li>
+      <li><p><span class="ui">Avtomatik yuborish</span> ni yoqing va <span class="ui">Saqlash</span> ni bosing. CRM bugun nima yuborilishini yana bir bor ko&lsquo;rsatadi va tasdiqlashni so&lsquo;raydi.</p></li>
+    </ol>
+    <div class="warn">
+      <p><b>Birinchi kuni SMSni kechikkan qarzi bor hammasi oladi.</b> Shuning uchun avval kelib tushgan to&lsquo;lovlarni kiriting: to&lsquo;lov belgilanmagan bo&lsquo;lsa, CRM to&lsquo;lagan mijozga ham eslatadi.</p>
+    </div>
+    <p>Mijoz kartochkasida O&lsquo;zbekiston raqami bo&lsquo;lmasa yoki matnda shartnoma raqami bor, lekin bitimda u to&lsquo;ldirilmagan bo&lsquo;lsa, SMS yuborilmaydi. Provayder rad etsa, CRM bir soatdan keyin qayta urinadi, kuniga besh martagacha; rad etish sababi — jurnalda. Bitta SMSga lotin yozuvida 160 ta, kirillda 70 ta belgi sig&lsquo;adi, shuning uchun lotincha matn odatda ikki baravar arzon.</p>
   </section>
 
   <!-- ═══════════════ 12 ═══════════════ -->

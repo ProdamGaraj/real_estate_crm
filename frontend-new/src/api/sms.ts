@@ -1,4 +1,4 @@
-// Подключения к SMS-провайдерам (Eskiz, SMS Xabar) и журнал отправленных SMS
+// Подключения к SMS-провайдерам (Eskiz, SMS Xabar), напоминания о платежах и журнал SMS
 import apiClient from './axios';
 
 export type SmsProvider = 'ESKIZ' | 'PLAYMOBILE';
@@ -47,6 +47,9 @@ export interface SmsMessage {
   provider_status: string;
   error: string;
   client: number | null;
+  client_name: string | null;
+  deal: number | null;
+  contract_number: string | null;
   created_by_name: string | null;
   created_at: string;
   sent_at: string | null;
@@ -77,8 +80,98 @@ export const makeSmsGatewayPrimary = async (id: number): Promise<SmsGateway> =>
 export const sendTestSms = async (id: number, phone: string, text: string): Promise<SmsMessage> =>
   (await apiClient.post(`${BASE}${id}/test/`, { phone, text })).data;
 
-export const getSmsMessages = async (company?: number | null): Promise<SmsMessage[]> =>
-  (await apiClient.get('/sms-messages/', { params: company ? { company } : {} })).data;
+/** Ключ журнала в кеше react-query: его обновляют и подключения, и сам журнал */
+export const SMS_MESSAGES_KEY = ['smsMessages'];
+
+/** Отбор журнала: по полю на каждый столбец */
+export interface SmsMessageFilters {
+  company?: number | null;
+  date_from?: string;
+  date_to?: string;
+  client_name?: string;
+  phone?: string;
+  contract?: string;
+  purpose?: SmsPurpose | '';
+  text?: string;
+  provider?: SmsProvider | '';
+  status?: SmsStatus | '';
+  result?: string;
+}
+
+export const getSmsMessages = async (
+  filters: SmsMessageFilters, page: number, pageSize: number,
+): Promise<{ count: number; results: SmsMessage[] }> =>
+  (await apiClient.get('/sms-messages/', { params: { ...filters, page, page_size: pageSize } })).data;
+
+// --- Напоминания о платежах ---
+
+export interface ReminderRules {
+  is_enabled: boolean;
+  /** За сколько дней до срока; пусто — не напоминать */
+  days_before: number[];
+  /** 0 — о просрочке не напоминать */
+  overdue_every_days: number;
+  /** null — пока долг не погашен */
+  overdue_limit_days: number | null;
+  send_from: number;
+  send_until: number;
+  text_before: string;
+  text_overdue: string;
+}
+
+export interface ReminderSettings extends ReminderRules {
+  has_gateway: boolean;
+  updated_at: string | null;
+}
+
+export interface ReminderPreviewRow {
+  deal: number;
+  client: string;
+  contract_number: string;
+  kind: 'before' | 'overdue';
+  days: number;
+  phone: string;
+  text: string;
+  skip: '' | 'NO_PHONE' | 'NO_CONTRACT';
+}
+
+export interface ReminderPreview {
+  before: number;
+  overdue: number;
+  parts: number;
+  rows: ReminderPreviewRow[];
+  skipped_count: number;
+  skipped: ReminderPreviewRow[];
+}
+
+const REMINDERS = '/sms-reminders/';
+const forCompany = (company: number | null) => ({ params: company ? { company } : {} });
+
+export const getReminderSettings = async (company: number | null): Promise<ReminderSettings> =>
+  (await apiClient.get(REMINDERS, forCompany(company))).data;
+
+export const saveReminderSettings = async (rules: ReminderRules, company: number | null): Promise<ReminderSettings> =>
+  (await apiClient.patch(REMINDERS, rules, forCompany(company))).data;
+
+/** Что ушло бы сегодня по этим, ещё не сохранённым правилам. Ничего не отправляет */
+export const previewReminders = async (rules: ReminderRules, company: number | null): Promise<ReminderPreview> =>
+  (await apiClient.post(`${REMINDERS}preview/`, rules, forCompany(company))).data;
+
+// --- Модерация текстов (только Eskiz) ---
+
+export interface SmsTemplate {
+  id: number;
+  text: string;
+  /** moderation, inproccess, service, reklama, rejected */
+  status: string;
+}
+
+export const getSmsTemplates = async (gatewayId: number): Promise<SmsTemplate[]> =>
+  (await apiClient.get(`${BASE}${gatewayId}/templates/`)).data;
+
+/** Отдать текст на модерацию: подстановки сервер заполнит примером */
+export const submitSmsTemplate = async (gatewayId: number, text: string): Promise<SmsTemplate[]> =>
+  (await apiClient.post(`${BASE}${gatewayId}/templates/`, { text })).data;
 
 /** Сколько SMS займёт текст: латиница — 160 знаков, кириллица — 70; части короче */
 export function smsParts(text: string): number {

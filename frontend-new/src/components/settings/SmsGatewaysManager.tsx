@@ -1,7 +1,8 @@
 // real_estate_crm/frontend-new/src/components/settings/SmsGatewaysManager.tsx
 
 /**
- * Вкладка «SMS»: подключения к Eskiz и SMS Xabar и журнал отправленных SMS.
+ * Вкладка «SMS»: подключения к Eskiz и SMS Xabar, напоминания о платежах и
+ * журнал отправленных SMS.
  *
  * Провайдеров два, и оба показаны всегда — подключённый или нет: так видно,
  * есть ли запасной на случай, когда основной откажет. Проверка входа и
@@ -12,38 +13,32 @@ import { useEffect, useState } from 'react';
 import {
   Alert, Box, Button, Chip, CircularProgress, Dialog, DialogActions, DialogContent, DialogTitle,
   FormControl, FormControlLabel, IconButton, InputLabel, MenuItem, Paper, Select, Stack, Switch,
-  Table, TableBody, TableCell, TableContainer, TableHead, TableRow, TextField, Tooltip, Typography,
+  TextField, Tooltip, Typography,
 } from '@mui/material';
-import {
-  Delete as DeleteIcon, Edit as EditIcon, Refresh as RefreshIcon,
-} from '@mui/icons-material';
+import { Delete as DeleteIcon, Edit as EditIcon } from '@mui/icons-material';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 
 import {
-  checkSmsGateway, createSmsGateway, deleteSmsGateway, getSmsGateways, getSmsMessages,
+  checkSmsGateway, createSmsGateway, deleteSmsGateway, getSmsGateways, SMS_MESSAGES_KEY,
   makeSmsGatewayPrimary, sendTestSms, smsParts, updateSmsGateway,
-  type SmsGateway, type SmsGatewayPayload, type SmsMessage, type SmsProvider, type SmsStatus,
+  type SmsGateway, type SmsGatewayPayload, type SmsMessage, type SmsProvider,
 } from '../../api/sms';
 import { getCompanies } from '../../api/permissions';
 import { useAuthStore } from '../../store/authStore';
 import { extractApiError } from '../../utils/apiError';
 import { formatDateTime } from '../../utils/dateLocale';
 import { hasPermission, isSystemAdmin } from '../../utils/permissions';
+import PaymentRemindersCard from './PaymentRemindersCard';
+import SmsJournal from './SmsJournal';
 
 const QUERY_KEY = ['smsGateways'];
-const MESSAGES_KEY = ['smsMessages'];
 const PROVIDERS: { id: SmsProvider; label: string }[] = [
   { id: 'ESKIZ', label: 'Eskiz' },
   { id: 'PLAYMOBILE', label: 'SMS Xabar (Play Mobile)' },
 ];
 // Единственный текст, который отправляет тестовый аккаунт Eskiz
 const ESKIZ_TEST_TEXT = 'Bu Eskiz dan test';
-
-type ChipColor = 'default' | 'success' | 'warning' | 'error' | 'info';
-const STATUS_COLORS: Record<SmsStatus, ChipColor> = {
-  PENDING: 'default', SENT: 'info', DELIVERED: 'success', UNDELIVERED: 'error', FAILED: 'error',
-};
 
 interface FormProps {
   provider: SmsProvider;
@@ -172,74 +167,6 @@ function TestDialog({ gateway, onClose, onSent }: { gateway: SmsGateway; onClose
   );
 }
 
-function MessageLog({ company }: { company: number | null }) {
-  const { t, i18n } = useTranslation();
-  const { data, isLoading, isFetching, refetch } = useQuery({
-    queryKey: [...MESSAGES_KEY, company],
-    queryFn: () => getSmsMessages(company),
-  });
-
-  return (
-    <Box sx={{ mt: 4 }}>
-      <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1 }}>
-        <Typography variant="subtitle1" fontWeight="medium">{t('pages.sms.journal')}</Typography>
-        <Tooltip title={t('common.refresh')}>
-          <span>
-            <IconButton size="small" onClick={() => refetch()} disabled={isFetching}>
-              <RefreshIcon fontSize="small" />
-            </IconButton>
-          </span>
-        </Tooltip>
-      </Box>
-      {isLoading && <CircularProgress size={24} />}
-      {!isLoading && !data?.length && (
-        <Typography variant="body2" color="text.secondary">{t('pages.sms.no_messages')}</Typography>
-      )}
-      {!!data?.length && (
-        <TableContainer component={Paper} variant="outlined">
-          <Table size="small">
-            <TableHead>
-              <TableRow>
-                <TableCell>{t('pages.sms.col_created')}</TableCell>
-                <TableCell>{t('pages.sms.col_recipient')}</TableCell>
-                <TableCell>{t('pages.sms.text')}</TableCell>
-                <TableCell>{t('pages.sms.col_provider')}</TableCell>
-                <TableCell>{t('common.status')}</TableCell>
-                <TableCell>{t('pages.sms.col_result')}</TableCell>
-              </TableRow>
-            </TableHead>
-            <TableBody>
-              {data.map((row) => (
-                <TableRow key={row.id}>
-                  <TableCell sx={{ whiteSpace: 'nowrap' }}>
-                    {formatDateTime(row.created_at, i18n.language)}
-                    <Typography variant="caption" color="text.secondary" display="block">
-                      {t(`pages.sms.purpose.${row.purpose}`)}{row.created_by_name ? ` · ${row.created_by_name}` : ''}
-                    </Typography>
-                  </TableCell>
-                  <TableCell sx={{ whiteSpace: 'nowrap' }}>{row.phone}</TableCell>
-                  <TableCell sx={{ maxWidth: 260 }}>
-                    <Typography variant="body2" noWrap title={row.text}>{row.text}</Typography>
-                  </TableCell>
-                  <TableCell sx={{ whiteSpace: 'nowrap' }}>{row.provider_label || '—'}</TableCell>
-                  <TableCell>
-                    <Chip size="small" color={STATUS_COLORS[row.status]} label={t(`pages.sms.status.${row.status}`)} />
-                  </TableCell>
-                  <TableCell sx={{ maxWidth: 320 }}>
-                    <Typography variant="body2" color={row.error ? 'error' : 'text.secondary'} sx={{ whiteSpace: 'pre-line' }}>
-                      {row.error || row.provider_status || '—'}
-                    </Typography>
-                  </TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        </TableContainer>
-      )}
-    </Box>
-  );
-}
-
 export default function SmsGatewaysManager() {
   const { t, i18n } = useTranslation();
   const queryClient = useQueryClient();
@@ -264,7 +191,7 @@ export default function SmsGatewaysManager() {
   const { data: gateways, isLoading, isError } = useQuery({ queryKey: QUERY_KEY, queryFn: getSmsGateways });
   const refresh = () => {
     queryClient.invalidateQueries({ queryKey: QUERY_KEY });
-    queryClient.invalidateQueries({ queryKey: MESSAGES_KEY });
+    queryClient.invalidateQueries({ queryKey: SMS_MESSAGES_KEY });
   };
 
   // Отказ провайдера сервер запоминает в подключении — после обновления он виден в карточке
@@ -394,7 +321,14 @@ export default function SmsGatewaysManager() {
         })}
       </Stack>
 
-      <MessageLog company={systemAdmin ? company : null} />
+      {/* Системный администратор без выбранной компании настраивать ещё нечего */}
+      {(!systemAdmin || company) && (
+        <PaymentRemindersCard
+          key={company ?? 'own'} company={systemAdmin ? company : null} canEdit={canEdit}
+          eskiz={own.find((row) => row.provider === 'ESKIZ') ?? null}
+        />
+      )}
+      <SmsJournal company={systemAdmin ? company : null} />
 
       {editing && (
         <GatewayForm

@@ -1,6 +1,6 @@
 from django.contrib import admin
 
-from .models import SmsGateway, SmsMessage
+from .models import PaymentReminderSettings, SmsGateway, SmsMessage
 
 
 @admin.register(SmsGateway)
@@ -17,4 +17,10 @@ class SmsMessageAdmin(admin.ModelAdmin):
     list_display = ('created_at', 'company', 'phone', 'provider', 'status', 'purpose')
     list_filter = ('status', 'provider', 'purpose')
     search_fields = ('phone', 'provider_message_id')
-    raw_id_fields = ('client', 'gateway', 'created_by')
+    raw_id_fields = ('client', 'deal', 'gateway', 'created_by')
+
+
+@admin.register(PaymentReminderSettings)
+class PaymentReminderSettingsAdmin(admin.ModelAdmin):
+    list_display = ('company', 'is_enabled', 'days_before', 'overdue_every_days', 'updated_at', 'updated_by')
+    raw_id_fields = ('updated_by',)

@@ -1,6 +1,6 @@
 // src/api/feed.ts
 //
-// Лента карточки заявки и клиента: журнал, заметки, задачи, звонки и встречи
+// Лента карточки заявки и клиента: журнал, заметки, задачи, звонки, встречи и SMS
 // одним списком по времени. Каждый вид событий сервер отбирает по правам:
 // без права видеть звонки их не будет и в ленте.
 
@@ -60,7 +60,16 @@ export interface FeedMeetingEvent extends FeedEventBase {
   comment: string;
 }
 
-export type FeedEvent = FeedLogEvent | FeedNoteEvent | FeedTaskEvent | FeedCallEvent | FeedMeetingEvent;
+export interface FeedSmsEvent extends FeedEventBase {
+  kind: 'sms';
+  text: string;
+  phone: string;
+  purpose: 'TEST' | 'MANUAL' | 'PAYMENT_REMINDER';
+  status: 'PENDING' | 'SENT' | 'DELIVERED' | 'UNDELIVERED' | 'FAILED';
+}
+
+export type FeedEvent =
+  FeedLogEvent | FeedNoteEvent | FeedTaskEvent | FeedCallEvent | FeedMeetingEvent | FeedSmsEvent;
 
 export interface Feed {
   results: FeedEvent[];

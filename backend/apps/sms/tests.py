@@ -59,11 +59,12 @@ class FakeProviders:
 
 @override_settings(CACHES={'default': {'BACKEND': 'django.core.cache.backends.locmem.LocMemCache'}})
 class SmsTestCase(TestCase):
-    def setUp(self):
+    @classmethod
+    def setUpTestData(cls):
         call_command('init_permissions', stdout=io.StringIO())
-        self.company = Company.objects.create(
+        cls.company = Company.objects.create(
             name='Альфа', code='SMS_A', deal_currency='UZS', supported_currencies=['UZS'])
-        self.other_company = Company.objects.create(
+        cls.other_company = Company.objects.create(
             name='Бета', code='SMS_B', deal_currency='UZS', supported_currencies=['UZS'])
 
     def gateway(self, provider=SmsGateway.Provider.ESKIZ, company=None, priority=0, **fields):
