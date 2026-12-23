@@ -684,6 +684,26 @@
   "doc": "Правка (название, реквизиты) и удаление счёта получателя."
  },
  {
+  "path": "/api/finances/organizations/",
+  "methods": [
+   "GET",
+   "POST"
+  ],
+  "view": "apps.finances.views.OrganizationListView",
+  "doc": ""
+ },
+ {
+  "path": "/api/finances/organizations/<int:pk>/",
+  "methods": [
+   "DELETE",
+   "GET",
+   "PATCH",
+   "PUT"
+  ],
+  "view": "apps.finances.views.OrganizationDetailView",
+  "doc": ""
+ },
+ {
   "path": "/api/finances/payments/<int:pk>/",
   "methods": [
    "GET",
@@ -739,7 +759,7 @@
    "GET"
   ],
   "view": "apps.finances.calendar_views.DebtListView",
-  "doc": "GET /api/finances/debts/?project=&manager=&search=&ordering=&export=excel"
+  "doc": "GET /api/finances/debts/?project=&manager=&search=&ordering=&export=…"
  },
  {
   "path": "/api/finances/currency-settings/",
@@ -1153,14 +1173,6 @@
   "doc": "Подключения страниц Meta."
  },
  {
-  "path": "/api/meta-lead-sources/employees/",
-  "methods": [
-   "GET"
-  ],
-  "view": "apps.meta_leads.views.MetaLeadSourceViewSet",
-  "doc": "Подключения страниц Meta."
- },
- {
   "path": "/api/meta-lead-sources/<id>/",
   "methods": [
    "DELETE",
@@ -1261,7 +1273,7 @@
    "GET"
   ],
   "view": "apps.dashboards.views.ConversionReportView",
-  "doc": "``GET /api/reports/conversion/?period=…&from=…&to=…&people=3,7,none`` —"
+  "doc": "``GET /api/reports/conversion/?period=…&from=…&to=…&people=3,7,none&compare=prev|year`` —"
  },
  {
   "path": "/api/reports/conversion/items/",
@@ -1270,6 +1282,14 @@
   ],
   "view": "apps.dashboards.views.ConversionItemsView",
   "doc": "``GET /api/reports/conversion/items/?metric=visits&user=12|none&period=…`` —"
+ },
+ {
+  "path": "/api/reports/conversion/settings/",
+  "methods": [
+   "PUT"
+  ],
+  "view": "apps.dashboards.views.ConversionSettingsView",
+  "doc": "``PUT /api/reports/conversion/settings/`` — пороги цветов конверсий компании."
  },
  {
   "path": "/api/public/sms/<uuid:key>/",
@@ -1330,6 +1350,104 @@
   ],
   "view": "apps.sms.views.SmsMessageViewSet",
   "doc": "Последние SMS компании и чем они закончились."
+ },
+ {
+  "path": "/api/onec/reconciliation/",
+  "methods": [
+   "GET"
+  ],
+  "view": "apps.onec.views.ReconciliationView",
+  "doc": "GET /api/onec/reconciliation/?export=excel — расхождения CRM и 1С."
+ },
+ {
+  "path": "/api/onec/receipts/<int:pk>/assign/",
+  "methods": [
+   "POST"
+  ],
+  "view": "apps.onec.views.AssignReceiptView",
+  "doc": "POST /api/onec/receipts/<id>/assign/ {deal} — указать сделку для оплаты."
+ },
+ {
+  "path": "/api/onec/connections/",
+  "methods": [
+   "GET",
+   "POST"
+  ],
+  "view": "apps.onec.views.OneCConnectionViewSet",
+  "doc": "Подключение 1С. Права — как у ключей партнёров: это такой же доступ внешней системы."
+ },
+ {
+  "path": "/api/onec/connections/<id>/",
+  "methods": [
+   "DELETE",
+   "GET",
+   "PATCH",
+   "PUT"
+  ],
+  "view": "apps.onec.views.OneCConnectionViewSet",
+  "doc": "Подключение 1С. Права — как у ключей партнёров: это такой же доступ внешней системы."
+ },
+ {
+  "path": "/api/onec/connections/<id>/check/",
+  "methods": [
+   "POST"
+  ],
+  "view": "apps.onec.views.OneCConnectionViewSet",
+  "doc": "Подключение 1С. Права — как у ключей партнёров: это такой же доступ внешней системы."
+ },
+ {
+  "path": "/api/distribution/settings/",
+  "methods": [
+   "GET",
+   "PATCH"
+  ],
+  "view": "apps.distribution.views.DistributionSettingsView",
+  "doc": "GET/PATCH /api/distribution/settings/?company= — время на взятие и кому сообщать."
+ },
+ {
+  "path": "/api/distribution/me/",
+  "methods": [
+   "GET",
+   "POST"
+  ],
+  "view": "apps.distribution.views.MyShiftView",
+  "doc": "GET/POST /api/distribution/me/ — кнопка «На смене» в шапке."
+ },
+ {
+  "path": "/api/distribution/groups/",
+  "methods": [
+   "GET",
+   "POST"
+  ],
+  "view": "apps.distribution.views.DistributionGroupViewSet",
+  "doc": "Группы компании в порядке проверки."
+ },
+ {
+  "path": "/api/distribution/groups/employees/",
+  "methods": [
+   "GET"
+  ],
+  "view": "apps.distribution.views.DistributionGroupViewSet",
+  "doc": "Группы компании в порядке проверки."
+ },
+ {
+  "path": "/api/distribution/groups/reorder/",
+  "methods": [
+   "POST"
+  ],
+  "view": "apps.distribution.views.DistributionGroupViewSet",
+  "doc": "Группы компании в порядке проверки."
+ },
+ {
+  "path": "/api/distribution/groups/<id>/",
+  "methods": [
+   "DELETE",
+   "GET",
+   "PATCH",
+   "PUT"
+  ],
+  "view": "apps.distribution.views.DistributionGroupViewSet",
+  "doc": "Группы компании в порядке проверки."
  },
  {
   "path": "/api/permissions/companies/",

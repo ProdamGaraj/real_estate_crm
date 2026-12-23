@@ -950,7 +950,7 @@ python manage.py setup_access_matrix --apply --create-missing</code></pre>
     <p>Meta Lead Ads shakllaridan arizalar CRM ga o&lsquo;zi keladi. Facebook sahifasi ID raqami, ilovaning maxfiy kaliti va kirish tokeni kerak bo&lsquo;ladi — ularni reklama kabinetini boshqaruvchi xodim beradi.</p>
     <ol class="steps">
       <li><p><span class="path">Sozlamalar<i>&rsaquo;</i>Meta reklamasi</span> ni oching va <span class="ui">Sahifani ulash</span> ni bosing.</p></li>
-      <li><p>Sahifa ID raqami, ilovaning maxfiy kaliti va tokenni kiriting. <span class="ui">Lidlarni oluvchi menejerlar</span> maydonida menejerlarni tanlang: arizalar ularga navbat bilan beriladi, ulardan biri allaqachon ishlayotgan mijoz esa o&lsquo;sha menejerda qoladi.</p></li>
+      <li><p>Sahifa ID raqami, ilovaning maxfiy kaliti va tokenni kiriting. Lidlar kimga tushishini kompaniyaning umumiy navbati hal qiladi — quyidagi «Arizalarni taqsimlash» ga qarang.</p></li>
       <li><p><span class="ui">Saqlash</span> ni bosing. CRM kalitlarni darhol tekshiradi. Meta rad etsa, sababi ulanish kartochkasida ko&lsquo;rinadi.</p></li>
       <li><p><span class="ui">Manzil (Callback URL)</span> va <span class="ui">Tasdiqlash belgisi</span> ni Meta dasturchi kabinetining Webhooks &rarr; Page bo&lsquo;limiga nusxalang va <code>leadgen</code> maydoniga obuna bo&lsquo;ling.</p></li>
       <li><p>Haqiqiy telefon raqami bilan sinov lidini yuboring. U <span class="path">Arizalar</span> bo&lsquo;limida paydo bo&lsquo;ladi, ulanish holati esa <span class="ui">Ishlayapti</span> ga o&lsquo;zgaradi.</p></li>
@@ -958,6 +958,20 @@ python manage.py setup_access_matrix --apply --create-missing</code></pre>
     <p>Arizada manba (Instagram yoki Facebook) va kampaniya nomi bo&lsquo;ladi, izohda esa e&lsquo;lon va forma javoblari turadi. Meta maydonni bildirmasa, faqat «Ijtimoiy tarmoqlar» turi qoladi. Har bir lid bilan nima bo&lsquo;lganini <span class="ui">Oxirgi lidlar</span> tugmasi ko&lsquo;rsatadi.</p>
     <div class="warn">
       <p><b>Lid-formada telefon haqida savol bo&lsquo;lishi shart.</b> Raqamsiz lid arizaga aylanmaydi va <span class="ui">O&lsquo;tkazib yuborildi</span> deb belgilanadi. Token almashgan bo&lsquo;lsa, yangisini kiriting va saqlang: olinmagan lidlar qaytadan ishlanadi.</p>
+    </div>
+
+    <h4>Arizalarni taqsimlash</h4>
+    <p>Meta reklamasi va saytdan kelgan arizalar mas&lsquo;ulni o&lsquo;zi topadi. Sozlash — <span class="path">Sozlamalar<i>&rsaquo;</i>Taqsimlash</span>; uni arizalar holatlari va manbalarini yurituvchilar boshqaradi. Qo&lsquo;lda kiritilgan arizalar muallifda qoladi.</p>
+    <ol class="steps">
+      <li><p><b>Umumiy qoidalar.</b> <span class="ui">Arizani ishga olish uchun daqiqalar</span> (sukut bo&lsquo;yicha 15) va <span class="ui">Arizani hech kim olmasa, kimga xabar berish</span>. Ro&lsquo;yxat bo&lsquo;sh bo&lsquo;lsa, xabarni kompaniyaning istalgan arizasini o&lsquo;tkazishga haqli bo&lsquo;lganlar (rahbar, sotuv bo&lsquo;limi boshlig&lsquo;i) oladi.</p></li>
+      <li><p><b>Guruhlar.</b> <span class="ui">Guruh qo&lsquo;shish</span> ni bosing, nom va a&lsquo;zolarni kiriting. <span class="ui">Kompaniyaning barcha xodimlari</span> va <span class="ui">Rol bo&lsquo;yicha hammasi</span> tugmalari odamlarni birdan qo&lsquo;shadi; keyin ro&lsquo;yxat ism yonidagi xoch yoki bittadan tanlash bilan tahrirlanadi. Shu roldagi yangi xodim guruhga o&lsquo;zi tushmaydi — uni ham shunday qo&lsquo;shiladi.</p></li>
+      <li><p><b>Shartlar.</b> Bitta jamoa sotsa, shartsiz bitta guruh qoldiring — barcha arizalar unga tushadi. Guruhlar bir nechta bo&lsquo;lsa, shartlarni kiriting: manba turi, manba (Instagram, Facebook…), kampaniya nomidagi so&lsquo;zlar, qiziqtirgan loyiha, Meta ulanishi. Barcha to&lsquo;ldirilgan shartlar mos kelsa, ariza mos hisoblanadi; shart ichida bitta qiymat yetarli. Guruhlar yuqoridan pastga tekshiriladi, tartib strelkalar bilan o&lsquo;zgartiriladi; shartsiz guruhni oxiriga qo&lsquo;ying — u qolgan hammasini oladi.</p></li>
+    </ol>
+    <p><b>Arizalar qanday taqsimlanadi.</b> Guruh ichida — <b>smenada</b> bo&lsquo;lgan a&lsquo;zolar o&lsquo;rtasida navbat bilan: sarlavhadagi <span class="ui">Smenada</span> tugmasi, uni faqat guruh a&lsquo;zolari ko&lsquo;radi. Yarim tunda smena o&lsquo;zi yopiladi, ertalab uni qayta yoqiladi. Guruhdan kimdir allaqachon ishlayotgan mijoz, agar u smenada bo&lsquo;lsa, unga tushadi. Smenada hech kim bo&lsquo;lmasa, ariza kutadi va birinchi chiqqanga tushadi.</p>
+    <p><b>Menejer arizani oldimi.</b> Ariza bilan birga menejer <span class="ui">Взять в работу</span> vazifasini oladi. <span class="ui">Boshlash</span> ni bosdi — ariza uniki. Belgilangan daqiqalarda bosmadi — ariza vazifalari bilan smenadagi keyingi xodimga o&lsquo;tadi. Berishga boshqa hech kim qolmasa, ariza oxirgisida qoladi, sozlamalarda ko&lsquo;rsatilganlarga esa <span class="ui">Заявку никто не взял</span> vazifasi qo&lsquo;yiladi. Arizani qo&lsquo;lda o&lsquo;tkazish u uchun navbatni to&lsquo;xtatadi. Har bir qadam ariza jurnalida ko&lsquo;rinadi.</p>
+    <p>Yorliqda har bir guruhda hozir kim smenada (yashil ismlar) va nechta ariza smenaga chiqishni yoki olinishini kutayotgani ko&lsquo;rinadi.</p>
+    <div class="warn">
+      <p><b>Kampaniya so&lsquo;zlarini reklamadagidek yozing.</b> Lotin va kirill — har xil so&lsquo;zlar: «bozor» «бозор» ni topmaydi. Ishonchingiz komil bo&lsquo;lmasa, ikkala yozilishini vergul bilan kiriting.</p>
     </div>
 
     <h4>Reklamadan kelgan lidlarni fayl bilan yuklash</h4>
