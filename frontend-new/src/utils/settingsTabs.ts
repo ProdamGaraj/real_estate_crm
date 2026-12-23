@@ -44,6 +44,8 @@ export const SETTINGS_TABS: SettingsTabConfig[] = [
   { id: 'users', labelKey: 'pages.settings.users_tab', resources: ['USER'] },
   { id: 'applications', labelKey: 'pages.settings.applications_tab', resources: ['APPLICATION_STATUS'] },
   { id: 'lead-sources', labelKey: 'pages.settings.lead_sources_tab', resources: ['APPLICATION_STATUS'] },
+  // Очередь заявок ведут те же люди, что статусы и источники заявок
+  { id: 'distribution', labelKey: 'pages.settings.distribution_tab', resources: ['APPLICATION_STATUS'] },
   { id: 'realty', labelKey: 'pages.settings.realty_tab', resources: ['BUILDING_TYPE'] },
   { id: 'finances', labelKey: 'pages.settings.finances_tab', resources: ['PAYMENT_TYPE', 'BENEFICIARY_ACCOUNT'] },
   { id: 'currencies', labelKey: 'pages.settings.currencies_tab', resources: ['EXCHANGE_RATE'] },

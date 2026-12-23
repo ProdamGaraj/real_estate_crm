@@ -1,11 +1,6 @@
 // Подключение рекламы Instagram и Facebook (Meta Lead Ads)
 import apiClient from './axios';
 
-export interface MetaEmployee {
-  id: number;
-  name: string;
-}
-
 export interface MetaLeadSource {
   id: number;
   name: string;
@@ -14,8 +9,6 @@ export interface MetaLeadSource {
   page_id: string;
   /** Название страницы приходит от Meta после подключения */
   page_name: string;
-  assignees: number[];
-  assignees_data: MetaEmployee[];
   is_active: boolean;
   /** Адрес и маркер, которые вводят в кабинете разработчика Meta */
   callback_url: string;
@@ -39,7 +32,6 @@ export interface MetaLeadSourcePayload {
   page_id: string;
   app_secret?: string;
   access_token?: string;
-  assignees: number[];
   is_active: boolean;
 }
 
@@ -76,6 +68,3 @@ export const connectMetaLeadSource = async (id: number): Promise<MetaLeadSource>
 
 export const getMetaLeads = async (id: number): Promise<MetaLeadRow[]> =>
   (await apiClient.get(`${BASE}${id}/leads/`)).data;
-
-export const getMetaEmployees = async (company?: number | null): Promise<MetaEmployee[]> =>
-  (await apiClient.get(`${BASE}employees/`, { params: company ? { company } : {} })).data;

@@ -87,6 +87,7 @@ urlpatterns = [
     path('api/', include('apps.dashboards.urls')),  # Настраиваемый дашборд
     path('api/', include('apps.sms.urls')),  # SMS через Eskiz и SMS Xabar
     path('api/', include('apps.onec.urls')),  # Обмен с 1С
+    path('api/', include('apps.distribution.urls')),  # Распределение заявок
     path('api/permissions/', include('permissions.urls')),  # Система разрешений
 
 

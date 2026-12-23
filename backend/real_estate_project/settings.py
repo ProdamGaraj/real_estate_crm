@@ -67,6 +67,7 @@ INSTALLED_APPS = [
     'apps.dashboards.apps.DashboardsConfig',  # Настраиваемый дашборд
     'apps.sms.apps.SmsConfig',  # SMS через Eskiz и SMS Xabar
     'apps.onec.apps.OneCConfig',  # Обмен с 1С: договоры и графики туда, оплаты оттуда
+    'apps.distribution.apps.DistributionConfig',  # Очередь заявок: группы, смены, передача дальше
     'rest_framework',
     'corsheaders',
     'rest_framework_simplejwt',

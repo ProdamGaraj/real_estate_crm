@@ -871,16 +871,21 @@ class PublicApplicationCreateView(generics.CreateAPIView):
 
         # Поиск клиента по телефону и защита от повторной отправки формы —
         # общие для всех внешних источников, см. apps/crm/leads.py
-        register_lead(
-            company=partner_company,
-            phone_number=data.get('phone_number'),
-            full_name=data.get('full_name', ''),
-            source=data.get('source'),
-            notes=data.get('notes', ''),
-            utm=data,
-            page_url=data.get('page_url', ''),
-            via=f'через партнёрский API (партнёр: {partner_key.name})',
-        )
+        with transaction.atomic():
+            result = register_lead(
+                company=partner_company,
+                phone_number=data.get('phone_number'),
+                full_name=data.get('full_name', ''),
+                source=data.get('source'),
+                notes=data.get('notes', ''),
+                utm=data,
+                page_url=data.get('page_url', ''),
+                via=f'через партнёрский API (партнёр: {partner_key.name})',
+            )
+            if not result.duplicate:
+                # Кому отдать — решает очередь компании, как и для лидов Meta
+                from apps.distribution.services import route_new
+                route_new(result.application)
 
         return Response({'status': 'success'}, status=status.HTTP_201_CREATED)
 

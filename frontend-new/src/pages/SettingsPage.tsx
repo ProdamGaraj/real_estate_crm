@@ -22,6 +22,7 @@ import MetaLeadsManager from '../components/settings/MetaLeadsManager';
 import OneCManager from '../components/settings/OneCManager';
 import SmsGatewaysManager from '../components/settings/SmsGatewaysManager';
 import LeadSourcesManager from '../components/settings/LeadSourcesManager';
+import DistributionManager from '../components/settings/DistributionManager';
 import CurrencySettingsManager from '../components/settings/CurrencySettingsManager';
 import BookingSettingsManager from '../components/settings/BookingSettingsManager';
 import CompaniesPage from './permissions/CompaniesPage';
@@ -151,6 +152,10 @@ export default function SettingsPage() {
         {/* Вкладка "Источники": откуда приходят заявки и метки рекламы */}
         <TabPanel active={activeTabId === 'lead-sources'}>
           <LeadSourcesManager />
+        </TabPanel>
+
+        <TabPanel active={activeTabId === 'distribution'}>
+          <DistributionManager />
         </TabPanel>
 
         {/* Вкладка "Недвижимость" */}

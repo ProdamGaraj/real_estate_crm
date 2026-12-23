@@ -12,14 +12,12 @@ from rest_framework.decorators import action
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 
-from apps.common import employee_name
 from permissions.backends import get_filtered_queryset
 from permissions.permissions import PartnerAPIKeyPermission
-from permissions.reference_scope import is_admin
 
 from .graph import MetaGraphError
 from .models import MetaLead, MetaLeadSource
-from .serializers import MetaLeadSerializer, MetaLeadSourceSerializer, company_employees
+from .serializers import MetaLeadSerializer, MetaLeadSourceSerializer
 from .services import (
     confirm_address, connect_page, process_now, signature_is_valid, store_notifications,
 )
@@ -85,9 +83,7 @@ class MetaLeadSourceViewSet(viewsets.ModelViewSet):
     pagination_class = None
 
     def get_queryset(self):
-        queryset = MetaLeadSource.objects.select_related('company').prefetch_related(
-            'assignees',
-        ).annotate(pending_leads=Count('leads', filter=Q(
+        queryset = MetaLeadSource.objects.select_related('company').annotate(pending_leads=Count('leads', filter=Q(
             leads__status__in=(MetaLead.Status.PENDING, MetaLead.Status.FAILED))))
         return get_filtered_queryset(self.request.user, queryset, 'PARTNER_API_KEY')
 
@@ -112,15 +108,3 @@ class MetaLeadSourceViewSet(viewsets.ModelViewSet):
         """Последние лиды и что с ними стало."""
         rows = self.get_object().leads.select_related('application__created_by')[:RECENT_LEADS]
         return Response(MetaLeadSerializer(rows, many=True).data)
-
-    @action(detail=False, methods=['get'])
-    def employees(self, request):
-        """Сотрудники, которым можно распределять лиды."""
-        company_id = getattr(getattr(request.user, 'profile', None), 'company_id', None)
-        if is_admin(request.user) and request.query_params.get('company', '').isdigit():
-            company_id = int(request.query_params['company'])
-        if company_id is None:
-            return Response([])
-        return Response([
-            {'id': user.id, 'name': employee_name(user)} for user in company_employees(company_id)
-        ])

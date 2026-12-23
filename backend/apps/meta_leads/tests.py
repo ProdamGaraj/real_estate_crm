@@ -27,6 +27,7 @@ from django.utils import timezone
 from rest_framework.test import APIClient
 
 from apps.crm.models import Application, Client, ClientPhoneNumber
+from apps.distribution.models import DistributionGroup, Shift
 from apps.meta_leads import graph
 from apps.meta_leads.graph import MetaGraphClient, MetaGraphError
 from apps.meta_leads.models import MetaLead, MetaLeadSource
@@ -108,7 +109,15 @@ class MetaLeadsBase(TestCase):
         source.app_secret = secret
         source.access_token = 'token-value'
         source.save()
-        source.assignees.set(assignees)
+        if assignees:
+            # Кому достаются лиды, решает очередь компании: менеджеры — в её
+            # группе и на смене
+            group, _ = DistributionGroup.objects.get_or_create(
+                company=company, name='Все заявки', defaults={'order': 1})
+            group.participants.add(*assignees)
+            for user in assignees:
+                Shift.objects.update_or_create(
+                    user=user, defaults={'date': timezone.localdate(), 'started_at': timezone.now()})
         return source
 
     def api(self, user):
@@ -211,7 +220,11 @@ class WebhookTests(MetaLeadsBase):
         self.notify(self.payload('777'))
         self.assertEqual(MetaLead.objects.count(), 1)
         self.assertEqual(Application.objects.count(), 1)
-        self.assertEqual(Application.objects.get().logs.count(), 1)
+        # Повтор уведомления не дописывает заявку и не раздаёт её второй раз
+        actions = list(Application.objects.get().logs.values_list('action', flat=True))
+        self.assertEqual(sum(action.startswith('Заявка создана') for action in actions), 1)
+        self.assertEqual(sum(action.startswith('Распределение') for action in actions), 1)
+        self.assertFalse(any(action.startswith('Повторное') for action in actions))
 
     def test_same_person_twice_in_a_day_is_one_application(self):
         self.notify(self.payload('1'))
@@ -372,7 +385,7 @@ class AssignmentTests(MetaLeadsBase):
         self.assertEqual(self.send(2, '+998901112202').created_by, self.bek)
 
     def test_nobody_selected_leaves_lead_without_author(self):
-        self.source.assignees.clear()
+        DistributionGroup.objects.filter(company=self.company).delete()
         self.assertIsNone(self.send(1, '+998901112201').created_by)
 
 
@@ -381,7 +394,7 @@ class SettingsApiTests(MetaLeadsBase):
 
     def body(self, **extra):
         return {'name': 'Реклама', 'page_id': '999', 'app_secret': 's3cret-app',
-                'access_token': 't0ken-user', 'assignees': [self.anna.pk], **extra}
+                'access_token': 't0ken-user', **extra}
 
     def test_secrets_are_encrypted_and_never_returned(self):
         response = self.api(self.boss).post(self.url, self.body(), format='json')
@@ -418,7 +431,6 @@ class SettingsApiTests(MetaLeadsBase):
         for patch, field in (
             ({'app_secret': ''}, 'app_secret'), ({'access_token': ' '}, 'access_token'),
             ({'page_id': 'my.page'}, 'page_id'), ({'page_id': '111'}, 'page_id'),
-            ({'assignees': [self.foreign_boss.pk]}, 'assignees'),
         ):
             with self.subTest(patch=patch):
                 response = api.post(self.url, self.body(**patch), format='json')
@@ -444,12 +456,6 @@ class SettingsApiTests(MetaLeadsBase):
             self.assertEqual(response.status_code, 404)
         self.assertEqual(self.api(self.anna).get(self.url).status_code, 403)
         self.assertEqual(APIClient().get(self.url).status_code, 401)
-
-    def test_employees_are_limited_to_own_company(self):
-        names = [row['name'] for row in self.api(self.boss).get(
-            f'{self.url}employees/', {'company': self.other.pk}).data]
-        self.assertIn('Anna', names)
-        self.assertNotIn('Foreign', names)
 
     def test_connect_subscribes_page_with_its_own_token(self):
         self.graph.leads['111'] = {'id': '111', 'name': 'Yangi Jahon', 'access_token': 'page-token'}
@@ -580,10 +586,16 @@ class PartnerApiTests(TestCase):
         application = Application.objects.get()
         self.assertEqual(application.notes, 'первое\nвторое')
         self.assertEqual(application.client.full_name, 'Aziz')
+        actions = list(application.logs.order_by('id').values_list('action', flat=True))
         self.assertEqual(
-            list(application.logs.order_by('id').values_list('action', flat=True)),
+            [action for action in actions if not action.startswith('Распределение')],
             ['Заявка создана через партнёрский API (партнёр: Сайт).',
              'Повторное обращение через партнёрский API (партнёр: Сайт).'])
+        # Групп распределения у компании нет — заявку передаст руководитель,
+        # а повтор не пытается раздать её заново (раздачу с сайта — см. apps/distribution/tests.py)
+        self.assertIsNone(application.created_by)
+        self.assertEqual([action for action in actions if action.startswith('Распределение')],
+                         ['Распределение: подходящей группы нет — заявку передаст руководитель.'])
         self.assertEqual(application.client.logs.get().action,
                          'Клиент создан через партнёрский API (партнёр: Сайт).')
 

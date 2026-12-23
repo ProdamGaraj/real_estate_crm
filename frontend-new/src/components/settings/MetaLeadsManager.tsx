@@ -11,22 +11,23 @@
 
 import { useState } from 'react';
 import {
-  Alert, Autocomplete, Box, Button, Chip, CircularProgress, Collapse, Dialog, DialogActions,
+  Alert, Box, Button, Chip, CircularProgress, Collapse, Dialog, DialogActions,
   DialogContent, DialogTitle, FormControl, FormControlLabel, IconButton, InputLabel, Link, MenuItem,
   Paper, Select, Stack, Switch, Table, TableBody, TableCell, TableContainer, TableHead, TableRow,
   TextField, Tooltip, Typography,
 } from '@mui/material';
 import {
   Add as AddIcon, ContentCopy as CopyIcon, Delete as DeleteIcon, Edit as EditIcon,
+  Group as GroupIcon,
 } from '@mui/icons-material';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { Link as RouterLink } from 'react-router-dom';
 
 import {
-  connectMetaLeadSource, createMetaLeadSource, deleteMetaLeadSource, getMetaEmployees,
+  connectMetaLeadSource, createMetaLeadSource, deleteMetaLeadSource,
   getMetaLeads, getMetaLeadSources, updateMetaLeadSource,
-  type MetaEmployee, type MetaLeadRow, type MetaLeadSource, type MetaLeadSourcePayload,
+  type MetaLeadRow, type MetaLeadSource, type MetaLeadSourcePayload,
 } from '../../api/metaLeads';
 import { getCompanies } from '../../api/permissions';
 import { useAuthStore } from '../../store/authStore';
@@ -145,16 +146,10 @@ function SourceForm({ source, onClose, onSaved }: FormProps) {
   const [pageId, setPageId] = useState(source?.page_id ?? '');
   const [appSecret, setAppSecret] = useState('');
   const [accessToken, setAccessToken] = useState('');
-  const [assignees, setAssignees] = useState<MetaEmployee[]>(source?.assignees_data ?? []);
   const [isActive, setIsActive] = useState(source?.is_active ?? true);
 
   const { data: companies } = useQuery({
     queryKey: ['companies'], queryFn: () => getCompanies(), enabled: choosesCompany,
-  });
-  const { data: employees } = useQuery({
-    queryKey: [...QUERY_KEY, 'employees', company],
-    queryFn: () => getMetaEmployees(company || null),
-    enabled: !choosesCompany || !!company,
   });
 
   const reconnect = !source || !!appSecret.trim() || !!accessToken.trim() || pageId.trim() !== source.page_id;
@@ -163,7 +158,6 @@ function SourceForm({ source, onClose, onSaved }: FormProps) {
       const payload: MetaLeadSourcePayload = {
         name: name.trim(), page_id: pageId.trim(), is_active: isActive,
         app_secret: appSecret.trim(), access_token: accessToken.trim(),
-        assignees: assignees.map((row) => row.id),
         ...(choosesCompany ? { company: company || null } : {}),
       };
       return source ? updateMetaLeadSource(source.id, payload) : createMetaLeadSource(payload);
@@ -193,7 +187,7 @@ function SourceForm({ source, onClose, onSaved }: FormProps) {
                 <InputLabel>{t('common.company')}</InputLabel>
                 <Select
                   label={t('common.company')} value={company}
-                  onChange={(e) => { setCompany(Number(e.target.value)); setAssignees([]); }}
+                  onChange={(e) => setCompany(Number(e.target.value))}
                 >
                   {companies?.map((row) => <MenuItem key={row.id} value={row.id}>{row.name}</MenuItem>)}
                 </Select>
@@ -214,20 +208,6 @@ function SourceForm({ source, onClose, onSaved }: FormProps) {
               onChange={(e) => setAccessToken(e.target.value)} required={!source} fullWidth
               helperText={t('pages.meta_leads.access_token_hint') + keepHint}
             />
-            <Autocomplete
-              multiple
-              options={employees ?? []}
-              value={assignees}
-              onChange={(_, value) => setAssignees(value)}
-              getOptionLabel={(row) => row.name}
-              getOptionKey={(row) => row.id}
-              isOptionEqualToValue={(a, b) => a.id === b.id}
-              disabled={choosesCompany && !company}
-              renderInput={(params) => (
-                <TextField {...params} label={t('pages.meta_leads.assignees')} helperText={t('pages.meta_leads.assignees_hint')} />
-              )}
-            />
-            {!assignees.length && <Alert severity="warning">{t('pages.meta_leads.no_assignees')}</Alert>}
             <FormControlLabel
               control={<Switch checked={isActive} onChange={(e) => setIsActive(e.target.checked)} />}
               label={t('pages.meta_leads.accept_leads')}
@@ -314,9 +294,6 @@ export default function MetaLeadsManager() {
                     {[source.company_name, source.page_name || source.page_id].join(' · ')}
                   </Typography>
                   <Typography variant="body2" color="text.secondary">
-                    {t('pages.meta_leads.assignees')}: {source.assignees_data.map((row) => row.name).join(', ') || '—'}
-                  </Typography>
-                  <Typography variant="body2" color="text.secondary">
                     {t('pages.meta_leads.last_lead')}: {formatDateTime(source.last_lead_at, i18n.language) || '—'}
                     {' · '}
                     {t('pages.meta_leads.last_event')}: {formatDateTime(source.last_event_at, i18n.language) || '—'}
@@ -344,6 +321,14 @@ export default function MetaLeadsManager() {
                     </Tooltip>
                   )}
                 </Box>
+              </Box>
+
+              {/* Кому достаются лиды, решает общая очередь компании — настраивается там */}
+              <Box sx={{ mt: 1, display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
+                <Typography variant="body2" color="text.secondary">{t('distribution.meta_hint')}</Typography>
+                <Button size="small" startIcon={<GroupIcon />} component={RouterLink} to="/settings?tab=distribution">
+                  {t('distribution.open_settings')}
+                </Button>
               </Box>
 
               {source.last_error && <Alert severity="error" sx={{ mt: 2 }}>{source.last_error}</Alert>}

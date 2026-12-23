@@ -11,14 +11,6 @@ from .models import MetaLead, MetaLeadSource
 User = get_user_model()
 
 
-def company_employees(company_id):
-    """Действующие сотрудники компании — из них выбирают получателей лидов."""
-    return User.objects.filter(
-        is_active=True, profile__is_active=True, profile__is_deleted=False,
-        profile__company_id=company_id,
-    ).order_by('first_name', 'last_name', 'username')
-
-
 class MetaLeadSourceSerializer(serializers.ModelSerializer):
     """
     Подключение страницы.
@@ -32,8 +24,6 @@ class MetaLeadSourceSerializer(serializers.ModelSerializer):
     company_name = serializers.CharField(source='company.name', read_only=True)
     app_secret = serializers.CharField(write_only=True, required=False, allow_blank=True)
     access_token = serializers.CharField(write_only=True, required=False, allow_blank=True)
-    assignees = serializers.PrimaryKeyRelatedField(queryset=User.objects.all(), many=True, required=False)
-    assignees_data = serializers.SerializerMethodField()
     callback_url = serializers.SerializerMethodField()
     pending_leads = serializers.IntegerField(read_only=True, default=0)
 
@@ -41,7 +31,7 @@ class MetaLeadSourceSerializer(serializers.ModelSerializer):
         model = MetaLeadSource
         fields = [
             'id', 'name', 'company', 'company_name', 'page_id', 'page_name',
-            'app_secret', 'access_token', 'assignees', 'assignees_data', 'is_active',
+            'app_secret', 'access_token', 'is_active',
             'callback_url', 'verify_token', 'verified_at', 'subscribed_at',
             'last_event_at', 'last_lead_at', 'last_error', 'pending_leads', 'created_at',
         ]
@@ -49,9 +39,6 @@ class MetaLeadSourceSerializer(serializers.ModelSerializer):
             'page_name', 'verify_token', 'verified_at', 'subscribed_at',
             'last_event_at', 'last_lead_at', 'last_error', 'created_at',
         ]
-
-    def get_assignees_data(self, obj):
-        return [{'id': user.id, 'name': employee_name(user)} for user in obj.assignees.all()]
 
     def get_callback_url(self, obj):
         path = reverse('meta-lead-webhook', args=[obj.webhook_key])
@@ -74,12 +61,8 @@ class MetaLeadSourceSerializer(serializers.ModelSerializer):
             elif self.instance is None:
                 raise serializers.ValidationError({name: 'Обязательное поле.'})
 
-        company = self._company(attrs)
-        if 'assignees' in attrs:
-            allowed = set(company_employees(company.pk).values_list('id', flat=True))
-            if any(user.pk not in allowed for user in attrs['assignees']):
-                raise serializers.ValidationError(
-                    {'assignees': 'Можно выбрать только действующих сотрудников этой компании.'})
+        # Компания определяется и проверяется здесь же: своя или выбранная администратором
+        self._company(attrs)
         return attrs
 
     def _company(self, attrs):
@@ -101,10 +84,8 @@ class MetaLeadSourceSerializer(serializers.ModelSerializer):
         return company
 
     def create(self, validated_data):
-        assignees = validated_data.pop('assignees', [])
         source = MetaLeadSource(**validated_data)
         source.save()
-        source.assignees.set(assignees)
         return source
 
     def update(self, instance, validated_data):

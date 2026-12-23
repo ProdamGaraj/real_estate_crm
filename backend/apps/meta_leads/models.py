@@ -52,21 +52,8 @@ class MetaLeadSource(models.Model):
     access_token_encrypted = models.TextField(editable=False, verbose_name="Токен доступа")
     page_token_encrypted = models.TextField(blank=True, editable=False, verbose_name="Токен страницы")
 
-    # --- Распределение ---
-    assignees = models.ManyToManyField(
-        settings.AUTH_USER_MODEL,
-        blank=True,
-        related_name='meta_lead_sources',
-        verbose_name="Кому распределять лиды",
-    )
-    last_assignee = models.ForeignKey(
-        settings.AUTH_USER_MODEL,
-        on_delete=models.SET_NULL,
-        null=True,
-        blank=True,
-        related_name='+',
-        verbose_name="Кому достался последний лид",
-    )
+    # Кому достаются лиды, решает общая очередь компании (apps/distribution):
+    # своего списка менеджеров у подключения больше нет
 
     # --- Состояние ---
     is_active = models.BooleanField(default=True, verbose_name="Активно")

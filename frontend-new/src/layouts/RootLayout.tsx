@@ -51,6 +51,7 @@ import { hasAnyViewPermission, isSystemAdmin } from '../utils/permissions';
 import { canAccessSettings } from '../utils/settingsTabs';
 import type { ResourceType } from '../utils/permissions';
 import LanguageSwitcher from '../components/LanguageSwitcher';
+import ShiftButton from '../components/distribution/ShiftButton';
 import ThemeSwitcher from '../components/ThemeSwitcher';
 import { useIsMobile, DRAWER_WIDTH, BOTTOM_NAV_HEIGHT } from '../hooks/useMobile';
 
@@ -320,6 +321,9 @@ export default function RootLayout() {
               </Typography>
             )}
           </Typography>
+
+          {/* «На смене» — только участникам очереди заявок */}
+          <ShiftButton />
 
           {/* Theme Switcher - скрыт на очень маленьких экранах */}
           <Box sx={{ display: { xs: 'none', sm: 'block' } }}>

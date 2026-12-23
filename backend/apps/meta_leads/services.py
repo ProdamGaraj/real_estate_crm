@@ -207,8 +207,11 @@ def _create_application(lead_id, data):
             utm=utm,
             platform=data.get('platform', ''),
             campaign=data.get('campaign_name', ''),
-            choose_author=lambda client: _next_assignee(source, client),
         )
+        if not result.duplicate:
+            # Кому отдать — решает очередь компании: группа, смена, «взял или нет»
+            from apps.distribution.services import route_new
+            route_new(result.application, meta_source=source)
         lead.application = result.application
         lead.status = MetaLead.Status.DONE
         lead.error = ''
@@ -217,40 +220,7 @@ def _create_application(lead_id, data):
 
     # Meta ответила — прежняя ошибка доступа больше не актуальна
     source.last_error = ''
-    source.save(update_fields=['last_lead_at', 'last_error', 'last_assignee', 'updated_at'])
-
-
-def active_assignees(source):
-    """Сотрудники, которым сейчас можно отдать лид: уволенные выпадают сами."""
-    return list(source.assignees.filter(
-        is_active=True,
-        profile__is_active=True,
-        profile__is_deleted=False,
-        profile__company_id=source.company_id,
-    ).order_by('id'))
-
-
-def _next_assignee(source, client):
-    """
-    Следующий по кругу менеджер.
-
-    Человека, с которым уже работает кто-то из списка, отдаём тому же
-    менеджеру: иначе одному клиенту звонили бы двое.
-    """
-    users = active_assignees(source)
-    if not users:
-        return None
-    if client is not None:
-        previous = Application.objects.filter(
-            client=client, company=source.company, is_deleted=False, created_by__in=users,
-        ).order_by('-created_at').select_related('created_by').first()
-        if previous:
-            return previous.created_by
-
-    last_id = source.last_assignee_id or 0
-    chosen = next((user for user in users if user.id > last_id), users[0])
-    source.last_assignee = chosen
-    return chosen
+    source.save(update_fields=['last_lead_at', 'last_error', 'updated_at'])
 
 
 # ─────────────────────────── подключение ───────────────────────────

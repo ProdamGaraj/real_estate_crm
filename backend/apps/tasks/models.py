@@ -137,6 +137,9 @@ class Task(models.Model):
     # отпала (клиент ответил), отменяет открытую
     class AutoKind(models.TextChoices):
         CALLBACK = 'CALLBACK', 'Повторный звонок'
+        # Очередь заявок (apps/distribution): начал задачу — значит, взял заявку
+        TAKE = 'TAKE', 'Взять заявку в работу'
+        UNTAKEN = 'UNTAKEN', 'Заявку никто не взял'
 
     auto_kind = models.CharField(
         max_length=20,

@@ -142,6 +142,8 @@ services:
     # сразу после него и ждать час появления записи в CRM не станет.
     # Поэтому вместо одного часового ожидания — двенадцать проходов по пять
     # минут. В сумме тот же час, ежечасные задачи работают как работали.
+    # Очередь заявок проходится каждую минуту: время «взять в работу»
+    # считается в минутах, и передача дальше не должна опаздывать на пять.
     command: >
       sh -c "while true; do
       python manage.py refresh_overdue_payments || true;
@@ -155,7 +157,11 @@ services:
       python manage.py pull_calls || true;
       python manage.py process_meta_leads || true;
       python manage.py sync_onec || true;
-      sleep 300;
+      for j in 1 2 3 4 5; do
+      touch /tmp/scheduler-alive;
+      python manage.py distribute_applications || true;
+      sleep 60;
+      done;
       done;
       done"
     # Сигнал остановки доходит до команды сразу, без ожидания в 10 секунд
