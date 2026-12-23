@@ -398,6 +398,13 @@ export default function DealDetailPage() {
 
           {/* График платежей — сразу, без прохода по шагам оформления */}
           <TabPanel value={mainTabValue} index={TAB_SCHEDULE} isMobile={isMobile}>
+            {/* Та же кнопка, что в шаге «График платежей»: пока графика нет, его
+                удобнее собрать по плану оплаты, чем вводить платежи руками */}
+            {!installmentBlockReason && (
+              <Button variant="outlined" sx={{ mb: 2 }} onClick={() => setInstallmentOpen(true)}>
+                {t('installments.create_from_terms')}
+              </Button>
+            )}
             {deal.contract_price ? (
               <PaymentSchedule
                 dealId={deal.id}
