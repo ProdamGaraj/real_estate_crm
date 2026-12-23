@@ -3,7 +3,8 @@
 from django.urls import path
 from .views import (
     PaymentTypeListView, BeneficiaryAccountListView, DealPaymentScheduleCreateView,
-    PaymentTypeDetailView, BeneficiaryAccountDetailView,PaymentDetailView, PaymentMarkAsReturnedView,
+    PaymentTypeDetailView, BeneficiaryAccountDetailView, OrganizationDetailView, OrganizationListView,
+    PaymentDetailView, PaymentMarkAsReturnedView,
     PaymentListView, PaymentTotalsView, FinanceSummaryView
 )
 from .calendar_views import CalendarPaymentsView, DebtListView, PaymentCalendarView
@@ -20,6 +21,8 @@ urlpatterns = [
     path('finances/beneficiary-accounts/', BeneficiaryAccountListView.as_view(), name='beneficiary-account-list'),
     path('finances/beneficiary-accounts/<int:pk>/', BeneficiaryAccountDetailView.as_view(),
          name='beneficiary-account-detail'),
+    path('finances/organizations/', OrganizationListView.as_view(), name='organization-list'),
+    path('finances/organizations/<int:pk>/', OrganizationDetailView.as_view(), name='organization-detail'),
     path('finances/payments/<int:pk>/', PaymentDetailView.as_view(), name='payment-detail'),
     path('finances/payments/<int:pk>/mark-as-returned/', PaymentMarkAsReturnedView.as_view(), name='payment-mark-as-returned'),
     path('deals/<int:deal_pk>/payment-schedule/', DealPaymentScheduleCreateView.as_view(),

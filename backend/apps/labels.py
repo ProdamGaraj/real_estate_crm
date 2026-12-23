@@ -58,4 +58,8 @@ PAYMENT_STATUS = {
 PAYMENT_METHOD = {
     'CASH': tr('Наличные', 'Cash', 'Naqd'),
     'CASHLESS': tr('Безналичные', 'Bank transfer', "Naqd bo'lmagan"),
+    'TERMINAL': tr('Терминал', 'Card terminal', 'Terminal'),
+    'PAYME': tr('Payme', 'Payme', 'Payme'),
+    'CLICK': tr('Click', 'Click', 'Click'),
+    'TRANSFER': tr('Перенос с договора', 'Transfer from another contract', "Boshqa shartnomadan o'tkazma"),
 }

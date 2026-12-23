@@ -154,6 +154,7 @@ services:
       touch /tmp/scheduler-alive;
       python manage.py pull_calls || true;
       python manage.py process_meta_leads || true;
+      python manage.py sync_onec || true;
       sleep 300;
       done;
       done"

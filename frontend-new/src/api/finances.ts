@@ -43,6 +43,31 @@ export type BeneficiaryAccountPayload = Partial<Pick<BeneficiaryAccount, 'name' 
   company?: number | null;
 };
 
+/** Юрлицо, от которого заключают договоры */
+export interface Organization {
+  id: number;
+  company: number;
+  company_name: string;
+  name: string;
+  inn: string;
+  /** Подставляется в новые сделки */
+  is_default: boolean;
+}
+
+export type OrganizationPayload = Pick<Organization, 'name' | 'inn' | 'is_default'> & { company?: number | null };
+
+export const getOrganizations = async (): Promise<Organization[]> => (
+  (await apiClient.get('/finances/organizations/')).data
+);
+export const saveOrganization = async ({ id, payload }: { id?: number; payload: OrganizationPayload }): Promise<Organization> => (
+  id
+    ? (await apiClient.patch(`/finances/organizations/${id}/`, payload)).data
+    : (await apiClient.post('/finances/organizations/', payload)).data
+);
+export const deleteOrganization = async (id: number): Promise<void> => {
+  await apiClient.delete(`/finances/organizations/${id}/`);
+};
+
 // Платеж
 export interface Payment {
   id: number;
@@ -57,6 +82,12 @@ export interface Payment {
   entered_currency: string;
   entered_rate: string | null;
   method: string;
+  /** Возвращённое ушло на другой договор клиента, а не ему самому */
+  is_transferred?: boolean;
+  /** Общая метка частей одной строки графика, разделённой частичной оплатой */
+  plan_line?: string | null;
+  /** Оплату загрузили из 1С; у отмеченной вручную — false */
+  is_from_onec?: boolean;
   due_date: string;
   payment_date: string | null;
   /** CANCELLED — платёж отменённой или расторгнутой сделки: денег по нему не ждут */
@@ -94,6 +125,9 @@ export interface PaymentSchedulePayloadItem {
   method: 'CASH' | 'CASHLESS';
 }
 
+/** Способы оплаты. Кроме первых двух, все приходят только из 1С */
+export const PAYMENT_METHODS = ['CASH', 'CASHLESS', 'TERMINAL', 'PAYME', 'CLICK', 'TRANSFER'] as const;
+
 export interface PaymentFilters {
     client_name?: string;
     deal_id?: number | null;
@@ -109,7 +143,7 @@ export interface PaymentFilters {
     project?: number | '';
     /** Ответственные: один или несколько id через запятую — кружки над списком */
     manager?: number | string;
-    method?: '' | 'CASH' | 'CASHLESS';
+    method?: '' | (typeof PAYMENT_METHODS)[number];
     amount_min?: number | '';
     amount_max?: number | '';
 }
@@ -367,7 +401,7 @@ const cleanParams = (params: object) => Object.fromEntries(
     Object.entries(params).filter(([, v]) => v != null && v !== '')
 );
 
-const saveBlob = (data: BlobPart, filename: string) => {
+export const saveBlob = (data: BlobPart, filename: string) => {
     const url = window.URL.createObjectURL(new Blob([data]));
     const link = document.createElement('a');
     link.href = url;

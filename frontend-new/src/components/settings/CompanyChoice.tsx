@@ -16,9 +16,11 @@ import { getCompanies } from '../../api/permissions';
 interface CompanyChoiceProps {
   value: number | null;
   onChange: (value: number | null) => void;
+  /** Запись не бывает общей: компанию нужно выбрать */
+  required?: boolean;
 }
 
-export default function CompanyChoice({ value, onChange }: CompanyChoiceProps) {
+export default function CompanyChoice({ value, onChange, required = false }: CompanyChoiceProps) {
   const { t } = useTranslation();
   const { data: companies } = useQuery({ queryKey: ['companies'], queryFn: () => getCompanies() });
   return (
@@ -34,7 +36,7 @@ export default function CompanyChoice({ value, onChange }: CompanyChoiceProps) {
           onChange(next === '' ? null : Number(next));
         }}
       >
-        <MenuItem value="">{t('pages.settings.finance_refs.shared')}</MenuItem>
+        <MenuItem value="" disabled={required}>{required ? '—' : t('pages.settings.finance_refs.shared')}</MenuItem>
         {companies?.map(company => <MenuItem key={company.id} value={company.id}>{company.name}</MenuItem>)}
       </Select>
     </FormControl>

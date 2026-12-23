@@ -1,4 +1,5 @@
-from django.db import models
+from django.core.validators import RegexValidator
+from django.db import models, transaction
 from django.conf import settings
 
 
@@ -47,6 +48,37 @@ class PaymentType(models.Model):
 
     def __str__(self):
         return self.name
+
+
+class Organization(models.Model):
+    """
+    Юридическое лицо, от которого заключают договоры.
+
+    Компания в CRM одна, а продавцов по договорам может быть несколько, и
+    учёт в 1С у каждого свой. ИНН — то, по чему организацию узнаёт 1С.
+    """
+    company = models.ForeignKey('permissions.Company', on_delete=models.CASCADE, related_name='organizations',
+                                verbose_name="Компания")
+    name = models.CharField(max_length=200, verbose_name="Название")
+    inn = models.CharField(max_length=14, validators=[RegexValidator(r'^(\d{9}|\d{14})$', 'ИНН — 9 цифр, ПИНФЛ — 14.')],
+                           verbose_name="ИНН")
+    is_default = models.BooleanField(default=False, verbose_name="Для новых договоров")
+
+    class Meta:
+        verbose_name = "Организация"
+        verbose_name_plural = "Организации"
+        ordering = ['name']
+        constraints = [models.UniqueConstraint(fields=['company', 'inn'], name='uniq_organization_inn')]
+
+    def __str__(self):
+        return self.name
+
+    def save(self, *args, **kwargs):
+        with transaction.atomic():
+            if self.is_default:
+                Organization.objects.filter(company_id=self.company_id, is_default=True).exclude(
+                    pk=self.pk).update(is_default=False)
+            super().save(*args, **kwargs)
 
 
 class BeneficiaryAccount(models.Model):
@@ -104,6 +136,11 @@ class Payment(models.Model):
     class PaymentMethod(models.TextChoices):
         CASH = 'CASH', 'Наличные'
         CASHLESS = 'CASHLESS', 'Безналичные'
+        TERMINAL = 'TERMINAL', 'Терминал'
+        PAYME = 'PAYME', 'Payme'
+        CLICK = 'CLICK', 'Click'
+        # Деньги пришли не от клиента, а с другого его договора. Ставит только 1С
+        TRANSFER = 'TRANSFER', 'Перенос с договора'
 
     class PaymentStatus(models.TextChoices):
         PENDING = 'PENDING', 'К оплате'
@@ -157,6 +194,18 @@ class Payment(models.Model):
     beneficiary_account = models.ForeignKey(BeneficiaryAccount, on_delete=models.PROTECT,
                                             verbose_name="Счёт получателя")
 
+    # --- Поступление ---
+    # Каким поступлением оплачена строка. Пусто — отмечена вручную или не оплачена
+    receipt = models.ForeignKey('finances.Receipt', on_delete=models.SET_NULL, null=True, blank=True,
+                                related_name='payments', verbose_name="Поступление")
+    # Возвращённое ушло не клиенту, а на другой его договор. Для отчётов это
+    # по-прежнему полученные деньги (finances.services.RECEIVED)
+    is_transferred = models.BooleanField(default=False, editable=False, verbose_name="Перенесено на другой договор")
+    # Частичная оплата делит строку графика на оплаченную часть и остаток.
+    # У частей одной строки метка общая: по ней график собирается обратно
+    # (см. finances/receipts.py)
+    plan_line = models.UUIDField(null=True, blank=True, editable=False, verbose_name="Строка графика")
+
     # --- Даты ---
     due_date = models.DateField(verbose_name="Дата к оплате")
     payment_date = models.DateField(null=True, blank=True, verbose_name="Дата фактической оплаты")
@@ -191,6 +240,65 @@ class Payment(models.Model):
 
     def __str__(self):
         return f"Платёж на {self.amount} {self.currency} от {self.client}"
+
+
+class Receipt(models.Model):
+    """
+    Фактическое движение денег по договору: поступление или возврат.
+
+    Платёж (`Payment`) — это план: сколько и к какому сроку ждём. Клиент же
+    платит как ему удобно: часть суммы, два месяца разом. Поступление хранит
+    то, что произошло на самом деле, а на строки графика его раскладывает
+    `finances/receipts.py`. Приходит из внешней учётной системы (1С), поэтому
+    руками здесь меняется только привязка к сделке.
+    """
+
+    class Kind(models.TextChoices):
+        INCOME = 'INCOME', 'Поступление'
+        REFUND = 'REFUND', 'Возврат'
+
+    company = models.ForeignKey('permissions.Company', on_delete=models.PROTECT, related_name='receipts',
+                                verbose_name="Компания")
+    # Постоянный номер документа в учётной системе: повторная загрузка
+    # обновляет запись, а не заводит вторую
+    external_id = models.CharField(max_length=100, verbose_name="ID в 1С")
+    # Пусто — сделку по присланным данным определить не удалось
+    deal = models.ForeignKey('deals.Deal', on_delete=models.SET_NULL, null=True, blank=True,
+                             related_name='receipts', verbose_name="Сделка")
+    # Сделку выбрал сотрудник: повторная загрузка его выбор не меняет
+    is_manual_match = models.BooleanField(default=False, verbose_name="Сделка выбрана вручную")
+    match_note = models.CharField(max_length=255, blank=True, verbose_name="Почему сделка не определена")
+
+    kind = models.CharField(max_length=10, choices=Kind.choices, default=Kind.INCOME, verbose_name="Вид")
+    amount = models.DecimalField(max_digits=18, decimal_places=2, verbose_name="Сумма")
+    currency = models.CharField(max_length=3, choices=Payment.Currency.choices, default=Payment.Currency.UZS,
+                                verbose_name="Валюта")
+    date = models.DateField(verbose_name="Дата")
+    method = models.CharField(max_length=10, choices=Payment.PaymentMethod.choices, verbose_name="Вид платежа")
+    document_number = models.CharField(max_length=100, blank=True, verbose_name="Номер документа")
+    # Как договор и плательщик названы в 1С: по ним ищется сделка
+    contract_id = models.CharField(max_length=50, blank=True, verbose_name="ID договора из 1С")
+    contract_number = models.CharField(max_length=100, blank=True, verbose_name="Номер договора из 1С")
+    payer_tax_id = models.CharField(max_length=14, blank=True, verbose_name="ПИНФЛ или ИНН плательщика")
+    # Общая метка снятия и зачисления одного переноса
+    transfer_id = models.CharField(max_length=100, blank=True, verbose_name="ID переноса")
+    organization_inn = models.CharField(max_length=14, blank=True, verbose_name="ИНН организации")
+    # Документ в 1С удалён или отменён. Запись остаётся: видно, что деньги были и пропали
+    is_cancelled = models.BooleanField(default=False, verbose_name="Отменено в 1С")
+
+    created_at = models.DateTimeField(auto_now_add=True, verbose_name="Дата загрузки")
+    updated_at = models.DateTimeField(auto_now=True, verbose_name="Дата последнего изменения")
+
+    class Meta:
+        verbose_name = "Поступление"
+        verbose_name_plural = "Поступления"
+        ordering = ['-date', '-id']
+        constraints = [
+            models.UniqueConstraint(fields=['company', 'external_id'], name='uniq_receipt_external_id'),
+        ]
+
+    def __str__(self):
+        return f"{self.get_kind_display()} {self.amount} {self.currency} от {self.date}"
 
 
 class PaymentLog(models.Model):

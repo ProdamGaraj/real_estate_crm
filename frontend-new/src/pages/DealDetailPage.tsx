@@ -30,6 +30,7 @@ import { hasPermission } from '../utils/permissions';
 import type { InstallmentVariant } from '../utils/installments';
 import { comparePlans, isPlan } from '../utils/installments';
 import { createPaymentSchedule, getPaymentTypes } from '../api/finances';
+import DealOrganizationCard from '../components/deals/DealOrganizationCard';
 import { DealSideCards, DealTiles, PaymentHistory } from '../components/deals/DealOverview';
 import DealProgress from '../components/deals/DealProgress';
 import { dealTotals } from '../utils/dealTotals';
@@ -251,7 +252,7 @@ export default function DealDetailPage() {
   const canTerminateDeal = !['CANCELLED', 'TERMINATED'].includes(deal.status) && deal.can_cancel === true;
   const totals = dealTotals(deal);
   const canAcceptPayment = hasPermission(user, 'EDIT', 'PAYMENT') && totals.remainingCount > 0
-    && !['CANCELLED', 'TERMINATED'].includes(deal.status);
+    && !deal.payments_locked && !['CANCELLED', 'TERMINATED'].includes(deal.status);
 
   return (
     <>
@@ -406,6 +407,7 @@ export default function DealDetailPage() {
                 existingPayments={deal.payments || []}
                 isDealTerminated={isDealTerminated}
                 isReadOnly={isDealReadOnly}
+                paymentsLocked={deal.payments_locked}
               />
             ) : (
               <Alert
@@ -570,6 +572,7 @@ export default function DealDetailPage() {
                             existingPayments={deal.payments || []}
                             isDealTerminated={isDealTerminated}
                             isReadOnly={isDealReadOnly}
+                            paymentsLocked={deal.payments_locked}
                         />
                         ) : <Alert severity="warning">{t('pages.deals.save_price_first')}</Alert>}
                       <Stack direction="row" spacing={2} sx={{mt: 2}}>
@@ -687,6 +690,7 @@ export default function DealDetailPage() {
         {/* Клиент и объект рядом с деньгами: звонок в одно касание; ниже — задачи по сделке */}
         <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2, minWidth: 0 }}>
           <DealSideCards deal={deal} />
+          <DealOrganizationCard deal={deal} />
           <LinkedTasks filter={{ deal: deal.id }}
             label={`${t('task_link.deal')} ${deal.contract_number || `№${deal.id}`}`} />
         </Box>

@@ -1573,7 +1573,11 @@
     },
     "payment_method": {
       "CASH": "Naqd pul",
-      "CASHLESS": "Bank o'tkazmasi"
+      "CASHLESS": "Bank o'tkazmasi",
+      "TERMINAL": "Terminal",
+      "PAYME": "Payme",
+      "CLICK": "Click",
+      "TRANSFER": "Boshqa shartnomadan o'tkazma"
     }
   },
   "property_types": {
@@ -2144,6 +2148,48 @@
     "million_short": "mln",
     "billion_short": "mlrd"
   },
+  "onec": {
+    "tab": "1C",
+    "title": "1C bilan almashinuv",
+    "subtitle": "Shartnomalar va to'lov jadvallari 1C ga yuboriladi, to'lovlar esa undan yuklanadi. Almashinuv har besh daqiqada bo'ladi.",
+    "add": "1C ni ulash",
+    "connection": "1C ulanishi",
+    "base_url": "1C API manzili",
+    "login": "Login",
+    "password": "Parol",
+    "is_active": "Almashinuv yoqilgan",
+    "is_active_hint": "Avval faqat almashinuvni yoqing va «Moliya → 1C» bo'limida to'lovlarni solishtiring.",
+    "send_terminated": "Bekor qilingan shartnomalarni yuborish",
+    "send_terminated_hint": "1C integratori eski shartnomalar takrorlanmasligini tasdiqlagach yoqing. Aks holda ularning to'lovlari va qaytarimlari kelmaydi.",
+    "transferred": "Boshqa shartnomaga o'tkazilgan",
+    "payments_master": "To'lovlar faqat 1C da",
+    "payments_master_hint": "Solishtirgandan keyin yoqing: CRM da to'lovni qabul qilish va bekor qilish mumkin bo'lmaydi.",
+    "state_on": "Ishlayapti",
+    "state_off": "O'chirilgan",
+    "state_error": "Xato",
+    "check": "Aloqani tekshirish",
+    "check_ok": "1C javob beryapti, login va parol to'g'ri.",
+    "last_sync": "Oxirgi almashinuv",
+    "issue": "Nima noto'g'ri",
+    "in_crm": "CRM da to'langan",
+    "in_1c": "1C da to'langan",
+    "note": "Izoh",
+    "assign": "To'lov uchun shartnomani ko'rsatish",
+    "assign_short": "Shartnomani ko'rsatish",
+    "assign_submit": "Bog'lash",
+    "inactive": "Almashinuv o'chirilgan: 1C ma'lumotlari yangilanmaydi.",
+    "no_issues": "Farqlar yo'q.",
+    "deal_locked": "Bu bitim bo'yicha to'lovlar 1C da yuritiladi va almashinuvdan keyin shu yerda ko'rinadi.",
+    "types": {
+      "UNMATCHED": "Bitimsiz to'lov",
+      "AMOUNT": "Summalar mos emas",
+      "CURRENCY": "Boshqa valyuta",
+      "TRANSFER": "O'tkazma mos emas",
+      "ORGANIZATION": "Tashkilot mos emas",
+      "REJECTED": "1C shartnomani qabul qilmadi",
+      "NOT_READY": "Shartnoma tayyor emas"
+    }
+  },
   "finance_tabs": {
     "calendar": "Kalendar",
     "debts": "Qarzdorlik",
@@ -2200,6 +2246,26 @@
     "debtors_one": "Qarzi bor {{count}} ta shartnoma",
     "debtors_other": "Qarzi bor {{count}} ta shartnoma",
     "debtors": "Qarzi bor {{count}} ta shartnoma"
+  },
+  "organizations": {
+    "title": "Tashkilotlar",
+    "add": "Tashkilot qo'shish",
+    "edit": "Tashkilotni o'zgartirish",
+    "hint": "Shartnoma tuzadigan yuridik shaxslar. 1C shartnoma kimniki ekanini STIR bo'yicha aniqlaydi.",
+    "empty": "Hozircha tashkilotlar yo'q.",
+    "name": "Nomi",
+    "inn": "STIR",
+    "inn_hint": "9 ta raqam (yoki 14 ta — JSHSHIR)",
+    "is_default": "Yangi shartnomalar uchun",
+    "deal_title": "Shartnoma tashkiloti",
+    "current": "Tashkilot",
+    "not_set": "Ko'rsatilmagan",
+    "moved": "Shartnoma boshqa tashkilotdan o'tkazilgan",
+    "previous": "Avvalgi tashkilot",
+    "previous_number": "Avvalgi shartnoma raqami",
+    "previous_number_hint": "1C dagidek, «-» va «/» bilan",
+    "changed_on": "O'tkazish sanasi",
+    "moved_from": "{{date}} da «{{name}}» tashkilotidan o'tkazilgan, shartnoma {{number}}"
   },
   "deal_card": {
     "contract_sum": "Shartnoma summasi",

@@ -1,8 +1,11 @@
 from decimal import Decimal, ROUND_HALF_UP
 
+from django.utils import timezone
+
 from apps.common import EmployeeNameField
 
 from apps.finances.models import Payment, PaymentType
+from apps.onec.models import OneCDeal
 
 # Сколько записей журнала отдавать в карточке.
 # Карточка возвращала всю историю целиком: у долгоживущей записи это сотни
@@ -435,6 +438,10 @@ class DealDetailSerializer(serializers.ModelSerializer):
     can_edit = serializers.SerializerMethodField()
     # Отмена и расторжение — отдельное право: договор менеджер правит, а расторгает руководитель
     can_cancel = serializers.SerializerMethodField()
+    # Оплаты ведёт 1С: кнопки приёма платежа в карточке скрываются
+    payments_locked = serializers.SerializerMethodField()
+    organization_name = serializers.CharField(source='organization.name', read_only=True, default=None)
+    previous_organization_name = serializers.CharField(source='previous_organization.name', read_only=True, default=None)
     logs_total = serializers.SerializerMethodField()
     # Незаполненные паспортные данные клиента: карточка сделки предупреждает
     # заранее, а не отказом при сохранении графика или подписании
@@ -565,6 +572,8 @@ class DealDetailSerializer(serializers.ModelSerializer):
         if instance is None:
             return data
 
+        self._validate_organizations(data, instance)
+
         discounts = data.get('applied_discounts', list(instance.applied_discounts.all()))
         contract_price = data.get('contract_price', instance.contract_price)
 
@@ -619,6 +628,18 @@ class DealDetailSerializer(serializers.ModelSerializer):
                         )
                     })
 
+        # Договор уже передан в 1С. Сумма там не меняется: другая сумма —
+        # это расторжение и новый договор
+        if ('contract_price' in data and instance.pk
+                and contract_price != instance.contract_price
+                and OneCDeal.objects.filter(deal=instance, sent_at__isnull=False).exists()):
+            raise serializers.ValidationError({
+                'contract_price': (
+                    'Договор передан в 1С, поэтому его стоимость менять нельзя. '
+                    'Расторгните сделку и заключите новую.'
+                )
+            })
+
         # Сделка в работе закрывается, как только заполнены обе даты подписания
         # (DealDetailView.perform_update). Договор без паспортных данных клиента
         # не подписать, поэтому закрытие без них не пропускаем
@@ -630,6 +651,25 @@ class DealDetailSerializer(serializers.ModelSerializer):
                 raise serializers.ValidationError(passport_error)
 
         return data
+
+    @staticmethod
+    def _validate_organizations(data, deal):
+        """Организации — своей компании; прежние данные договора — все три или ни одного."""
+        names = ('organization', 'previous_organization', 'previous_contract_number', 'organization_changed_on')
+        if not any(name in data for name in names):
+            return
+        current, previous, number, changed_on = (data.get(name, getattr(deal, name)) for name in names)
+        for name, value in (('organization', current), ('previous_organization', previous)):
+            if value is not None and value.company_id != deal.company_id:
+                raise serializers.ValidationError({name: 'Организация другой компании.'})
+        given = [previous is not None, bool(number), changed_on is not None]
+        if any(given) and not all(given):
+            raise serializers.ValidationError({'previous_organization': (
+                'Для переведённого договора укажите прежнюю организацию, номер прежнего договора и дату перевода.')})
+        if previous is not None and previous == current:
+            raise serializers.ValidationError({'previous_organization': 'Прежняя организация совпадает с текущей.'})
+        if changed_on and changed_on > timezone.localdate():
+            raise serializers.ValidationError({'organization_changed_on': 'Дата перевода не может быть в будущем.'})
 
     def validate_applied_discounts_ids(self, value):
         """Проверяем что скидки доступны пользователю (scope-check)"""
@@ -655,7 +695,10 @@ class DealDetailSerializer(serializers.ModelSerializer):
             'payments', 'contract_number', 'contract_date', 'application', 'logs_total',
             'signed_document_scan', 'client_signature_date', 'company_signature_date','logs','cancellation_reason', 'termination_document_scan', 'termination_date',
             'catalog_price', 'catalog_currency', 'catalog_rate', 'company',
+            'organization', 'previous_organization', 'previous_contract_number', 'organization_changed_on',
+            'organization_name', 'previous_organization_name',
             'payment_plan', 'payment_plan_name', 'payment_terms', 'can_edit', 'can_cancel',
+            'payments_locked',
             'client_missing_passport_fields', 'property_location',
         ]
         # Валюта сделки задаётся настройкой компании при брони и дальше не меняется:
@@ -672,6 +715,10 @@ class DealDetailSerializer(serializers.ModelSerializer):
             return None
         from permissions.backends import can_user_perform_action
         return can_user_perform_action(request.user, 'EDIT', 'DEAL', obj=obj)
+
+    def get_payments_locked(self, obj):
+        from apps.finances.receipts import manual_payments_locked
+        return manual_payments_locked(obj)
 
     def get_can_cancel(self, obj):
         request = self.context.get('request')

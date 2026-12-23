@@ -6,7 +6,7 @@ from django.contrib.auth.models import User
 from django.utils import timezone
 from rest_framework import serializers
 from apps.common import EmployeeNameField
-from .models import Payment, PaymentType, BeneficiaryAccount
+from .models import Organization, Payment, PaymentType, BeneficiaryAccount
 from apps.crm.serializers import ClientListSerializer
 
 class PaymentTypeSerializer(serializers.ModelSerializer):
@@ -48,6 +48,16 @@ class PaymentTypeSerializer(serializers.ModelSerializer):
         return data
 
 
+class OrganizationSerializer(serializers.ModelSerializer):
+    company_name = serializers.CharField(source='company.name', read_only=True)
+
+    class Meta:
+        model = Organization
+        fields = ['id', 'company', 'company_name', 'name', 'inn', 'is_default']
+        # Компанию проставляет представление, поэтому и повтор ИНН проверяет оно
+        read_only_fields = ['company']
+
+
 class BeneficiaryAccountSerializer(serializers.ModelSerializer):
     company_name = serializers.CharField(source='company.name', read_only=True, default=None)
 
@@ -76,6 +86,7 @@ class PaymentSerializer(serializers.ModelSerializer):
     # строкой графика
     booking = serializers.PrimaryKeyRelatedField(read_only=True)
     is_booking_fee = serializers.SerializerMethodField()
+    is_from_onec = serializers.SerializerMethodField()
 
     # Раньше это были сырые IntegerField: существование записи не проверялось,
     # принадлежность компании — тем более, а несуществующий id давал 500
@@ -103,17 +114,20 @@ class PaymentSerializer(serializers.ModelSerializer):
             'beneficiary_account_id', 'responsible_employee_id', 'client', 'deal',
             'payment_type_ref', 'beneficiary_account_ref',
             'entered_amount', 'entered_currency', 'entered_rate',
-            'booking', 'is_booking_fee',
+            'booking', 'is_booking_fee', 'is_transferred', 'plan_line', 'is_from_onec',
         ]
         # Исходный ввод заполняет сервер при пересчёте графика, а не клиент
         # `deal` сервер проставляет сам при создании графика. В запросе поле
         # молча игнорировалось, а ответ приходил 200 — тот же обман, что был
         # с компанией проекта: «ОК» без изменений
-        read_only_fields = ['created_at', 'status_display', 'client', 'status', 'booking',
+        read_only_fields = ['created_at', 'status_display', 'client', 'status', 'booking', 'is_transferred', 'plan_line',
                             'deal', 'entered_amount', 'entered_currency', 'entered_rate']
 
     def get_is_booking_fee(self, obj):
         return obj.booking_id is not None
+
+    def get_is_from_onec(self, obj):
+        return obj.receipt_id is not None
 
     def validate_responsible_employee_id(self, value):
         """
@@ -171,6 +185,8 @@ class PaymentSerializer(serializers.ModelSerializer):
         data = super().validate(data)
         instance = self.instance
         if instance is None:
+            if data.get('method') == Payment.PaymentMethod.TRANSFER:
+                raise serializers.ValidationError({'method': 'Перенос между договорами проводится в 1С.'})
             return data
 
         # По проведённому платежу деньги уже прошли: менять сумму, срок и
@@ -183,6 +199,19 @@ class PaymentSerializer(serializers.ModelSerializer):
             Payment.PaymentStatus.RETURNED,
             Payment.PaymentStatus.CANCELLED,
         )
+        if data.get('method') == Payment.PaymentMethod.TRANSFER != instance.method:
+            raise serializers.ValidationError({'method': 'Перенос между договорами проводится в 1С.'})
+        # Оплаты ведёт 1С: отметка в CRM разошлась бы с ней
+        if 'payment_date' in data and data['payment_date'] != instance.payment_date:
+            from .receipts import manual_payments_locked
+
+            # Ошибочную ручную отметку снять можно: пока она стоит, поступления
+            # из 1С по этой сделке не раскладываются
+            undo = data['payment_date'] is None and instance.receipt_id is None
+            if not undo and manual_payments_locked(instance.deal):
+                raise serializers.ValidationError({
+                    'payment_date': 'Оплаты по этой сделке ведутся в 1С: внесите или исправьте платёж там.'
+                })
         # Отметить оплату по недействующей сделке нельзя: деньги по такой
         # сделке уже не принимаются, остаётся только возврат
         payment_date = data.get('payment_date', ...)

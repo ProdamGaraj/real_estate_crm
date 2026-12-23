@@ -10,6 +10,7 @@ from jinja2 import TemplateError
 from django.utils import timezone
 import io
 
+from apps.finances.receipts import printed_schedule
 from apps.deals.booking import booking_for_deal
 from apps.deals.models import Booking, Deal
 from .formatting import template_environment
@@ -315,7 +316,7 @@ class GenerateDocumentView(APIView):
                 status=status.HTTP_400_BAD_REQUEST
             )
 
-        payments = list(deal.payments.select_related('payment_type').order_by('due_date', 'id'))
+        payments = printed_schedule(deal.payments.select_related('payment_type'))
         booking = booking_for_deal(deal)
         context = {
             'deal': deal,

@@ -12,7 +12,7 @@ import LocalizedDataGrid from '../components/common/LocalizedDataGrid';
 import { useQuery, keepPreviousData } from '@tanstack/react-query';
 import { Link as RouterLink, useLocation } from 'react-router-dom';
 import { useForm, Controller } from 'react-hook-form';
-import { getPayments, type Payment, type PaymentListRow, type PaymentFilters } from '../api/finances';
+import { getPayments, PAYMENT_METHODS, type Payment, type PaymentListRow, type PaymentFilters } from '../api/finances';
 import FinanceSummary from '../components/finances/FinanceSummary';
 import PaymentTotalsBar from '../components/finances/PaymentTotalsBar';
 import { LocalizedDateField } from '../components/common/LocalizedDateField';
@@ -20,6 +20,8 @@ import { formatMoney } from '../utils/currency';
 import { useGridPageSize } from '../hooks/useGridPageSize';
 import PaymentCalendarTab from '../components/finances/PaymentCalendarTab';
 import DebtsTab from '../components/finances/DebtsTab';
+import OneCTab from '../components/finances/OneCTab';
+import { getOneCReconciliation } from '../api/onec';
 import QuickAcceptPaymentDialog from '../components/finances/QuickAcceptPaymentDialog';
 import { useAuthStore } from '../store/authStore';
 import { hasPermission } from '../utils/permissions';
@@ -37,6 +39,7 @@ const TAB_PAYMENTS = 0;
 const TAB_CALENDAR = 1;
 const TAB_DEBTS = 2;
 const TAB_SUMMARY = 3;
+const TAB_ONEC = 4;
 
 interface TabPanelProps {
     children?: React.ReactNode;
@@ -144,8 +147,16 @@ export default function FinancesPage() {
     const { user } = useAuthStore();
     // «Сводная таблица» — отчёт: без права «Отчёты» вкладки нет (сервер отвечал отказом)
     const canSummary = hasPermission(user, 'VIEW', 'REPORT');
-    const tabValue = !canSummary && rawTab === TAB_SUMMARY ? TAB_CALENDAR : rawTab;
-    const canAccept = hasPermission(user, 'EDIT', 'PAYMENT');
+    // Сверка с 1С — тем, кто видит платежи всей компании, и только при подключённой 1С
+    const { data: onec } = useQuery({
+        queryKey: ['onecReconciliation'], queryFn: getOneCReconciliation, retry: false,
+        enabled: hasPermission(user, 'VIEW', 'PAYMENT', 'COMPANY'),
+    });
+    const hasOneC = Boolean(onec?.connected);
+    const tabValue = (!canSummary && rawTab === TAB_SUMMARY) || (!hasOneC && rawTab === TAB_ONEC)
+        ? TAB_CALENDAR : rawTab;
+    // Когда оплаты вносятся только в 1С, принимать их здесь нечем
+    const canAccept = hasPermission(user, 'EDIT', 'PAYMENT') && !(onec?.is_active && onec.payments_master);
     const [isAcceptOpen, setAcceptOpen] = useState(false);
     const { data: projects } = useQuery({ queryKey: ['projects'], queryFn: () => getProjects() });
     // Кружки ответственных — из самих платежей, которые видит сотрудник
@@ -285,6 +296,7 @@ export default function FinancesPage() {
                     <Tab value={TAB_CALENDAR} label={t('finance_tabs.calendar')} />
                     <Tab value={TAB_DEBTS} label={t('finance_tabs.debts')} />
                     {canSummary && <Tab value={TAB_SUMMARY} label={t('pages.finances.summary_table')} />}
+                    {hasOneC && <Tab value={TAB_ONEC} label={t('onec.tab')} />}
                 </Tabs>
             </Box>
 
@@ -326,8 +338,9 @@ export default function FinancesPage() {
                                         <InputLabel>{t('pages.payments.method')}</InputLabel>
                                         <Select {...field} value={field.value ?? ''} label={t('pages.payments.method')}>
                                             <MenuItem value=""><em>{t('common.all')}</em></MenuItem>
-                                            <MenuItem value="CASH">{t('statuses.payment_method.CASH')}</MenuItem>
-                                            <MenuItem value="CASHLESS">{t('statuses.payment_method.CASHLESS')}</MenuItem>
+                                            {PAYMENT_METHODS.map((code) => (
+                                                <MenuItem key={code} value={code}>{t(`statuses.payment_method.${code}`)}</MenuItem>
+                                            ))}
                                         </Select>
                                     </FormControl>
                                 )} />
@@ -448,6 +461,10 @@ export default function FinancesPage() {
 
             <TabPanel value={tabValue} index={TAB_DEBTS}>
                 <DebtsTab />
+            </TabPanel>
+
+            <TabPanel value={tabValue} index={TAB_ONEC}>
+                {onec && <OneCTab data={onec} />}
             </TabPanel>
 
             <TabPanel value={tabValue} index={TAB_SUMMARY}>

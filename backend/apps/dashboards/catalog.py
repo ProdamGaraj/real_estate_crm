@@ -31,7 +31,9 @@ from apps.crm.models import Application, ApplicationStatus, Client, LeadOption, 
 from apps.deals.contracting import CONTRACTED_STATUSES
 from apps.deals.models import Booking, Deal
 from apps.finances.models import Payment, PaymentType
-from apps.finances.services import dead_booking_statuses, dead_deal_statuses, refresh_overdue_payments_throttled
+from apps.finances.services import (
+    RECEIVED, dead_booking_statuses, dead_deal_statuses, refresh_overdue_payments_throttled,
+)
 from apps.labels import (
     BOOKING_STATUS, CLIENT_STATUS, DEAL_STATUS, FINISHING, GENDER, PAYMENT_METHOD,
     PAYMENT_STATUS as ALL_PAYMENT_STATUS, PROPERTY_STATUS, PROPERTY_TYPE,
@@ -422,7 +424,8 @@ def _payment_dimensions():
                   make=lambda ctx: Coalesce('deal__property__building__project', 'booking__property__building__project')),
         by_user('manager', tr('Ответственный', 'Responsible', "Mas'ul"), 'responsible_employee'),
         Dimension('method', tr('Вид оплаты', 'Payment method', "To'lov usuli"), 'method',
-                  choices=static_choices(METHOD, {'CASH': '#66bb6a', 'CASHLESS': BLUE})),
+                  choices=static_choices(METHOD, {'CASH': '#66bb6a', 'CASHLESS': BLUE, 'TERMINAL': ORANGE,
+                                                 'PAYME': '#26c6da', 'CLICK': '#7e57c2', 'TRANSFER': '#90a4ae'})),
         Dimension('payment_type', tr('Тип платежа', 'Payment type', "To'lov turi"), 'payment_type',
                   labels=model_labels(PaymentType)),
         Dimension('client', tr('Клиент', 'Client', 'Mijoz'), 'client', labels=client_labels),
@@ -436,7 +439,7 @@ RECEIPTS = Dataset(
                    'Paid payments by payment date; booking fees separately',
                    "To'lov sanasi bo'yicha to'langan to'lovlar; bron to'lovlari alohida"),
     model=Payment, resource='PAYMENT',
-    base=lambda qs, ctx: qs.filter(status=Payment.PaymentStatus.PAID),
+    base=lambda qs, ctx: qs.filter(RECEIVED),
     date_fields=[DateField('payment_date', tr('Дата оплаты', 'Payment date', "To'lov sanasi"),
                            'payment_date', is_datetime=False)],
     owner='responsible_employee', owner_title=tr('Ответственный', 'Responsible', "Mas'ul"),

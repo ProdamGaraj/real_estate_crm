@@ -14,10 +14,12 @@ import LeadOptionManager from '../components/settings/LeadOptionManager';
 import BuildingTypeManager from '../components/settings/BuildingTypeManager';
 import PaymentTypeManager from '../components/settings/PaymentTypeManager';
 import BeneficiaryAccountManager from '../components/settings/BeneficiaryAccountManager';
+import OrganizationManager from '../components/settings/OrganizationManager';
 import TemplateManager from '../components/settings/TemplateManager';
 import TemplateTagsCheatSheet from '../components/settings/TemplateTagsCheatSheet';
 import PartnerAPIKeyManager from '../components/settings/PartnerAPIKeyManager';
 import MetaLeadsManager from '../components/settings/MetaLeadsManager';
+import OneCManager from '../components/settings/OneCManager';
 import SmsGatewaysManager from '../components/settings/SmsGatewaysManager';
 import LeadSourcesManager from '../components/settings/LeadSourcesManager';
 import CurrencySettingsManager from '../components/settings/CurrencySettingsManager';
@@ -167,6 +169,9 @@ export default function SettingsPage() {
             <Grid size={{ xs: 12 }}>
               <BeneficiaryAccountManager />
             </Grid>
+            <Grid size={{ xs: 12 }}>
+              <OrganizationManager />
+            </Grid>
           </Grid>
         </TabPanel>
 
@@ -200,6 +205,11 @@ export default function SettingsPage() {
         {/* Вкладка "Реклама Meta": лиды из Instagram и Facebook */}
         <TabPanel active={activeTabId === 'meta-leads'}>
           <MetaLeadsManager />
+        </TabPanel>
+
+        {/* Вкладка «1С»: договоры туда, оплаты оттуда */}
+        <TabPanel active={activeTabId === 'onec'}>
+          <OneCManager />
         </TabPanel>
 
         {/* Вкладка «SMS»: Eskiz и SMS Xabar, основной и запасной */}

@@ -29,16 +29,22 @@ export function dealTotals(deal: Deal): DealTotals {
   const paidRows = live.filter((row) => row.status === 'PAID');
   const unpaidRows = live.filter((row) => UNPAID.includes(row.status));
   const overdueRows = live.filter((row) => row.status === 'OVERDUE');
+  // Частичная оплата делит строку графика, а взнос — это вся строка
+  const first = live[0] ? {
+    ...live[0],
+    amount: String(sum(live.filter((row) => row.id === live[0].id
+      || (live[0].plan_line && row.plan_line === live[0].plan_line && row.due_date === live[0].due_date)))),
+  } : null;
   let months: number | null = null;
   if (live.length > 1) {
-    const first = new Date(live[0].due_date);
+    const start = new Date(live[0].due_date);
     const last = new Date(live[live.length - 1].due_date);
-    months = (last.getFullYear() - first.getFullYear()) * 12 + (last.getMonth() - first.getMonth());
+    months = (last.getFullYear() - start.getFullYear()) * 12 + (last.getMonth() - start.getMonth());
   }
   return {
     schedule,
     contractPrice: Number(deal.contract_price || deal.initial_price || 0),
-    first: live[0] ?? null,
+    first,
     paid: sum(paidRows),
     paidCount: paidRows.length,
     remaining: sum(unpaidRows),

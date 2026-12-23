@@ -1665,7 +1665,11 @@
     },
     "payment_method": {
       "CASH": "Cash",
-      "CASHLESS": "Bank transfer"
+      "CASHLESS": "Bank transfer",
+      "TERMINAL": "Card terminal",
+      "PAYME": "Payme",
+      "CLICK": "Click",
+      "TRANSFER": "Transfer from another contract"
     }
   },
   "property_types": {
@@ -2116,6 +2120,48 @@
     "million_short": "M",
     "billion_short": "B"
   },
+  "onec": {
+    "tab": "1C",
+    "title": "1C integration",
+    "subtitle": "Contracts and payment schedules are sent to 1C, and payments are loaded from it. Data is exchanged every five minutes.",
+    "add": "Connect 1C",
+    "connection": "1C connection",
+    "base_url": "1C API address",
+    "login": "Login",
+    "password": "Password",
+    "is_active": "Exchange enabled",
+    "is_active_hint": "Enable only the exchange first and check the payments in Finances → 1C.",
+    "send_terminated": "Send terminated contracts",
+    "send_terminated_hint": "Enable once the 1C integrator confirms that old contracts will not be duplicated. Otherwise their payments and refunds will not arrive.",
+    "transferred": "Moved to another contract",
+    "payments_master": "Payments in 1C only",
+    "payments_master_hint": "Enable after checking: payments can no longer be accepted or undone in the CRM.",
+    "state_on": "Working",
+    "state_off": "Off",
+    "state_error": "Error",
+    "check": "Test connection",
+    "check_ok": "1C responds, the login and password are correct.",
+    "last_sync": "Last exchange",
+    "issue": "Issue",
+    "in_crm": "Paid in CRM",
+    "in_1c": "Paid in 1C",
+    "note": "Details",
+    "assign": "Choose a contract for the payment",
+    "assign_short": "Choose contract",
+    "assign_submit": "Link",
+    "inactive": "The exchange is off: 1C data is not updated.",
+    "no_issues": "No discrepancies.",
+    "deal_locked": "Payments for this deal are kept in 1C and appear here after the exchange.",
+    "types": {
+      "UNMATCHED": "Payment without a deal",
+      "AMOUNT": "Amounts differ",
+      "CURRENCY": "Different currency",
+      "TRANSFER": "Transfer does not match",
+      "ORGANIZATION": "Organisation does not match",
+      "REJECTED": "Rejected by 1C",
+      "NOT_READY": "Contract not ready"
+    }
+  },
   "finance_tabs": {
     "calendar": "Calendar",
     "debts": "Debts",
@@ -2172,6 +2218,26 @@
     "debtors_one": "{{count}} contract in debt",
     "debtors_other": "{{count}} contracts in debt",
     "debtors": "{{count}} contracts in debt"
+  },
+  "organizations": {
+    "title": "Organisations",
+    "add": "Add organisation",
+    "edit": "Edit organisation",
+    "hint": "Legal entities that sign contracts. 1C uses the tax ID to tell whose contract it is.",
+    "empty": "No organisations yet.",
+    "name": "Name",
+    "inn": "Tax ID (INN)",
+    "inn_hint": "9 digits (or 14 for PINFL)",
+    "is_default": "For new contracts",
+    "deal_title": "Contract organisation",
+    "current": "Organisation",
+    "not_set": "Not set",
+    "moved": "Contract was moved from another organisation",
+    "previous": "Previous organisation",
+    "previous_number": "Previous contract number",
+    "previous_number_hint": "As in 1C, including “-” and “/”",
+    "changed_on": "Transfer date",
+    "moved_from": "Moved on {{date}} from “{{name}}”, contract {{number}}"
   },
   "deal_card": {
     "contract_sum": "Contract amount",

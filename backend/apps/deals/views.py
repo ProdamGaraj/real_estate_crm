@@ -654,6 +654,10 @@ class DealDetailView(generics.RetrieveUpdateAPIView):
             'notes': 'Примечание',
             'contract_number': 'Номер договора',
             'contract_date': 'Дата договора',
+            'organization': 'Организация',
+            'previous_organization': 'Прежняя организация',
+            'previous_contract_number': 'Номер прежнего договора',
+            'organization_changed_on': 'Дата перевода договора',
             'client_signature_date': 'Дата подписания клиентом',
             'company_signature_date': 'Дата подписания компанией',
             # Смена плана оплаты и типа оплаты не попадала в журнал: по сделке

@@ -66,6 +66,7 @@ INSTALLED_APPS = [
     'apps.meta_leads.apps.MetaLeadsConfig',  # Лиды из рекламы Instagram/Facebook
     'apps.dashboards.apps.DashboardsConfig',  # Настраиваемый дашборд
     'apps.sms.apps.SmsConfig',  # SMS через Eskiz и SMS Xabar
+    'apps.onec.apps.OneCConfig',  # Обмен с 1С: договоры и графики туда, оплаты оттуда
     'rest_framework',
     'corsheaders',
     'rest_framework_simplejwt',

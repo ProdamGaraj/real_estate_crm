@@ -33,6 +33,8 @@ interface PaymentScheduleProps {
   existingPayments: Payment[];
   isDealTerminated: boolean;
   isReadOnly: boolean;
+  /** Оплаты ведёт 1С: отметки в CRM закрыты, график правится как обычно */
+  paymentsLocked?: boolean;
 }
 
 interface FormValues {
@@ -56,7 +58,7 @@ const PROTECTED_STATUSES: Payment['status'][] = ['PAID', 'TO_BE_RETURNED', 'RETU
 
 
 export default function PaymentSchedule({
-  dealId, contractPrice, dealCurrency, dealCompanyId, existingPayments: unsortedPayments, isDealTerminated, isReadOnly,
+  dealId, contractPrice, dealCurrency, dealCompanyId, existingPayments: unsortedPayments, isDealTerminated, isReadOnly, paymentsLocked = false,
 }: PaymentScheduleProps) {
   // График читается по порядку сроков. API отдаёт платежи от поздних к ранним —
   // так удобно списку «Финансы», но не графику сделки
@@ -291,6 +293,7 @@ export default function PaymentSchedule({
         <Box>
           <Button startIcon={<EditIcon />} onClick={handleEditClick} disabled={isReadOnly}>{t('finances.edit_schedule')}</Button>
         </Box>
+        {paymentsLocked && <Alert severity="info">{t('onec.deal_locked')}</Alert>}
         <TableContainer component={Paper}>
           <Table>
             <TableHead>
@@ -323,17 +326,20 @@ export default function PaymentSchedule({
                       : <Typography variant="caption" color="text.secondary">—</Typography>}
                   </TableCell>
                   <TableCell>
-                    <Chip label={payment.status_display} color={getStatusChipColor(payment.status)} size="small" />
+                    <Chip label={payment.is_transferred ? t('onec.transferred') : payment.status_display} color={getStatusChipColor(payment.status)} size="small" />
                   </TableCell>
                   <TableCell>{payment.payment_type}</TableCell>
                   <TableCell align="right">
                     {/* По отменённому платежу денег не ждут — отмечать оплату нечем */}
-                    {!isDealTerminated && payment.status !== 'PAID' && payment.status !== 'CANCELLED' && (
+                    {!paymentsLocked && !isDealTerminated && payment.status !== 'PAID' && payment.status !== 'CANCELLED' && (
                       <Button startIcon={<CheckCircleOutlineIcon />} size="small" onClick={() => openAccept(payment, 'accept')} disabled={updatePaymentMutation.isPending}>{t('finances.accept_payment')}</Button>
                     )}
-                    {!isDealTerminated && payment.status === 'PAID' && (
+                    {/* При обмене с 1С снять можно только ручную отметку: пока она расходится с 1С, график не пересчитывается */}
+                    {(!paymentsLocked || payment.is_from_onec === false) && !isDealTerminated && payment.status === 'PAID' && (
                       <>
-                        <Button startIcon={<EditCalendarIcon />} size="small" onClick={() => openAccept(payment, 'edit')} disabled={updatePaymentMutation.isPending}>{t('finances.edit_fact_date')}</Button>
+                        {!paymentsLocked && (
+                          <Button startIcon={<EditCalendarIcon />} size="small" onClick={() => openAccept(payment, 'edit')} disabled={updatePaymentMutation.isPending}>{t('finances.edit_fact_date')}</Button>
+                        )}
                         <Button startIcon={<CloseIcon />} size="small" color="secondary" onClick={() => handleCancelPayment(payment)} disabled={updatePaymentMutation.isPending}>{t('pages.payments.cancel_payment')}</Button>
                       </>
                     )}

@@ -8,9 +8,20 @@
 """
 
 from django.core.cache import cache
+from django.db.models import Q
 from django.utils import timezone
 
 from .models import Payment
+
+
+# Поступления для отчётов: деньги, которые пришли от клиента и остались в компании.
+# Клиент расторг договор и перенёс оплату на новый — деньги пришли один раз, в
+# день первой оплаты. Поэтому считается перенесённая часть старого договора, а
+# сам перенос на новом — нет: иначе он выглядел бы новой выручкой
+RECEIVED = ~Q(method=Payment.PaymentMethod.TRANSFER) & (
+    Q(status=Payment.PaymentStatus.PAID)
+    | Q(status=Payment.PaymentStatus.RETURNED, is_transferred=True)
+)
 
 
 def dead_deal_statuses():
@@ -126,3 +137,68 @@ def refresh_overdue_payments_throttled(queryset=None, cache_key='crm:overdue_ref
         # Кеш недоступен — работаем как раньше, без троттлинга
         pass
     return refresh_overdue_payments(queryset)
+
+
+def log_full_payment(deal, user):
+    """
+    Отмечает в журнале сделки момент, когда график оплачен полностью.
+
+    Статус сделки при этом не меняется: успешное закрытие по-прежнему
+    требует подписей обеих сторон. Но факт полной оплаты раньше нигде
+    не фиксировался, и понять его можно было только вручную сверив график.
+    """
+    from apps.deals.models import Deal, DealLog
+
+    if not deal or deal.status != Deal.DealStatus.IN_PROGRESS:
+        return
+    if deal.payments.exclude(status=Payment.PaymentStatus.PAID).exists():
+        return
+    already_logged = DealLog.objects.filter(
+        deal=deal, action__startswith='График платежей оплачен полностью'
+    ).exists()
+    if already_logged:
+        return
+    DealLog.objects.create(
+        deal=deal,
+        user=user,
+        action=(
+            'График платежей оплачен полностью. '
+            'Для закрытия сделки осталось загрузить подписи сторон.'
+        )
+    )
+
+
+def release_property_if_settled(deal, user):
+    """
+    Освобождает объект расторгнутой сделки, когда возвращён последний платёж.
+
+    До этого момента объект намеренно остаётся занятым: продавать квартиру,
+    по которой ещё не рассчитались с прежним клиентом, нельзя.
+
+    Это тот самый отказ по договору, после которого объект должен выйти
+    в продажу **по новой цене**. Поэтому освобождение идёт через общую
+    функцию занятости: она переносит ожидающую цену и активирует
+    следующую бронь из очереди. Дописывать перенос цены здесь отдельно
+    нельзя — именно так и теряется повышение прайса.
+    """
+    from apps.deals.booking import resettle_property
+    from apps.deals.models import Deal, DealLog
+    from apps.realty.models import Property
+
+    if not deal or deal.status != Deal.DealStatus.TERMINATED:
+        return
+    if deal.payments.filter(status=Payment.PaymentStatus.TO_BE_RETURNED).exists():
+        return
+
+    property_obj = Property.objects.select_for_update().select_related(
+        'building__project'
+    ).get(pk=deal.property_id)
+    following = resettle_property(
+        property_obj, actor=user,
+        reason=f"все платежи по расторгнутой сделке №{deal.id} возвращены",
+    )
+    action = "Все платежи возвращены — объект освобождён и снова доступен для продажи."
+    if following is not None:
+        action = (f"Все платежи возвращены — объект перешёл к следующей брони "
+                  f"в очереди (№{following.id}).")
+    DealLog.objects.create(deal=deal, user=user, action=action)

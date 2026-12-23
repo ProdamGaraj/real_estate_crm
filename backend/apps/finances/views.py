@@ -3,21 +3,24 @@
 from django_filters.rest_framework import DjangoFilterBackend
 from rest_framework import filters as drf_filters
 from rest_framework import generics, permissions, status
-from rest_framework.exceptions import PermissionDenied
+from rest_framework.exceptions import PermissionDenied, ValidationError
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 from decimal import Decimal, InvalidOperation
 from .models import PaymentLog
-from .models import Payment, PaymentType, BeneficiaryAccount
+from .models import Organization, Payment, PaymentType, BeneficiaryAccount
 from apps.common import excel_ready, format_field_change
 from apps.deals.models import Deal, DealLog
 from apps.realty.models import Property
 from .serializers import (PaymentSerializer, PaymentRowSerializer, PaymentTypeSerializer,
-                          BeneficiaryAccountSerializer, PaymentDetailSerializer)
+                          BeneficiaryAccountSerializer, OrganizationSerializer, PaymentDetailSerializer)
+from .receipts import apply_receipts
 from .services import (
     exclude_dead_deals,
+    log_full_payment,
     refresh_overdue_payments_throttled,
+    release_property_if_settled,
     resolve_unpaid_status,
 )
 from django.db import transaction
@@ -369,53 +372,21 @@ class PaymentMarkAsReturnedView(APIView):
         if payment.status == Payment.PaymentStatus.TO_BE_RETURNED:
             with transaction.atomic():
                 payment.status = Payment.PaymentStatus.RETURNED
+                # Возврат отмечен вручную — например, часть суммы удержана по
+                # договору. Дальше поступления эту сделку не пересчитывают
+                payment.receipt = None
                 payment.save()
                 PaymentLog.objects.create(
                     payment=payment,
                     user=request.user,
                     action="Платеж отмечен как возвращенный."
                 )
-                self._release_property_if_settled(payment, request.user)
+                release_property_if_settled(payment.deal, request.user)
             return Response(PaymentSerializer(payment).data, status=status.HTTP_200_OK)
         return Response(
             {"error": "Платеж не может быть отмечен как возвращенный."},
             status=status.HTTP_400_BAD_REQUEST
         )
-
-    @staticmethod
-    def _release_property_if_settled(payment, user):
-        """
-        Освобождает объект расторгнутой сделки, когда возвращён последний платёж.
-
-        До этого момента объект намеренно остаётся занятым: продавать квартиру,
-        по которой ещё не рассчитались с прежним клиентом, нельзя.
-
-        Это тот самый отказ по договору, после которого объект должен выйти
-        в продажу **по новой цене**. Поэтому освобождение идёт через общую
-        функцию занятости: она переносит ожидающую цену и активирует
-        следующую бронь из очереди. Дописывать перенос цены здесь отдельно
-        нельзя — именно так и теряется повышение прайса.
-        """
-        from apps.deals.booking import resettle_property
-
-        deal = payment.deal
-        if not deal or deal.status != Deal.DealStatus.TERMINATED:
-            return
-        if deal.payments.filter(status=Payment.PaymentStatus.TO_BE_RETURNED).exists():
-            return
-
-        property_obj = Property.objects.select_for_update().select_related(
-            'building__project'
-        ).get(pk=deal.property_id)
-        following = resettle_property(
-            property_obj, actor=user,
-            reason=f"все платежи по расторгнутой сделке №{deal.id} возвращены",
-        )
-        action = "Все платежи возвращены — объект освобождён и снова доступен для продажи."
-        if following is not None:
-            action = (f"Все платежи возвращены — объект перешёл к следующей брони "
-                      f"в очереди (№{following.id}).")
-        DealLog.objects.create(deal=deal, user=user, action=action)
 
 
 class PaymentTypeListView(CompanyScopedReferenceMixin, generics.ListCreateAPIView):
@@ -737,6 +708,11 @@ class DealPaymentScheduleCreateView(APIView):
                 action += f" Причина правки: {reason}"
             DealLog.objects.create(deal=deal, user=request.user, action=action)
 
+            # Новые сроки меняют и то, какие строки закрыты поступлениями из 1С
+            if apply_receipts(deal, user=request.user).changed:
+                resulting_payments = PaymentSerializer(
+                    deal.payments.order_by('due_date', 'id'), many=True).data
+
         return Response(resulting_payments, status=status.HTTP_201_CREATED)
 
 
@@ -786,6 +762,45 @@ class BeneficiaryAccountDetailView(ProtectedReferenceDeleteMixin, generics.Retri
             serializer.save(company=company_for_new_record(self.request))
         else:
             serializer.save()
+
+
+class OrganizationMixin:
+    """Юрлица компании. Права — как у счетов получателей: справочник ведут те же люди."""
+    serializer_class = OrganizationSerializer
+    permission_classes = [IsAuthenticated, BeneficiaryAccountPermission]
+
+    def get_queryset(self):
+        queryset = Organization.objects.select_related('company')
+        if is_admin(self.request.user):
+            return queryset
+        profile = getattr(self.request.user, 'profile', None)
+        return queryset.filter(company_id=getattr(profile, 'company_id', None))
+
+    @staticmethod
+    def _ensure_unique(company, inn, pk=None):
+        if Organization.objects.filter(company=company, inn=inn).exclude(pk=pk).exists():
+            raise ValidationError({'inn': 'Организация с таким ИНН уже есть.'})
+
+
+class OrganizationListView(OrganizationMixin, generics.ListCreateAPIView):
+    pagination_class = None
+
+    def perform_create(self, serializer):
+        company = company_for_new_record(self.request)
+        if company is None:
+            raise ValidationError({'company': 'Укажите компанию.'})
+        self._ensure_unique(company, serializer.validated_data['inn'])
+        serializer.save(company=company)
+
+
+class OrganizationDetailView(OrganizationMixin, ProtectedReferenceDeleteMixin,
+                             generics.RetrieveUpdateDestroyAPIView):
+    protected_message = 'От этой организации есть договоры, поэтому удалить её нельзя.'
+
+    def perform_update(self, serializer):
+        current = serializer.instance
+        self._ensure_unique(current.company, serializer.validated_data.get('inn', current.inn), current.pk)
+        serializer.save()
 
 
 class PaymentDetailView(generics.RetrieveUpdateAPIView):
@@ -852,36 +867,11 @@ class PaymentDetailView(generics.RetrieveUpdateAPIView):
                 action=action
             )
         if actions:
-            self._log_full_payment(instance, self.request.user)
+            log_full_payment(instance.deal, self.request.user)
         if bool(instance.payment_date) != was_paid and instance.deal_id:
             # Первая оплата по договору — заявка «Успешная», снятая — снова «Купил»
             from apps.crm.funnel import on_deal_changed
             on_deal_changed(instance.deal, user=self.request.user)
-
-    @staticmethod
-    def _log_full_payment(payment, user):
-        """
-        Отмечает в журнале сделки момент, когда график оплачен полностью.
-
-        Статус сделки при этом не меняется: успешное закрытие по-прежнему
-        требует подписей обеих сторон. Но факт полной оплаты раньше нигде
-        не фиксировался, и понять его можно было только вручную сверив график.
-        """
-        deal = payment.deal
-        if not deal or deal.status != Deal.DealStatus.IN_PROGRESS:
-            return
-        if deal.payments.exclude(status=Payment.PaymentStatus.PAID).exists():
-            return
-        already_logged = DealLog.objects.filter(
-            deal=deal, action__startswith='График платежей оплачен полностью'
-        ).exists()
-        if already_logged:
-            return
-        DealLog.objects.create(
-            deal=deal,
-            user=user,
-            action=(
-                'График платежей оплачен полностью. '
-                'Для закрытия сделки осталось загрузить подписи сторон.'
-            )
-        )
+            # Сняли ручную отметку — теперь поступления из 1С можно разложить
+            if was_paid:
+                apply_receipts(instance.deal, self.request.user)

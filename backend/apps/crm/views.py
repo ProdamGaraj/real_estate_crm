@@ -30,7 +30,7 @@ from apps.deals.contracting import contracted_deals
 from apps.deals.models import Deal
 from apps.finances.models import Payment
 from apps.finances.services import (
-    exclude_booking_fees, exclude_dead_deals, refresh_overdue_payments_throttled,
+    RECEIVED, exclude_booking_fees, exclude_dead_deals, refresh_overdue_payments_throttled,
 )
 import pandas as pd
 from django.http import HttpResponse
@@ -353,7 +353,7 @@ class DashboardAnalyticsView(APIView):
         # таких платежей нет (там выборка идёт по сделке). Иначе дашборд и
         # отчёт за один и тот же месяц расходились бы
         paid_this_month = payments_qs.filter(
-            status=Payment.PaymentStatus.PAID,
+            RECEIVED,
             payment_date__range=[start_of_month, end_of_month],
         )
         monthly_receipts = to_base.total(

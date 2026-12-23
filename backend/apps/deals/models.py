@@ -161,6 +161,15 @@ class Deal(models.Model):
         verbose_name="Номер договора"
     )
     contract_date = models.DateField(null=True, blank=True, verbose_name="Дата договора")
+    # Юрлицо-продавец. Договор могли перевести на другое трёхсторонним
+    # соглашением — тогда заполнены и прежние данные: по ним 1С находит у себя
+    # старый договор, где лежат первые оплаты
+    organization = models.ForeignKey('finances.Organization', on_delete=models.PROTECT, null=True, blank=True,
+                                     related_name='deals', verbose_name="Организация")
+    previous_organization = models.ForeignKey('finances.Organization', on_delete=models.PROTECT, null=True,
+                                              blank=True, related_name='+', verbose_name="Прежняя организация")
+    previous_contract_number = models.CharField(max_length=100, blank=True, verbose_name="Номер прежнего договора")
+    organization_changed_on = models.DateField(null=True, blank=True, verbose_name="Дата перевода договора")
     signed_document_scan = models.FileField(
         upload_to='deals/signed_documents/',
         null=True,
@@ -211,6 +220,15 @@ class Deal(models.Model):
 
     def __str__(self):
         return f"Сделка №{self.id} по объекту {self.property}"
+
+    def save(self, *args, **kwargs):
+        # Сделку создают из брони, напрямую и импортом: организация по
+        # умолчанию нужна во всех случаях
+        if self._state.adding and self.organization_id is None and self.company_id:
+            from apps.finances.models import Organization
+
+            self.organization = Organization.objects.filter(company_id=self.company_id, is_default=True).first()
+        super().save(*args, **kwargs)
 
     @computed
     def contract_price_per_sqm(self):

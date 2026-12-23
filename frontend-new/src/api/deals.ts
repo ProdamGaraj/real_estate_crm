@@ -78,6 +78,15 @@ export interface Deal {
   can_edit?: boolean | null;
   /** Отменить или расторгнуть договор — отдельное право */
   can_cancel?: boolean | null;
+  organization: number | null;
+  organization_name: string | null;
+  /** Заполнены все четыре, если договор перевели с другой организации */
+  previous_organization: number | null;
+  previous_organization_name: string | null;
+  previous_contract_number: string;
+  organization_changed_on: string | null;
+  /** Оплаты по сделке ведёт 1С — принять их в CRM нельзя */
+  payments_locked?: boolean;
   /**
    * Незаполненные паспортные данные клиента (коды полей). Без них сделку
    * не оформить и не закрыть
@@ -249,7 +258,11 @@ export const getDealById = async (id: number): Promise<Deal> => {
  * поэтому снять их через него нельзя.
  */
 export const updateDealTerms = async (
-  { id, terms }: { id: number; terms: { payment_plan?: number | null; applied_discounts_ids?: number[]; contract_price?: number | null } }
+  { id, terms }: { id: number; terms: {
+    payment_plan?: number | null; applied_discounts_ids?: number[]; contract_price?: number | null;
+    organization?: number | null; previous_organization?: number | null;
+    previous_contract_number?: string; organization_changed_on?: string | null;
+  } }
 ): Promise<Deal> => {
   return (await apiClient.patch(`/deals/${id}/`, terms)).data;
 };

@@ -1,5 +1,6 @@
 from rest_framework.views import APIView
 from apps.finances.currency import Converter, company_base_currency, user_company
+from apps.finances.services import RECEIVED
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework import status
@@ -144,8 +145,7 @@ class PlanFactReportView(APIView):
                                         start_date, end_date)
             # Фильтруем сделки по разрешениям
             deals_qs = get_filtered_queryset(request.user, deals_qs, 'DEAL', max_scope=report_scope)
-            payments_qs = Payment.objects.filter(payment_date__range=[start_date, end_date],
-                                                 status=Payment.PaymentStatus.PAID,
+            payments_qs = Payment.objects.filter(RECEIVED, payment_date__range=[start_date, end_date],
                                                  deal__property__building__project=project)
             # Фильтруем платежи по разрешениям
             payments_qs = get_filtered_queryset(request.user, payments_qs, 'PAYMENT', max_scope=report_scope)
@@ -325,8 +325,7 @@ class EmployeePlanFactReportView(APIView):
             deals_qs = contracted_deals(Deal.objects.filter(created_by=emp), start_date, end_date)
             # Фильтруем сделки по разрешениям
             deals_qs = get_filtered_queryset(request.user, deals_qs, 'DEAL', max_scope=report_scope)
-            payments_qs = Payment.objects.filter(payment_date__range=[start_date, end_date],
-                                                 status=Payment.PaymentStatus.PAID, responsible_employee=emp)
+            payments_qs = Payment.objects.filter(RECEIVED, payment_date__range=[start_date, end_date], responsible_employee=emp)
             # Фильтруем платежи по разрешениям
             payments_qs = get_filtered_queryset(request.user, payments_qs, 'PAYMENT', max_scope=report_scope)
 
