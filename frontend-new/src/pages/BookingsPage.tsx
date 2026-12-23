@@ -186,6 +186,12 @@ export default function BookingsPage() {
       { key: 'created_at_before', label: t('list_filters.created_to'), format: asDate },
       { key: 'ends_after', label: t('list_filters.ends_from'), format: asDate },
       { key: 'ends_before', label: t('list_filters.ends_to'), format: asDate },
+      { key: 'starts_after', label: t('list_filters.starts_from'), format: asDate },
+      { key: 'starts_before', label: t('list_filters.starts_to'), format: asDate },
+      { key: 'duration_min', label: t('list_filters.duration_from') },
+      { key: 'duration_max', label: t('list_filters.duration_to') },
+      { key: 'price_min', label: t('list_filters.price_from') },
+      { key: 'price_max', label: t('list_filters.price_to') },
     ], (key) => setFilters((f) => ({ ...f, [key]: key.endsWith('_id') ? null : '' }))),
   ];
 
@@ -378,6 +384,27 @@ export default function BookingsPage() {
               <LocalizedDateField label={t('list_filters.ends_to')} value={filters.ends_before || null}
                 onChange={(value) => setFilter('ends_before', value ?? '')} />
             </Grid>
+            <Grid size={{ xs: 12, sm: 6, md: 3 }}>
+              <LocalizedDateField label={t('list_filters.starts_from')} value={filters.starts_after || null}
+                onChange={(value) => setFilter('starts_after', value ?? '')} />
+            </Grid>
+            <Grid size={{ xs: 12, sm: 6, md: 3 }}>
+              <LocalizedDateField label={t('list_filters.starts_to')} value={filters.starts_before || null}
+                onChange={(value) => setFilter('starts_before', value ?? '')} />
+            </Grid>
+            {([
+              ['duration_min', 'list_filters.duration_from'], ['duration_max', 'list_filters.duration_to'],
+              ['price_min', 'list_filters.price_from'], ['price_max', 'list_filters.price_to'],
+            ] as const).map(([key, label]) => (
+              <Grid key={key} size={{ xs: 12, sm: 6, md: 3 }}>
+                <TextField
+                  fullWidth size="small" type="number" label={t(label)}
+                  value={filters[key] ?? ''}
+                  onChange={(event) => setFilter(key, event.target.value)}
+                  slotProps={{ htmlInput: { min: 0 } }}
+                />
+              </Grid>
+            ))}
           </Grid>
       </FilterBar>
 

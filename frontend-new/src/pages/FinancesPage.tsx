@@ -12,7 +12,7 @@ import LocalizedDataGrid from '../components/common/LocalizedDataGrid';
 import { useQuery, keepPreviousData } from '@tanstack/react-query';
 import { Link as RouterLink, useLocation } from 'react-router-dom';
 import { useForm, Controller } from 'react-hook-form';
-import { getPayments, PAYMENT_METHODS, type Payment, type PaymentListRow, type PaymentFilters } from '../api/finances';
+import { getPayments, getPaymentTypes, PAYMENT_METHODS, type Payment, type PaymentListRow, type PaymentFilters } from '../api/finances';
 import FinanceSummary from '../components/finances/FinanceSummary';
 import PaymentTotalsBar from '../components/finances/PaymentTotalsBar';
 import { LocalizedDateField } from '../components/common/LocalizedDateField';
@@ -161,6 +161,8 @@ export default function FinancesPage() {
     const { data: projects } = useQuery({ queryKey: ['projects'], queryFn: () => getProjects() });
     // Кружки ответственных — из самих платежей, которые видит сотрудник
     const people = usePeopleOptions('/finances/payments/');
+    // Столбец «Тип платежа» — свой отбор, как у каждого столбца таблицы
+    const { data: paymentTypes } = useQuery({ queryKey: ['paymentTypes'], queryFn: getPaymentTypes });
 
     const columns = getColumns(t, i18n.language);
     const [filters, setFilters] = useState<PaymentFilters>(location.state?.filters || {});
@@ -248,6 +250,7 @@ export default function FinancesPage() {
         { key: 'project', label: t('finance_tabs.project'), format: byId(projects, (row) => row.name) },
         { key: 'manager', label: t('people.responsible'), format: (value) => peopleNames(people, value) },
         { key: 'method', label: t('pages.payments.method'), format: (value) => t(`statuses.payment_method.${value}`) },
+        { key: 'payment_type', label: t('table.payment_type'), format: byId(paymentTypes, (row) => row.name) },
         { key: 'status', label: t('forms.status'), format: statusName },
         { key: 'deal_id', label: t('pages.finances.deal_id_filter') },
         { key: 'amount_min', label: t('filters_ext.amount_from') },
@@ -311,7 +314,7 @@ export default function FinancesPage() {
                         chips={filterChips.filter((chip) => chip.key !== 'manager')}
                         people={<PeopleFilter label={t('people.responsible')} options={people} value={splitPeople(watch('manager'))}
                             onChange={(keys) => setValue('manager', (joinPeople(keys) ?? '') as never)} storageKey="payments" />}
-                        onReset={() => reset({ search: '', project: '', manager: watch('manager') ?? '', method: '', amount_min: '', amount_max: '',
+                        onReset={() => reset({ search: '', project: '', manager: watch('manager') ?? '', method: '', amount_min: '', amount_max: '', payment_type: '',
                             deal_id: null, status: '', due_date_after: '', due_date_before: '', payment_date_after: '', payment_date_before: '' })}
                         resultCount={rowCount}
                         title={t('pages.finances.filters_title')}
@@ -328,6 +331,17 @@ export default function FinancesPage() {
                                         <Select {...field} value={field.value ?? ''} label={t('finance_tabs.project')}>
                                             <MenuItem value=""><em>{t('common.all')}</em></MenuItem>
                                             {(projects ?? []).map((project) => <MenuItem key={project.id} value={project.id}>{project.name}</MenuItem>)}
+                                        </Select>
+                                    </FormControl>
+                                )} />
+                            </Grid>
+                            <Grid size={{ xs: 12, sm: 6, md: 3 }}>
+                                <Controller name="payment_type" control={control} render={({ field }) => (
+                                    <FormControl fullWidth size="small">
+                                        <InputLabel>{t('table.payment_type')}</InputLabel>
+                                        <Select {...field} value={field.value ?? ''} label={t('table.payment_type')}>
+                                            <MenuItem value=""><em>{t('common.all')}</em></MenuItem>
+                                            {(paymentTypes ?? []).map((type) => <MenuItem key={type.id} value={type.id}>{type.name}</MenuItem>)}
                                         </Select>
                                     </FormControl>
                                 )} />

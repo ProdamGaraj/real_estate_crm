@@ -37,7 +37,12 @@ class PropertyFilter(filters.FilterSet):
     status = filters.ChoiceFilter(choices=Property.PropertyStatus.choices)
     unit_number = filters.CharFilter(field_name='unit_number', lookup_expr='icontains')
     floor = filters.NumberFilter(field_name='floor')
+    # Столбцы «Площадь» и «Цена» таблицы дома
+    area_min = filters.NumberFilter(field_name='area', lookup_expr='gte')
+    area_max = filters.NumberFilter(field_name='area', lookup_expr='lte')
+    price_min = filters.NumberFilter(field_name='price', lookup_expr='gte')
+    price_max = filters.NumberFilter(field_name='price', lookup_expr='lte')
 
     class Meta:
         model = Property
-        fields = ['property_type', 'status', 'unit_number', 'floor']
+        fields = ['property_type', 'status', 'unit_number', 'floor', 'area_min', 'area_max', 'price_min', 'price_max']

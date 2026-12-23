@@ -82,6 +82,9 @@ export interface CallFilters {
   has_recording?: boolean | '';
   has_result?: boolean | '';
   min_talk?: number | '';
+  max_talk?: number | '';
+  /** Имя клиента, «содержит» — столбец «Клиент» */
+  client_name?: string;
   ordering?: string;
 }
 

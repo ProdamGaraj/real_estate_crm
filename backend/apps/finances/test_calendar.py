@@ -246,6 +246,80 @@ class PaymentCalendarTests(TestCase):
         response = self.api.get(DEBTS_URL, {'ordering': 'amount; drop'})
         self.assertEqual(response.status_code, 400)
 
+    def _two_debtors(self):
+        """Д-0458: два платежа, 41 день, 19,8 млн. Д-0391: другой клиент, дом и менеджер, 7 дней, 8,75 млн."""
+        self.payment('10000000', Payment.PaymentStatus.OVERDUE, self.today - timedelta(days=41))
+        self.payment('9800000', Payment.PaymentStatus.OVERDUE, self.today - timedelta(days=11))
+        other_client = Client.objects.create(full_name='Юсупова Мадина', company=self.company)
+        ClientPhoneNumber.objects.create(client=other_client, phone_number='+998935557788', is_primary=True)
+        other = self.make_deal(contract_number='Д-0391', building=self.other_building)
+        other.client = other_client
+        other.save(update_fields=['client'])
+        payment = self.payment('8750000', Payment.PaymentStatus.OVERDUE, self.today - timedelta(days=7),
+                               deal=other, responsible=self.other_manager)
+        Payment.objects.filter(pk=payment.pk).update(client=other_client)
+        return other
+
+    def test_debts_filter_by_every_column(self):
+        """У каждого столбца задолженности свой отбор — и на экране, и в файле."""
+        other = self._two_debtors()
+        other_unit = other.property.unit_number
+        cases = {
+            'contract': ({'contract': '0391'}, ['Д-0391']),
+            # Регистр кириллицы SQLite в тестах не сравнивает, PostgreSQL на проде — сравнивает
+            'client': ({'client': 'Мадина'}, ['Д-0391']),
+            # Номер в любом написании: без кода страны и с пробелами
+            'phone': ({'phone': '93 555 77 88'}, ['Д-0391']),
+            'project': ({'project': self.other_project.pk}, ['Д-0391']),
+            'building': ({'building': self.building.pk}, ['Д-0458']),
+            'unit': ({'unit': other_unit}, ['Д-0391']),
+            'debt_min': ({'debt_min': '10 000 000'}, ['Д-0458']),
+            'debt_max': ({'debt_max': '9000000'}, ['Д-0391']),
+            'days_min': ({'days_min': 30}, ['Д-0458']),
+            'days_max': ({'days_max': 10}, ['Д-0391']),
+            'since_after': ({'since_after': (self.today - timedelta(days=8)).isoformat()}, ['Д-0391']),
+            'since_before': ({'since_before': (self.today - timedelta(days=40)).isoformat()}, ['Д-0458']),
+            'count_min': ({'count_min': 2}, ['Д-0458']),
+            'count_max': ({'count_max': 1}, ['Д-0391']),
+            'manager': ({'manager': self.other_manager.pk}, ['Д-0391']),
+            'managers': ({'manager': f'{self.other_manager.pk},{self.user.pk}', 'ordering': 'client'},
+                         ['Д-0458', 'Д-0391']),
+        }
+        for name, (params, expected) in cases.items():
+            with self.subTest(name):
+                data = self.get(DEBTS_URL, **params)
+                self.assertEqual([row['deal']['contract_number'] for row in data['results']], expected)
+                self.assertEqual(data['count'], len(expected))
+
+    def test_debts_total_follows_filters(self):
+        self._two_debtors()
+        data = self.get(DEBTS_URL, days_max=10)
+        self.assertEqual(Decimal(str(data['total'])), Decimal('8750000'))
+
+    def test_debts_reject_bad_filter_values(self):
+        for params in ({'debt_min': 'много'}, {'days_max': 'x'}, {'since_after': '23.12.2026'}):
+            with self.subTest(params):
+                self.assertEqual(self.api.get(DEBTS_URL, params).status_code, 400)
+
+    def test_debts_export_offers_columns_and_keeps_filters(self):
+        import openpyxl
+
+        self._two_debtors()
+        options = self.get(DEBTS_URL, export='columns', lang='ru')
+        keys = [column['key'] for column in options['columns']]
+        self.assertEqual(keys[:4], ['contract', 'client', 'phone', 'property'])
+        self.assertIn('days_overdue', keys)
+        self.assertIn('responsible', keys)
+
+        response = self.api.get(DEBTS_URL, {'export': 'excel', 'columns': 'contract,debt_in_base,days_overdue',
+                                            'days_min': 30, 'lang': 'ru'})
+        self.assertEqual(response.status_code, 200)
+        sheet = openpyxl.load_workbook(io.BytesIO(response.content)).active
+        rows = list(sheet.iter_rows(values_only=True))
+        self.assertEqual(rows[0], ('Договор', 'Долг в валюте компании', 'Дней просрочки'))
+        # В файле ровно то, что на экране с этим отбором
+        self.assertEqual(rows[1:], [('Д-0458', 19800000, 41)])
+
 
 @override_settings(CACHES={'default': {'BACKEND': 'django.core.cache.backends.locmem.LocMemCache'}})
 class PaymentCalendarAccessTests(TestCase):
@@ -271,3 +345,17 @@ class PaymentCalendarAccessTests(TestCase):
         api.force_authenticate(user)
         for url in (CALENDAR_URL, DAY_URL, DEBTS_URL):
             self.assertEqual(api.get(url).status_code, 403, url)
+
+    def test_debts_export_needs_the_export_right(self):
+        """Видеть долги на экране и выгрузить их файлом — разные права, как у списка платежей."""
+        view_only = Permission.objects.filter(resource='PAYMENT', action='VIEW')
+        api = APIClient()
+        api.force_authenticate(self._employee('cal_view_only', view_only))
+        self.assertEqual(api.get(DEBTS_URL).status_code, 200)
+        for mode in ('columns', 'excel'):
+            self.assertEqual(api.get(DEBTS_URL, {'export': mode}).status_code, 403, mode)
+
+        exporter = self._employee('cal_exporter', Permission.objects.filter(
+            resource='PAYMENT', action__in=('VIEW', 'EXPORT')))
+        api.force_authenticate(exporter)
+        self.assertEqual(api.get(DEBTS_URL, {'export': 'columns'}).status_code, 200)

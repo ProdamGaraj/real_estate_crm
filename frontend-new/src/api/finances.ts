@@ -484,8 +484,29 @@ export interface DebtList {
     as_of: string;
 }
 
-export interface DebtFilters extends FinanceScopeFilters {
+/** Отбор задолженности: по фильтру на каждый столбец таблицы */
+export interface DebtFilters {
+    /** Клиент, телефон или договор — быстрый поиск */
     search?: string;
+    contract?: string;
+    client?: string;
+    phone?: string;
+    project?: number | '';
+    building?: number | '';
+    /** Номер объекта, «содержит» */
+    unit?: string;
+    /** Долг в валюте компании, от и до */
+    debt_min?: string;
+    debt_max?: string;
+    days_min?: string;
+    days_max?: string;
+    /** Самый ранний просроченный срок, ГГГГ-ММ-ДД */
+    since_after?: string;
+    since_before?: string;
+    count_min?: string;
+    count_max?: string;
+    /** Ответственные: id через запятую */
+    manager?: string;
     /** debt, days, client, oldest_due_date; «-» — по убыванию */
     ordering?: string;
 }
@@ -493,14 +514,6 @@ export interface DebtFilters extends FinanceScopeFilters {
 export const getDebts = async (filters: DebtFilters): Promise<DebtList> => {
     const response = await apiClient.get('/finances/debts/', { params: cleanParams(filters) });
     return response.data;
-};
-
-export const downloadDebts = async (filters: DebtFilters) => {
-    const response = await apiClient.get('/finances/debts/', {
-        params: { ...cleanParams(filters), export: 'excel' },
-        responseType: 'blob',
-    });
-    saveBlob(response.data, `debts_${new Date().toISOString().slice(0, 10)}.xlsx`);
 };
 
 export const markPaymentAsReturned = async (id: number): Promise<Payment> => {

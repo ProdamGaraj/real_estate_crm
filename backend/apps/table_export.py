@@ -130,7 +130,9 @@ class TableExport:
         columns, summaries = self.pick(request)
         if self.prepare:
             queryset = self.prepare(queryset)
-        total = queryset.count()
+        # Список строк, уже собранных видом (задолженность сводит платежи
+        # по договорам в Python), выгружается так же, как queryset
+        total = len(queryset) if isinstance(queryset, (list, tuple)) else queryset.count()
         objects = list(queryset[:MAX_ROWS])
         context = {'lang': lang, 'user': getattr(request, 'user', None),
                    **(self.context(objects, lang) if self.context else {})}

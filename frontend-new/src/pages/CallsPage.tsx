@@ -78,7 +78,9 @@ export default function CallsPage() {
     { key: 'result', label: t('calls.col_result'), format: byId(results, (row) => row.name) },
     { key: 'date_from', label: t('calls.filter_date_from'), format: asDate },
     { key: 'date_to', label: t('calls.filter_date_to'), format: asDate },
+    { key: 'client_name', label: t('calls.col_client') },
     { key: 'min_talk', label: t('calls_ext.min_talk') },
+    { key: 'max_talk', label: t('calls_ext.max_talk') },
     { key: 'has_recording', label: t('calls.col_recording'),
       format: (value) => (String(value) === 'true' ? t('calls.recording_yes') : t('calls.recording_no')) },
     { key: 'has_result', label: t('calls.filter_has_result'),
@@ -227,7 +229,7 @@ export default function CallsPage() {
           chips={filterChips.filter((chip) => chip.key !== 'user')}
           people={<PeopleFilter label={t('people.employees')} options={people} value={splitPeople(watch('user'))}
               onChange={(keys) => setValue('user', (joinPeople(keys) ?? '') as never)} storageKey="calls" />}
-          onReset={() => reset({ phone: '', user: watch('user') ?? '', direction: '', status: '', source: '', result: '', date_from: '', date_to: '', min_talk: '', has_recording: '', has_result: '' })}
+          onReset={() => reset({ phone: '', user: watch('user') ?? '', direction: '', status: '', source: '', result: '', date_from: '', date_to: '', min_talk: '', max_talk: '', client_name: '', has_recording: '', has_result: '' })}
           resultCount={data?.length}
           title={t('calls_ext.filters_title')}
           actions={<ExportButton resource="CALL" endpoint="/calls/" filters={filters} storageKey="calls"
@@ -332,6 +334,25 @@ export default function CallsPage() {
                 render={({ field }) => (
                   <TextField {...field} value={field.value ?? ''} size="small" fullWidth type="number"
                     label={t('calls_ext.min_talk')} helperText={t('calls_ext.min_talk_hint')} />
+                )}
+              />
+            </Grid>
+            <Grid size={{ xs: 12, sm: 6, md: 3 }}>
+              <Controller
+                name="max_talk"
+                control={control}
+                render={({ field }) => (
+                  <TextField {...field} value={field.value ?? ''} size="small" fullWidth type="number"
+                    label={t('calls_ext.max_talk')} />
+                )}
+              />
+            </Grid>
+            <Grid size={{ xs: 12, sm: 6, md: 3 }}>
+              <Controller
+                name="client_name"
+                control={control}
+                render={({ field }) => (
+                  <TextField {...field} value={field.value ?? ''} size="small" fullWidth label={t('calls.col_client')} />
                 )}
               />
             </Grid>

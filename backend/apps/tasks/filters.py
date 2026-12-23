@@ -25,7 +25,8 @@ class TaskFilter(django_filters.FilterSet):
     )
     
     # Фильтрация по создателю
-    creator = django_filters.NumberFilter(field_name='creator__id')
+    # Один или несколько через запятую — столбец «Постановщик»
+    creator = NumberInFilter(field_name='creator_id')
     creator_username = django_filters.CharFilter(
         field_name='creator__username',
         lookup_expr='icontains'
@@ -58,6 +59,12 @@ class TaskFilter(django_filters.FilterSet):
         label='Создано по'
     )
     
+    # Столбец «Создана» — по дню, а не по моменту: «по 23.12» включает весь
+    # день (DateTimeFilter с одной датой обрезал бы его на полуночи)
+    created_at_after = django_filters.DateFilter(field_name='created_at', lookup_expr='date__gte')
+    created_at_before = django_filters.DateFilter(field_name='created_at', lookup_expr='date__lte')
+    # Столбец «Связано с»: клиент, договор или объект связанной записи
+    link = django_filters.CharFilter(method='filter_link')
     # Фильтрация по дедлайну
     deadline_from = django_filters.DateTimeFilter(
         field_name='deadline',
@@ -136,6 +143,17 @@ class TaskFilter(django_filters.FilterSet):
             models.Q(description__icontains=value)
         )
     
+    def filter_link(self, queryset, name, value):
+        """Связанная запись: имя клиента (своего, заявки, сделки, брони, встречи) или номер договора."""
+        value = value.strip()
+        if not value:
+            return queryset
+        condition = models.Q(deal__contract_number__icontains=value)
+        for prefix in ('client', 'application__client', 'deal__client', 'booking__client',
+                       'meeting__client', 'payment__client'):
+            condition |= models.Q(**{f'{prefix}__full_name__icontains': value})
+        return queryset.filter(condition)
+
     def filter_overdue(self, queryset, name, value):
         """Фильтр просроченных задач"""
         from django.utils import timezone

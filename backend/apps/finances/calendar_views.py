@@ -31,17 +31,20 @@ import pandas as pd
 from django.db.models import OuterRef, Q, Subquery
 from django.http import HttpResponse
 from django.utils import timezone
-from rest_framework.exceptions import ValidationError
+from rest_framework.exceptions import PermissionDenied, ValidationError
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from apps.common import excel_ready
 from apps.crm.models import ClientPhoneNumber
-from permissions.backends import get_filtered_queryset
+from apps.crm.phones import phone_search_variants
+from apps.table_export import pick_lang
+from permissions.backends import can_user_perform_action, get_filtered_queryset
 from permissions.permissions import PaymentPermission
 
 from .currency import Converter, company_base_currency, money, user_company
+from .exports import DEBT_EXPORT
 from .filters import payment_search_q
 from .models import Payment
 from .services import exclude_dead_deals, refresh_overdue_payments_throttled
@@ -116,10 +119,19 @@ def scoped_payments(request):
             Q(deal__property__building__project_id=project)
             | Q(deal__isnull=True, booking__property__building__project_id=project)
         )
-    manager = _int_param(request, 'manager')
-    if manager is not None:
-        queryset = queryset.filter(responsible_employee_id=manager)
+    # Один сотрудник или несколько через запятую — как отбор по людям в списке платежей
+    managers = _int_list_param(request, 'manager')
+    if managers:
+        queryset = queryset.filter(responsible_employee_id__in=managers)
     return queryset
+
+
+def _int_list_param(request, name):
+    value = request.query_params.get(name) or ''
+    try:
+        return [int(part) for part in value.split(',') if part.strip()]
+    except ValueError:
+        raise ValidationError({name: 'Ожидаются числа через запятую.'}) from None
 
 
 def _converter(request):
@@ -326,31 +338,115 @@ DEBT_ORDERING = {
 }
 
 
+def _decimal_param(request, name):
+    value = (request.query_params.get(name) or '').strip().replace(' ', '').replace(',', '.')
+    if not value:
+        return None
+    try:
+        return Decimal(value)
+    except ArithmeticError:
+        raise ValidationError({name: 'Ожидается число.'}) from None
+
+
+def _phone_q(value):
+    """Клиенты с номером в любом написании: +998 90…, 90…, одни цифры."""
+    condition = Q()
+    for variant in phone_search_variants(value):
+        condition |= Q(phone_number__icontains=variant)
+    return Q(client_id__in=ClientPhoneNumber.objects.filter(condition).values('client_id'))
+
+
+# Отборы по столбцам, которые считаются только после сведения платежей
+# в договор: сумма долга, дни, самый ранний срок, число платежей.
+# Параметр → (поле строки, как разобрать значение, сравнение)
+DEBT_GROUP_FILTERS = {
+    'debt_min': ('debt_in_base', _decimal_param, 'gte'),
+    'debt_max': ('debt_in_base', _decimal_param, 'lte'),
+    'days_min': ('days_overdue', _int_param, 'gte'),
+    'days_max': ('days_overdue', _int_param, 'lte'),
+    'since_after': ('oldest_due_date', None, 'gte'),
+    'since_before': ('oldest_due_date', None, 'lte'),
+    'count_min': ('count', _int_param, 'gte'),
+    'count_max': ('count', _int_param, 'lte'),
+}
+
+
+def _debt_group_filters(request):
+    checks = []
+    for name, (field, parse, op) in DEBT_GROUP_FILTERS.items():
+        if parse is None:
+            raw = request.query_params.get(name)
+            value = _parse_date(raw, name) if raw else None
+        else:
+            value = parse(request, name)
+        if value is not None:
+            checks.append((field, op, value))
+    return checks
+
+
 class DebtListView(APIView):
     """
-    GET /api/finances/debts/?project=&manager=&search=&ordering=&export=excel
+    GET /api/finances/debts/?project=&manager=&search=&ordering=&export=…
 
     Должники по договорам: сумма просроченных платежей, их число, самый
     старый срок и сколько дней с него прошло. Взнос по брони без сделки —
     отдельная строка «бронь №…».
 
+    Отбор есть по каждому столбцу таблицы: ``contract``, ``client``,
+    ``phone`` (содержит), ``project``, ``building``, ``unit`` (объект),
+    ``debt_min``/``debt_max`` (в валюте компании), ``days_min``/``days_max``,
+    ``since_after``/``since_before`` (самый ранний срок), ``count_min``/
+    ``count_max``, ``manager`` (ответственный).
+
     ``ordering`` — debt, days, client или oldest_due_date, с «-» для
     убывания; по умолчанию самые давние долги сверху (``-days``).
-    ``export=excel`` — та же таблица файлом (не «format»: этот параметр
-    забирает DRF и отвечает 404).
+    ``export=columns`` / ``export=excel`` — окно выгрузки и файл с выбором
+    столбцов, как у остальных списков (не «format»: этот параметр забирает
+    DRF и отвечает 404).
     """
 
     permission_classes = [IsAuthenticated, PaymentPermission]
 
     def get(self, request):
+        export = request.query_params.get('export')
+        if export in ('columns', 'excel'):
+            # Выгрузка — отдельное право, как у списка платежей: видеть долги
+            # на экране и унести их файлом — не одно и то же
+            if not can_user_perform_action(request.user, 'EXPORT', DEBT_EXPORT.resource):
+                raise PermissionDenied('Нет права выгружать этот список в Excel.')
+            if export == 'columns':
+                return Response(DEBT_EXPORT.describe(pick_lang(request), request.user))
+
         queryset = scoped_payments(request).filter(status=OVERDUE)
         search = (request.query_params.get('search') or '').strip()
         if search:
             queryset = queryset.filter(
                 Q(client__full_name__icontains=search)
                 | Q(deal__contract_number__icontains=search)
-                | Q(client__phone_numbers__phone_number__icontains=search)
-            ).distinct()
+                | _phone_q(search)
+            )
+        contract = (request.query_params.get('contract') or '').strip()
+        if contract:
+            queryset = queryset.filter(deal__contract_number__icontains=contract)
+        client = (request.query_params.get('client') or '').strip()
+        if client:
+            queryset = queryset.filter(client__full_name__icontains=client)
+        phone = (request.query_params.get('phone') or '').strip()
+        if phone:
+            queryset = queryset.filter(_phone_q(phone))
+        building = _int_param(request, 'building')
+        if building is not None:
+            queryset = queryset.filter(
+                Q(deal__property__building_id=building)
+                | Q(deal__isnull=True, booking__property__building_id=building)
+            )
+        unit = (request.query_params.get('unit') or '').strip()
+        if unit:
+            queryset = queryset.filter(
+                Q(deal__property__unit_number__icontains=unit)
+                | Q(deal__isnull=True, booking__property__unit_number__icontains=unit)
+            )
+        group_checks = _debt_group_filters(request)
 
         property_fields = [f'deal__property__{field}' for field in PROPERTY_FIELDS] + \
                           [f'booking__property__{field}' for field in PROPERTY_FIELDS]
@@ -403,6 +499,11 @@ class DebtListView(APIView):
         results = list(groups.values())
         for group in results:
             group['days_overdue'] = (today - group['oldest_due_date']).days
+        for field, op, value in group_checks:
+            if op == 'gte':
+                results = [group for group in results if group[field] >= value]
+            else:
+                results = [group for group in results if group[field] <= value]
 
         ordering = request.query_params.get('ordering') or '-days'
         field = ordering.lstrip('-')
@@ -412,8 +513,8 @@ class DebtListView(APIView):
 
         total = money(sum((group['debt_in_base'] for group in results), Decimal(0)))
 
-        if request.query_params.get('export') == 'excel':
-            return self._excel(results, to_base.target, today)
+        if export == 'excel':
+            return DEBT_EXPORT.response(request, results)
 
         for group in results:
             group['debt'] = str(money(group['debt']))
@@ -427,31 +528,3 @@ class DebtListView(APIView):
             'missing_rates': sorted(to_base.missing),
             'as_of': today.isoformat(),
         })
-
-    @staticmethod
-    def _excel(results, base_currency, today):
-        columns = ['Договор', 'Клиент', 'Телефон', 'Объект', 'Долг', 'Валюта', f'Долг, {base_currency}',
-                   'Просроченных платежей', 'Самый ранний срок', 'Дней просрочки', 'Ответственный']
-        frame = pd.DataFrame([
-            {
-                'Договор': (group['deal']['contract_number'] or f"№{group['deal']['id']}") if group['deal']
-                else f"Бронь №{group['booking_id']}",
-                'Клиент': group['client']['full_name'],
-                'Телефон': group['client']['phone'],
-                'Объект': group['property'],
-                'Долг': money(group['debt']),
-                'Валюта': group['currency'],
-                f'Долг, {base_currency}': money(group['debt_in_base']),
-                'Просроченных платежей': group['count'],
-                'Самый ранний срок': group['oldest_due_date'],
-                'Дней просрочки': group['days_overdue'],
-                'Ответственный': group['responsible'],
-            }
-            for group in results
-        ], columns=columns)
-        response = HttpResponse(
-            content_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
-        )
-        response['Content-Disposition'] = f'attachment; filename=debts_{today.isoformat()}.xlsx'
-        excel_ready(frame).to_excel(response, index=False)
-        return response

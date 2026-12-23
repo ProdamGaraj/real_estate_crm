@@ -37,6 +37,8 @@ class TaskViewSet(PeopleOptionsMixin, ExcelExportMixin, viewsets.ModelViewSet):
     export_table = TASKS_EXPORT
     # ?people=options — кружки исполнителей (apps/people_filter.py)
     people_field = 'assignee'
+    # ?people=options&field=creator — список постановщиков в окне фильтров
+    extra_people_fields = ('creator',)
     queryset = Task.objects.all()
     permission_classes = [IsAuthenticated, TaskPermission]
     filter_backends = [DjangoFilterBackend]

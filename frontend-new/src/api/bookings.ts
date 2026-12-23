@@ -111,6 +111,13 @@ export interface BookingFilters {
   created_at_before?: string;
   ends_after?: string;
   ends_before?: string;
+  /** Столбцы «Даты» (начало), «Срок» и «Цена брони» */
+  starts_after?: string;
+  starts_before?: string;
+  duration_min?: string;
+  duration_max?: string;
+  price_min?: string;
+  price_max?: string;
   /** Клиент (имя или телефон) или номер договора брони */
   search?: string;
   property_type?: string;

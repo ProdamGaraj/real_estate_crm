@@ -16,6 +16,8 @@ from apps.crm.exports import CLIENT, NUMBER, PHONE, TOTAL_COUNT, phones_prefetch
 from apps.labels import PAYMENT_METHOD, PAYMENT_STATUS
 from apps.table_export import Column, Summary, TableExport, count, grouped, tr
 
+from .currency import money
+
 CURRENCY = tr('Валюта', 'Currency', 'Valyuta')
 PROJECT = tr('Проект', 'Project', 'Loyiha')
 MONTH = tr('Месяц', 'Month', 'Oy')
@@ -122,4 +124,50 @@ PAYMENTS_EXPORT = TableExport(
         'deal__property__building__project', 'booking__property__building__project',
     ).prefetch_related(phones_prefetch('client__')),
     context=lambda objects, lang: {'today': timezone.localdate()},
+)
+
+
+# --- Задолженность ------------------------------------------------------------
+# Строка — уже сведённый видом договор (словарь из DebtListView), а не модель:
+# долг складывается из нескольких просроченных платежей в Python
+
+BOOKING_ROW = tr('Бронь №{id}', 'Booking #{id}', 'Bron №{id}')
+
+
+def debt_contract(row, ctx):
+    if row['deal']:
+        return row['deal']['contract_number'] or f"№{row['deal']['id']}"
+    return BOOKING_ROW[ctx['lang']].format(id=row['booking_id'])
+
+
+DEBT_EXPORT = TableExport(
+    name='debts',
+    resource='PAYMENT',
+    columns=[
+        Column('contract', tr('Договор', 'Contract', 'Shartnoma'), debt_contract),
+        Column('client', CLIENT, lambda row, ctx: row['client']['full_name']),
+        Column('phone', PHONE, lambda row, ctx: row['client']['phone']),
+        Column('property', tr('Объект', 'Unit', 'Obyekt'), lambda row, ctx: row['property']),
+        Column('debt', tr('Долг', 'Debt', 'Qarz'), lambda row, ctx: money(row['debt'])),
+        Column('currency', CURRENCY, lambda row, ctx: row['currency']),
+        Column('debt_in_base', tr('Долг в валюте компании', 'Debt in company currency',
+                                  'Kompaniya valyutasidagi qarz'),
+               lambda row, ctx: money(row['debt_in_base'])),
+        Column('days_overdue', tr('Дней просрочки', 'Days overdue', 'Kechikish kunlari'),
+               lambda row, ctx: row['days_overdue']),
+        Column('oldest_due_date', tr('С какого числа', 'Overdue since', 'Qaysi sanadan'),
+               lambda row, ctx: row['oldest_due_date']),
+        Column('count', tr('Просроченных платежей', 'Overdue payments', "Muddati o'tgan to'lovlar"),
+               lambda row, ctx: row['count']),
+        Column('responsible', RESPONSIBLE, lambda row, ctx: row['responsible']),
+    ],
+    summaries=[
+        Summary('by_responsible', tr('По ответственным', 'By responsible', "Mas'ullar bo'yicha"),
+                lambda rows, ctx: grouped(
+                    rows, [(RESPONSIBLE, lambda row: row['responsible'])],
+                    [(tr('Договоров', 'Contracts', 'Shartnomalar'), len),
+                     (tr('Долг в валюте компании', 'Debt in company currency', 'Kompaniya valyutasidagi qarz'),
+                      lambda items: money(sum((row['debt_in_base'] for row in items), Decimal(0))))],
+                    ctx['lang'])),
+    ],
 )

@@ -29,10 +29,11 @@ import { joinPeople, peopleNames, splitPeople, usePeopleOptions } from '../hooks
 import { TaskFormDialog } from '../components/tasks/TaskFormDialog';
 import FilterBar from '../components/common/FilterBar';
 import ExportButton from '../components/common/ExportButton';
-import { asDate, buildChips } from '../utils/filterChips';
+import { asDate, buildChips, byId } from '../utils/filterChips';
+import { getCompanies } from '../api/permissions';
 import type { Task, TaskFilters } from '../api/tasks';
 import { extractApiError } from '../utils/apiError';
-import { hasAnyViewPermission } from '../utils/permissions';
+import { hasAnyViewPermission, isSystemAdmin } from '../utils/permissions';
 import { useAuthStore } from '../store/authStore';
 import { useIsMobile } from '../hooks/useMobile';
 import DetailPanel from '../components/common/DetailPanel';
@@ -161,6 +162,9 @@ const TasksPage: React.FC = () => {
     return next as TaskFilters;
   });
   const people = usePeopleOptions('/tasks/', canView);
+  const creators = usePeopleOptions('/tasks/', canView, 'creator');
+  // Тот же запрос, что в окне фильтров: метка показывает название компании, а не номер
+  const { data: companies } = useQuery({ queryKey: ['companies'], queryFn: () => getCompanies(), enabled: isSystemAdmin(user) });
   const taskChips = buildChips(filters as Record<string, unknown>, [
     { key: 'assignee', label: t('kanban.assignees'), format: (value) => peopleNames(people, value) },
     { key: 'status', label: t('common.status'), format: (value) => (value as string[]).map((code) => t(`statuses.task.${code}`)).join(', ') },
@@ -170,6 +174,11 @@ const TasksPage: React.FC = () => {
     { key: 'deadline_to', label: t('pages.tasks.deadline_to'), format: asDate },
     { key: 'tags', label: t('pages.tasks.tags', { defaultValue: 'Теги' }) },
     { key: 'is_overdue', label: t('pages.tasks.overdue'), format: () => '' },
+    { key: 'creator', label: t('pages.tasks.author'), format: (value) => peopleNames(creators, value) },
+    { key: 'created_at_after', label: t('list_filters.created_from'), format: asDate },
+    { key: 'created_at_before', label: t('list_filters.created_to'), format: asDate },
+    { key: 'link', label: t('task_link.linked_to') },
+    { key: 'company', label: t('common.company'), format: byId(companies, (row) => row.name) },
   ], clearTaskFilter);
 
   // «Сбросить все» не трогает отбор по сотрудникам: его снимают в меню кнопки («Все»)

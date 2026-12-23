@@ -102,13 +102,19 @@ export interface TaskLog {
 export interface TaskFilters {
   status?: string[];
   priority?: string[];
-  creator?: number;
+  /** Постановщик: один или несколько id через запятую */
+  creator?: number | string;
   /** Один или несколько id через запятую — кружки исполнителей */
   assignee?: number | string;
   company?: number;
   department?: number;
   tags?: string;
   created_at_from?: string;
+  /** Столбец «Создано»: день по местному времени, ГГГГ-ММ-ДД */
+  created_at_after?: string;
+  created_at_before?: string;
+  /** Столбец «Связано с»: клиент или номер договора связанной записи */
+  link?: string;
   created_at_to?: string;
   deadline_from?: string;
   deadline_to?: string;

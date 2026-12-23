@@ -88,7 +88,10 @@ export default function BuildingDetailPage() {
   // Раньше кнопки показывались по праву «Редактирование»: роль с одним «Добавлением»
   // их не видела, а с одним «Редактированием» получала отказ сервера
   const canUploadProperties = hasPermission(user, 'ADD', 'PROPERTY');
-  const [propertyFilters, setPropertyFilters] = useState({ unit_number: '', status: '' });
+  // По отбору на каждый столбец таблицы: номер, статус, площадь и цена «от — до»
+  const [propertyFilters, setPropertyFilters] = useState({
+    unit_number: '', status: '', area_min: '', area_max: '', price_min: '', price_max: '',
+  });
 
   const getDateLocale = () => {
     const localeMap: Record<string, string> = { ru: 'ru-RU', en: 'en-US', uz: 'uz-UZ' };
@@ -239,6 +242,17 @@ export default function BuildingDetailPage() {
     }
     if (propertyFilters.status) {
       properties = properties.filter(p => p.status === propertyFilters.status);
+    }
+    // Те же границы, что у выгрузки на сервере (PropertyFilter): «от» и «до» включительно
+    const bounds: [keyof typeof propertyFilters, (p: Property) => number, 'min' | 'max'][] = [
+      ['area_min', p => Number(p.area), 'min'], ['area_max', p => Number(p.area), 'max'],
+      ['price_min', p => Number(p.price), 'min'], ['price_max', p => Number(p.price), 'max'],
+    ];
+    for (const [key, value, side] of bounds) {
+      const limit = propertyFilters[key];
+      if (limit !== '') {
+        properties = properties.filter(p => (side === 'min' ? value(p) >= Number(limit) : value(p) <= Number(limit)));
+      }
     }
     return properties;
   }, [building, selectedType, propertyFilters]);
@@ -409,6 +423,21 @@ export default function BuildingDetailPage() {
                 <MenuItem value="SOLD">{t('statuses.property.SOLD')}</MenuItem>
               </Select>
             </FormControl>
+            {([
+              ['area_min', 'list_filters.area_from'], ['area_max', 'list_filters.area_to'],
+              ['price_min', 'list_filters.price_from'], ['price_max', 'list_filters.price_to'],
+            ] as const).map(([key, label]) => (
+              <TextField
+                key={key}
+                label={t(label)}
+                size="small"
+                type="number"
+                value={propertyFilters[key]}
+                onChange={(e) => setPropertyFilters(prev => ({ ...prev, [key]: e.target.value }))}
+                sx={{ width: 150 }}
+                slotProps={{ htmlInput: { min: 0 } }}
+              />
+            ))}
             <Box sx={{ flex: 1 }} />
             {/* Прайс дома с тем же отбором, что у таблицы и шахматки */}
             <ExportButton resource="PROPERTY"
@@ -419,6 +448,13 @@ export default function BuildingDetailPage() {
                 ...(selectedType ? [{ key: 'type', label: t(`property_types.${selectedType}`, selectedType), onDelete: () => undefined }] : []),
                 ...(propertyFilters.unit_number ? [{ key: 'unit', label: `${t('pages.buildings.search_by_number')}: ${propertyFilters.unit_number}`, onDelete: () => undefined }] : []),
                 ...(propertyFilters.status ? [{ key: 'status', label: `${t('common.status')}: ${t(`statuses.property.${propertyFilters.status}`)}`, onDelete: () => undefined }] : []),
+                ...(['area_min', 'area_max', 'price_min', 'price_max'] as const)
+                  .filter((key) => propertyFilters[key] !== '')
+                  .map((key) => ({
+                    key,
+                    label: `${t(`list_filters.${key.startsWith('area') ? 'area' : 'price'}_${key.endsWith('min') ? 'from' : 'to'}`)}: ${propertyFilters[key]}`,
+                    onDelete: () => undefined,
+                  })),
               ]}
             />
           </Stack>

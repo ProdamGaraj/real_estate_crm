@@ -6,8 +6,13 @@
 
 import React from 'react';
 import { Box, Chip, FormControl, Grid, InputLabel, MenuItem, OutlinedInput, Select, TextField } from '@mui/material';
+import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import type { TaskFilters } from '../../api/tasks';
+import { getCompanies } from '../../api/permissions';
+import { usePeopleOptions } from '../../hooks/usePeopleOptions';
+import { useAuthStore } from '../../store/authStore';
+import { isSystemAdmin } from '../../utils/permissions';
 import LocalizedDateField from '../common/LocalizedDateField';
 
 interface TaskFilterFormProps {
@@ -21,6 +26,12 @@ const PRIORITIES = ['LOW', 'NORMAL', 'HIGH', 'URGENT'] as const;
 
 const TaskFilterForm: React.FC<TaskFilterFormProps> = ({ filters, onChange }) => {
   const { t } = useTranslation();
+  const { user } = useAuthStore();
+  // Постановщики — из задач, которые видит сотрудник
+  const creators = usePeopleOptions('/tasks/', true, 'creator');
+  // Задачи разных компаний видит только системный администратор — ему и отбор по компании
+  const admin = isSystemAdmin(user);
+  const { data: companies } = useQuery({ queryKey: ['companies'], queryFn: () => getCompanies(), enabled: admin });
 
   // Несколько значений — метками внутри поля
   const multiSelect = (
@@ -87,7 +98,58 @@ const TaskFilterForm: React.FC<TaskFilterFormProps> = ({ filters, onChange }) =>
           </Select>
         </FormControl>
       </Grid>
-      <Grid size={{ xs: 12 }}>
+      <Grid size={{ xs: 12, sm: 4 }}>
+        <FormControl fullWidth size="small">
+          <InputLabel>{t('pages.tasks.author')}</InputLabel>
+          <Select
+            label={t('pages.tasks.author')}
+            value={filters.creator === undefined ? '' : String(filters.creator)}
+            onChange={(event) => onChange({ creator: event.target.value === '' ? undefined : String(event.target.value) })}
+          >
+            <MenuItem value=""><em>{t('common.all')}</em></MenuItem>
+            {creators.map((person) => <MenuItem key={person.key} value={person.key}>{person.name}</MenuItem>)}
+          </Select>
+        </FormControl>
+      </Grid>
+      <Grid size={{ xs: 12, sm: 4 }}>
+        <LocalizedDateField
+          label={t('list_filters.created_from')}
+          value={filters.created_at_after || null}
+          onChange={(date) => onChange({ created_at_after: date || undefined })}
+        />
+      </Grid>
+      <Grid size={{ xs: 12, sm: 4 }}>
+        <LocalizedDateField
+          label={t('list_filters.created_to')}
+          value={filters.created_at_before || null}
+          onChange={(date) => onChange({ created_at_before: date || undefined })}
+        />
+      </Grid>
+      <Grid size={{ xs: 12, sm: admin ? 4 : 6 }}>
+        <TextField
+          label={t('task_link.linked_to')}
+          size="small"
+          fullWidth
+          value={filters.link ?? ''}
+          onChange={(event) => onChange({ link: event.target.value || undefined })}
+        />
+      </Grid>
+      {admin && (
+        <Grid size={{ xs: 12, sm: 4 }}>
+          <FormControl fullWidth size="small">
+            <InputLabel>{t('common.company')}</InputLabel>
+            <Select
+              label={t('common.company')}
+              value={filters.company === undefined ? '' : String(filters.company)}
+              onChange={(event) => onChange({ company: event.target.value === '' ? undefined : Number(event.target.value) })}
+            >
+              <MenuItem value=""><em>{t('common.all')}</em></MenuItem>
+              {(companies ?? []).map((company) => <MenuItem key={company.id} value={company.id}>{company.name}</MenuItem>)}
+            </Select>
+          </FormControl>
+        </Grid>
+      )}
+      <Grid size={{ xs: 12, sm: admin ? 4 : 6 }}>
         <TextField
           label={t('pages.tasks.tags')}
           size="small"

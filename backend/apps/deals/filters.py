@@ -35,6 +35,13 @@ class BookingFilter(filters.FilterSet):
     created_at_before = filters.DateFilter(field_name='created_at', lookup_expr='date__lte')
     ends_after = filters.DateFilter(field_name='end_date', lookup_expr='date__gte')
     ends_before = filters.DateFilter(field_name='end_date', lookup_expr='date__lte')
+    # Столбцы «Даты» (начало), «Срок» и «Цена брони»
+    starts_after = filters.DateFilter(field_name='start_date', lookup_expr='date__gte')
+    starts_before = filters.DateFilter(field_name='start_date', lookup_expr='date__lte')
+    duration_min = filters.NumberFilter(field_name='duration_days', lookup_expr='gte')
+    duration_max = filters.NumberFilter(field_name='duration_days', lookup_expr='lte')
+    price_min = filters.NumberFilter(field_name='price', lookup_expr='gte')
+    price_max = filters.NumberFilter(field_name='price', lookup_expr='lte')
     property_type = filters.ChoiceFilter(field_name='property__property_type', choices=Property.PropertyType.choices)
     # Клиент (имя или телефон) или номер договора брони — одним полем
     search = filters.CharFilter(method='filter_search')
@@ -54,6 +61,7 @@ class BookingFilter(filters.FilterSet):
             'client_name', 'contract_number', 'property_id', 'project_id', 'building_id',
             'created_by_id', 'status', 'live', 'created_at_after', 'created_at_before',
             'ends_after', 'ends_before', 'property_type', 'search', 'fee_state', 'has_contract', 'has_deal',
+            'starts_after', 'starts_before', 'duration_min', 'duration_max', 'price_min', 'price_max',
         ]
 
     def filter_search(self, queryset, name, value):
