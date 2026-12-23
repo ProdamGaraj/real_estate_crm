@@ -18,6 +18,11 @@ export const supportedLanguages = [
   { code: 'uz', name: "O'zbekcha", flag: '🇺🇿' },
 ] as const;
 
+// Браузер и экранные дикторы узнают язык страницы отсюда
+i18n.on('languageChanged', (language) => {
+  document.documentElement.lang = language;
+});
+
 i18n
   .use(LanguageDetector)
   .use(initReactI18next)

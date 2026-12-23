@@ -5,6 +5,13 @@
     "light": "Light",
     "dark": "Dark"
   },
+  "error_page": {
+    "title": "The page did not open",
+    "text": "Reload the page, this usually helps. If your browser is translating the page, turn that off: the CRM has its own language switch.",
+    "reload": "Reload the page",
+    "home": "Go to the main page",
+    "details": "Details for the administrator"
+  },
   "common": {
     "save": "Save",
     "saving": "Saving...",

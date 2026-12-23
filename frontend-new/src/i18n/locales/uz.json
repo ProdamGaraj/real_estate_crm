@@ -5,6 +5,13 @@
     "light": "Yorug'",
     "dark": "Qorong'i"
   },
+  "error_page": {
+    "title": "Sahifa ochilmadi",
+    "text": "Sahifani yangilang — odatda shu yetarli. Brauzerda tarjima yoqilgan bo'lsa, uni o'chiring: CRM tili tizimning o'zida almashtiriladi.",
+    "reload": "Sahifani yangilash",
+    "home": "Bosh sahifaga",
+    "details": "Administrator uchun tafsilotlar"
+  },
   "common": {
     "save": "Saqlash",
     "saving": "Saqlanmoqda...",

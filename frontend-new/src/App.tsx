@@ -2,6 +2,7 @@ import { lazy } from 'react';
 import { createBrowserRouter, RouterProvider, Navigate, Outlet } from 'react-router-dom';
 // Импорт макетов и страниц
 import RootLayout from './layouts/RootLayout';
+import ErrorPage from './pages/ErrorPage';
 import LoginPage from './pages/auth/LoginPage';
 import PasswordResetRequestPage from './pages/auth/PasswordResetRequestPage';
 import PasswordResetConfirmPage from './pages/auth/PasswordResetConfirmPage';
@@ -61,21 +62,27 @@ const router = createBrowserRouter([
   {
     path: '/login',
     element: <LoginPage />,
+    errorElement: <ErrorPage />,
   },
   {
     path: '/forgot-password',
     element: <PasswordResetRequestPage />,
+    errorElement: <ErrorPage />,
   },
   {
     path: '/reset-password/:uid/:token',
     element: <PasswordResetConfirmPage />,
+    errorElement: <ErrorPage />,
   },
   {
     path: '/',
     element: <RootLayout />,
+    errorElement: <ErrorPage />,
     children: [
       {
         element: <ProtectedRouteWrapper />,
+        // Сбой одного раздела не убирает меню: из него можно уйти в другой
+        errorElement: <ErrorPage />,
         children: [
           { index: true, element: <SmartRedirect /> },
           {
