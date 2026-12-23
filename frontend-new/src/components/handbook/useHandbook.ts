@@ -39,13 +39,12 @@ export function useHandbookChoice() {
   const user = useAuthStore((state) => state.user);
   const load = useHandbookStore((state) => state.load);
   const chosen = useHandbookStore((state) => state.tutorial);
-  const chosenLanguage = useHandbookStore((state) => state.language);
   useEffect(() => {
     if (user) load(user.id);
   }, [user, load]);
   const suggested = useMemo(() => suggestTutorial(user), [user]);
-  // Учебники есть на русском и узбекском; при английском интерфейсе — русский
-  const language: HandbookLanguage = chosenLanguage ?? (i18n.language === 'uz' ? 'uz' : 'ru');
+  // Язык — тот же, что выбран в шапке. Английских учебников нет: показываем русский
+  const language: HandbookLanguage = i18n.language === 'uz' ? 'uz' : 'ru';
   return { user, suggested, tutorial: chosen ?? suggested, language };
 }
 

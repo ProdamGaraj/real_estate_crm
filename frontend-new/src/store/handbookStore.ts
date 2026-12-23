@@ -5,11 +5,9 @@
 // каждого пользователя: за одним компьютером могут работать двое.
 
 import { create } from 'zustand';
-import type { HandbookLanguage } from '../api/handbook';
 
 interface Saved {
   tutorial: string | null;
-  language: HandbookLanguage | null;
   /** «manager:c3» — глава пройдена, «manager:c3.0.1» — отмечен шаг */
   done: Record<string, true>;
 }
@@ -27,11 +25,10 @@ interface HandbookState extends Saved {
   closePanel: () => void;
   setChapter: (chapter: string | null) => void;
   setTutorial: (tutorial: string) => void;
-  setLanguage: (language: HandbookLanguage) => void;
   setDone: (key: string, value: boolean) => void;
 }
 
-const EMPTY: Saved = { tutorial: null, language: null, done: {} };
+const EMPTY: Saved = { tutorial: null, done: {} };
 const storageKey = (userId: number) => `handbook:${userId}`;
 
 function read(userId: number): Saved {
@@ -45,10 +42,10 @@ function read(userId: number): Saved {
 export const useHandbookStore = create<HandbookState>()((set, get) => {
   const save = (patch: Partial<Saved>) => {
     set(patch);
-    const { userId, tutorial, language, done } = get();
+    const { userId, tutorial, done } = get();
     if (userId === null) return;
     try {
-      localStorage.setItem(storageKey(userId), JSON.stringify({ tutorial, language, done }));
+      localStorage.setItem(storageKey(userId), JSON.stringify({ tutorial, done }));
     } catch {
       // Хранилище закрыто или переполнено: отметки проживут до перезагрузки
     }
@@ -67,7 +64,6 @@ export const useHandbookStore = create<HandbookState>()((set, get) => {
     closePanel: () => set({ open: false }),
     setChapter: (chapter) => set({ chapter }),
     setTutorial: (tutorial) => save({ tutorial }),
-    setLanguage: (language) => save({ language }),
     setDone: (key, value) => {
       const done = { ...get().done };
       if (value) done[key] = true;

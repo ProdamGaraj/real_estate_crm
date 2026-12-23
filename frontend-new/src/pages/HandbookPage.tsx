@@ -7,7 +7,7 @@
 import { useMemo, useState } from 'react';
 import {
   Alert, Box, Button, Card, CardActionArea, CardContent, Chip, CircularProgress, InputAdornment, LinearProgress, List,
-  ListItemButton, ListItemText, MenuItem, Paper, Stack, Tab, Tabs, TextField, ToggleButton, ToggleButtonGroup, Typography,
+  ListItemButton, ListItemText, MenuItem, Paper, Stack, Tab, Tabs, TextField, Typography,
 } from '@mui/material';
 import CheckCircleIcon from '@mui/icons-material/CheckCircle';
 import DownloadIcon from '@mui/icons-material/Download';
@@ -106,7 +106,7 @@ export default function HandbookPage() {
   const [params, setParams] = useSearchParams();
   const { data, isError, refetch } = useHandbookIndex();
   const { suggested, language } = useHandbookChoice();
-  const { setTutorial, setLanguage } = useHandbookStore();
+  const setTutorial = useHandbookStore((state) => state.setTutorial);
   const progress = useTutorialProgress();
   const [query, setQuery] = useState('');
   const text = useDebouncedValue(query, 300).trim();
@@ -156,11 +156,6 @@ export default function HandbookPage() {
                 htmlInput: { 'aria-label': t('handbook.search') },
                 input: { startAdornment: <InputAdornment position="start"><SearchIcon fontSize="small" /></InputAdornment> },
               }} />
-            <ToggleButtonGroup exclusive size="small" value={language} aria-label={t('handbook.language')}
-              onChange={(_event, value: HandbookLanguage | null) => { if (value) setLanguage(value); }}>
-              <ToggleButton value="ru">Русский</ToggleButton>
-              <ToggleButton value="uz">O&apos;zbekcha</ToggleButton>
-            </ToggleButtonGroup>
             {opened && !text && <Button size="small" onClick={() => setParams({})}>{t('handbook.all_tutorials')}</Button>}
           </Stack>
           {i18n.language === 'en' && <Alert severity="info" sx={{ mb: 2 }}>{t('handbook.languages_note')}</Alert>}
