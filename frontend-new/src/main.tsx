@@ -5,6 +5,7 @@ import React from 'react';
 import ReactDOM from 'react-dom/client';
 import App from './App.tsx';
 import { installNumberCopyHandler } from './utils/currency';
+import { installTranslateGuard } from './utils/translateGuard';
 import './index.css';
 import './styles/colors.css'; // <-- Подключаем палитру цветов
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -71,6 +72,9 @@ function ThemedApp() {
 
 // Копирование суммы вида «151 164 678 UZS» отдаёт «151164678»
 installNumberCopyHandler();
+
+// Перевод страницы браузером не роняет CRM и не оставляет старых значений
+installTranslateGuard();
 
 ReactDOM.createRoot(document.getElementById('root')!).render(
   <React.StrictMode>
