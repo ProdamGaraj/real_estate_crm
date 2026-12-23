@@ -98,6 +98,7 @@
     "reports": "Reports",
     "discounts": "Discounts",
     "settings": "Settings",
+    "handbook": "Handbook",
     "logout": "Logout",
     "company_label": "Company:",
     "department_label": "Department:",
@@ -1678,6 +1679,7 @@
     "COTTAGE": "Cottage"
   },
   "resources": {
+    "DOCUMENTATION": "Documentation",
     "CLIENT": "Clients",
     "APPLICATION": "Applications",
     "APPLICATION_STATUS": "Application Statuses",
@@ -2534,6 +2536,7 @@
     "payment_date_note": "Filtering by payment date shows only paid payments: unpaid ones have no payment date. Find unpaid payments by due date or creation date."
   },
   "role_hints": {
+    "DOCUMENTATION": "Documents in the Handbook section: the GOST set and the technical documentation. Tutorials are visible to everyone.",
     "matrix_note": "Anyone who sees a section can filter its records by employee (the \"Assignees\" / \"Managers\" button above the list) within the same scope: own, department or company. Exporting a list to Excel is a separate right, \"Excel export\".",
     "DASHBOARD": "View — the dashboard with the boards of the role; the scope sets which data it shows. Edit at company level — board templates for roles.",
     "REPORT": "View — the Reports section (reports, downloads, plan vs actual) and the Summary table tabs; the scope sets which data reports show.",
@@ -2669,5 +2672,74 @@
     "open_settings": "Set up distribution",
     "own_company": "My company",
     "saved": "Saved"
+  },
+  "handbook": {
+    "help": "Help for this page",
+    "tutorial": "Tutorial",
+    "contents": "Contents",
+    "open_full": "Open in the Handbook section",
+    "retry": "Retry",
+    "load_error": "Could not load. Please try again.",
+    "about_page": "About this page:",
+    "about_page_elsewhere": "Other tutorials cover this page:",
+    "panel_hint": "Click a section name to open it. Click a button name to highlight it on the page. Click a step number to mark the step as done.",
+    "step_done": "Mark step {{step}} as done",
+    "steps_progress": "Steps done: {{done}} of {{total}}",
+    "chapters_progress": "Chapters completed: {{done}} of {{total}}",
+    "previous": "Back",
+    "next": "Next",
+    "mark_done": "Mark chapter as completed",
+    "chapter_done": "Chapter completed",
+    "closed_section": "You have no access to “{{section}}”. An administrator can grant it.",
+    "not_here": "“{{label}}” is not visible on the page right now. You may need to open a card or a dialog first, or you may not have permission for this action.",
+    "beside": "Open next to the page",
+    "download_tutorial": "Download tutorial",
+    "tab_tutorials": "Tutorials",
+    "tab_documents": "Documentation",
+    "search": "Search all tutorials",
+    "language": "Tutorial language",
+    "all_tutorials": "All tutorials",
+    "languages_note": "Tutorials are available in Russian and Uzbek.",
+    "intro": "The handbook explains how to work in the CRM, role by role. A chapter can be opened next to the page: it opens the right section for you and shows the button it is talking about. On any page, the question mark in the top bar opens the chapter about that page.",
+    "for_you": "For you",
+    "nothing_found": "Nothing found. Try other words.",
+    "found": "Chapters found: {{count}}",
+    "no_documents": "There are no documents.",
+    "new_tab": "Open in a new tab",
+    "download_as": "Download {{type}} ({{size}})",
+    "kilobytes": "{{size}} KB",
+    "megabytes": "{{size}} MB",
+    "word_only": "This is a Word document: download it to read.",
+    "groups": {
+      "gost": "GOST documents",
+      "tech": "Technical documentation",
+      "project": "Project materials"
+    },
+    "tutorials": {
+      "manager": {
+        "title": "Sales manager",
+        "about": "Clients, applications, meetings, tasks, choosing a property, booking, deal and payment schedule."
+      },
+      "head": {
+        "title": "Head of department",
+        "about": "Funnel control, plans and plan vs actual, the department’s deals, payments and tasks."
+      },
+      "docs": {
+        "title": "Paperwork department",
+        "about": "Checking a deal, contract and documents, signing, termination."
+      },
+      "finance": {
+        "title": "Finance officer",
+        "about": "Payment schedule, accepting payments, overdue payments, refunds, reconciliation with accounting."
+      },
+      "viewer": {
+        "title": "Observer",
+        "about": "Company-wide figures without the right to change anything."
+      },
+      "admin": {
+        "title": "Administrator",
+        "about": "Companies, users, roles, property catalogue, reference lists, templates and integrations."
+      }
+    }
   }
 }

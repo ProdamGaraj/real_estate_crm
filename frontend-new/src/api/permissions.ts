@@ -227,7 +227,7 @@ export const getRole = async (id: number): Promise<Role> => {
   return response.data;
 };
 
-export const createRole = async (data: Partial<Role> & { permission_ids?: number[] }): Promise<Role> => {
+export const createRole = async (data: Partial<Role> & { permission_ids?: number[]; company_ids?: number[] }): Promise<Role> => {
   const response = await apiClient.post(`/permissions/roles/`, data);
   return response.data;
 };

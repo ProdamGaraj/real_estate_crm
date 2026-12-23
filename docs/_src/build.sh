@@ -35,4 +35,14 @@ build viewer-uz        uz "Kuzatuvchi uchun qo'llanma"            "Yoriqnoma-Kuz
 cp "$src/index.html" "$out/index.html"
 printf '  %-42s %6s KB
 ' "index.html" "$(( $(wc -c < "$out/index.html") / 1024 ))"
+# Техническая документация для раздела «Учебник» в CRM. Исходники лежат рядом
+# с кодом, который описывают; сюда попадают копии, чтобы разделу хватало
+# одного каталога docs. Правьте исходник, а не копию
+repo="$(dirname "$out")"
+mkdir -p "$out/tech"
+cp "$repo/pbx/README.md"                "$out/tech/pbx.md"
+cp "$repo/backend/apps/calls/README.md" "$out/tech/calls.md"
+cp "$repo/nginx/README.md"              "$out/tech/nginx.md"
+cp "$repo/docs/gost/README.md"          "$out/tech/gost.md"
+printf '  %-42s %6s файла\n' "tech/*.md" "$(ls "$out"/tech/*.md | wc -l)"
 echo "Готово."

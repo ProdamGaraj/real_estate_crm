@@ -57,10 +57,13 @@ services:
       - ./backend/media/layouts:/app/media/layouts
       - ./backend/media/projects:/app/media/projects
       - ./backend/media/templates:/app/media/templates
+      # Инструкции и документация для раздела «Учебник» — только чтение
+      - ./docs:/handbook:ro
     # Порт не выставлен наружу - доступ только через nginx
     expose:
       - "8000"
     environment:
+      - HANDBOOK_DIR=/handbook
       - USE_SQLITE=False
       - DB_NAME=${DB_NAME:-real_estate_crm}
       - DB_USER=${DB_USER:-crm_user}

@@ -169,6 +169,9 @@ class Permission(models.Model):
         # Системные
         DASHBOARD = 'DASHBOARD', 'Дашборд'
         SETTINGS = 'SETTINGS', 'Настройки'
+        # Документы раздела «Учебник» (ГОСТ, техническая документация). Сами
+        # учебники открыты всем
+        DOCUMENTATION = 'DOCUMENTATION', 'Документация'
 
     class Scope(models.TextChoices):
         """
@@ -202,6 +205,11 @@ class Permission(models.Model):
         Resource.DEAL: (Action.EXPORT, Action.CANCEL),
         Resource.PAYMENT: (Action.EXPORT,),
     }
+
+    # Разделы, где кроме просмотра давать нечего: документы лежат файлами, и
+    # править их через CRM нельзя. Лишние галочки в редакторе роли обещали бы
+    # то, чего нет
+    VIEW_ONLY = (Resource.DOCUMENTATION,)
 
     # Основные поля разрешения
     code = models.CharField(

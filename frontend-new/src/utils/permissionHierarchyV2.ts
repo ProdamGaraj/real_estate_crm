@@ -39,6 +39,9 @@ export const RESOURCE_EXTRAS: Record<string, Array<keyof ExtendedPermissions>> =
   PAYMENT: ['export'],
 };
 
+/** Разделы, где кроме просмотра давать нечего (Permission.VIEW_ONLY на сервере) */
+export const RESOURCE_VIEW_ONLY: string[] = ['DOCUMENTATION'];
+
 // Список всех действий
 export const ALL_ACTIONS = [...CRUD_ACTIONS, ...EXTENDED_ACTIONS] as const;
 

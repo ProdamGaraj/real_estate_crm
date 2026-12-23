@@ -77,6 +77,8 @@ services:
       # каталоги media: один общий том пришлось бы отдавать nginx
       # целиком, а записи разговоров раздавать напрямую нельзя
       - ./backend/media/calls:/app/media/calls
+      # Инструкции и документация для раздела «Учебник» — только чтение
+      - ./docs:/handbook:ro
       # Статические файлы Django
       - static_files:/app/staticfiles
       # Логи
@@ -85,6 +87,7 @@ services:
     expose:
       - "8000"
     environment:
+      - HANDBOOK_DIR=/handbook
       # База данных
       - USE_SQLITE=False
       - DB_NAME=${DB_NAME}

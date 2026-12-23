@@ -24,32 +24,20 @@ import {
 import { Link, Outlet, useNavigate, useLocation } from 'react-router-dom';
 import { useState, useMemo, Suspense } from 'react';
 import { useTranslation } from 'react-i18next';
-import EventIcon from '@mui/icons-material/Event';
-import ChecklistIcon from '@mui/icons-material/Checklist';
-import PhoneInTalkIcon from '@mui/icons-material/PhoneInTalk';
 import MenuIcon from '@mui/icons-material/Menu';
 import MoreHorizIcon from '@mui/icons-material/MoreHoriz';
 import ExpandLessIcon from '@mui/icons-material/ExpandLess';
 import ExpandMoreIcon from '@mui/icons-material/ExpandMore';
 // Иконки
-import DashboardIcon from '@mui/icons-material/Dashboard';
-import PeopleIcon from '@mui/icons-material/People';
-import BusinessCenterIcon from '@mui/icons-material/BusinessCenter';
-import BookmarkIcon from '@mui/icons-material/Bookmark';
-import AccountBalanceIcon from '@mui/icons-material/AccountBalance';
-import AssignmentIcon from '@mui/icons-material/Assignment';
-import SettingsIcon from '@mui/icons-material/Settings';
-import LocalOfferIcon from '@mui/icons-material/LocalOffer';
-import PaymentsIcon from '@mui/icons-material/Payments';
-import AssessmentIcon from '@mui/icons-material/Assessment';
 import LogoutIcon from '@mui/icons-material/Logout';
 import AccountCircleIcon from '@mui/icons-material/AccountCircle';
 import ManageAccountsIcon from '@mui/icons-material/ManageAccounts';
 import { useAuthStore } from '../store/authStore';
 import MyProfileDialog from '../components/permissions/MyProfileDialog';
-import { hasAnyViewPermission, isSystemAdmin } from '../utils/permissions';
-import { canAccessSettings } from '../utils/settingsTabs';
-import type { ResourceType } from '../utils/permissions';
+import HelpButton from '../components/handbook/HelpButton';
+import HelpPanel from '../components/handbook/HelpPanel';
+import { canOpenNavItem, NAV_GROUPS, navItems } from './navItems';
+import type { NavItem } from './navItems';
 import LanguageSwitcher from '../components/LanguageSwitcher';
 import ShiftButton from '../components/distribution/ShiftButton';
 import ThemeSwitcher from '../components/ThemeSwitcher';
@@ -57,40 +45,7 @@ import { useIsMobile, DRAWER_WIDTH, BOTTOM_NAV_HEIGHT } from '../hooks/useMobile
 
 const drawerWidth = DRAWER_WIDTH;
 
-// Группы бокового меню: разделы по смыслу, а не одним длинным списком
-type NavGroup = 'sales' | 'money' | 'objects' | 'analytics' | null;
-const NAV_GROUPS: Exclude<NavGroup, null>[] = ['sales', 'money', 'objects', 'analytics'];
 const COLLAPSED_GROUPS_KEY = 'nav:collapsedGroups';
-
-interface NavItem {
-  textKey: string; // i18n key for translation
-  group: NavGroup;
-  icon: React.ReactElement;
-  path: string;
-  resource?: ResourceType; // Ресурс для проверки прав
-  requireAdmin?: boolean; // Требуется ли админ
-  /**
-   * Собственная проверка доступа — для разделов, где одного права VIEW
-   * на ресурс недостаточно (см. «Настройки» в utils/settingsTabs.ts)
-   */
-  canAccess?: (user: Parameters<typeof canAccessSettings>[0]) => boolean;
-}
-
-const navItems: NavItem[] = [
-  { textKey: 'nav.dashboard', group: 'sales', icon: <DashboardIcon />, path: '/dashboard', resource: 'DASHBOARD' },
-  { textKey: 'nav.clients', group: 'sales', icon: <PeopleIcon />, path: '/clients', resource: 'CLIENT' },
-  { textKey: 'nav.applications', group: 'sales', icon: <AssignmentIcon />, path: '/applications', resource: 'APPLICATION' },
-  { textKey: 'nav.meetings', group: 'sales', icon: <EventIcon />, path: '/meetings', resource: 'MEETING' },
-  { textKey: 'nav.calls', group: 'sales', icon: <PhoneInTalkIcon />, path: '/calls', resource: 'CALL' },
-  { textKey: 'nav.tasks', group: 'sales', icon: <ChecklistIcon />, path: '/tasks', resource: 'TASK' },
-  { textKey: 'nav.bookings', group: 'money', icon: <BookmarkIcon />, path: '/bookings', resource: 'BOOKING' },
-  { textKey: 'nav.deals', group: 'money', icon: <BusinessCenterIcon />, path: '/deals', resource: 'DEAL' },
-  { textKey: 'nav.finances', group: 'money', icon: <PaymentsIcon />, path: '/finances', resource: 'PAYMENT' },
-  { textKey: 'nav.projects', group: 'objects', icon: <AccountBalanceIcon />, path: '/projects', resource: 'PROJECT' },
-  { textKey: 'nav.discounts', group: 'objects', icon: <LocalOfferIcon />, path: '/discounts', resource: 'DISCOUNT' },
-  { textKey: 'nav.reports', group: 'analytics', icon: <AssessmentIcon />, path: '/reports', resource: 'REPORT' },
-  { textKey: 'nav.settings', group: null, icon: <SettingsIcon />, path: '/settings', canAccess: canAccessSettings },
-];
 
 export default function RootLayout() {
   const { t } = useTranslation();
@@ -117,32 +72,7 @@ export default function RootLayout() {
   };
 
   // Фильтруем пункты меню на основе прав доступа
-  const visibleNavItems = useMemo(() => {
-    return navItems.filter(item => {
-      // Пункты без проверки доступа НЕ отображаются
-      if (!item.resource && !item.requireAdmin && !item.canAccess) {
-        return false;
-      }
-
-      // Раздел со своей логикой доступа («Настройки»): пункт меню
-      // появляется ровно тогда, когда внутри есть хотя бы одна вкладка
-      if (item.canAccess) {
-        return isSystemAdmin(user) || item.canAccess(user);
-      }
-
-      // Проверяем требование администратора
-      if (item.requireAdmin) {
-        return isSystemAdmin(user);
-      }
-
-      // Проверяем наличие VIEW разрешения на ресурс
-      if (item.resource) {
-        return hasAnyViewPermission(user, item.resource);
-      }
-
-      return false;
-    });
-  }, [user]);
+  const visibleNavItems = useMemo(() => navItems.filter((item) => canOpenNavItem(user, item)), [user]);
 
   // Пункты для Bottom Navigation (первые 4 + "Ещё")
   const bottomNavItems = useMemo(() => {
@@ -325,6 +255,9 @@ export default function RootLayout() {
           {/* «На смене» — только участникам очереди заявок */}
           <ShiftButton />
 
+          {/* «?» — глава учебника о текущем разделе, рядом со страницей */}
+          <HelpButton />
+
           {/* Theme Switcher - скрыт на очень маленьких экранах */}
           <Box sx={{ display: { xs: 'none', sm: 'block' } }}>
             <ThemeSwitcher />
@@ -480,6 +413,8 @@ export default function RootLayout() {
           <Outlet />
         </Suspense>
       </Box>
+
+      <HelpPanel />
 
       {/* Bottom Navigation для mobile */}
       {isMobile && (

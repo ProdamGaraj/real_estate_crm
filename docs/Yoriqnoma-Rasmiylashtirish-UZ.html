@@ -329,8 +329,7 @@ dl.qa dd{margin:6px 0 0;color:var(--ink-2);max-width:68ch}
         <tbody>
           <tr><td><span class="ui">Bitimlar</span></td><td>Ko&lsquo;rish, Tahrirlash</td><td>&laquo;Hujjatlar&raquo; bosqichi bilan ishlash</td></tr>
           <tr><td><span class="ui">Mijozlar</span></td><td>Ko&lsquo;rish, Tahrirlash</td><td>Pasport ma&lsquo;lumotlarini to&lsquo;ldirish</td></tr>
-          <tr><td><span class="ui">Shablonlar</span></td><td>Ko&lsquo;rish</td><td>Shartnoma yaratish</td></tr>
-          <tr><td><span class="ui">To&lsquo;lovlar</span></td><td>Ko&lsquo;rish</td><td>Chop etishdan oldin jadvalni tekshirish</td></tr>
+                    <tr><td><span class="ui">To&lsquo;lovlar</span></td><td>Ko&lsquo;rish</td><td>Chop etishdan oldin jadvalni tekshirish</td></tr>
           <tr><td><span class="ui">Ko&lsquo;chmas mulk ob&lsquo;ektlari</span></td><td>Ko&lsquo;rish</td><td>Ob&lsquo;ekt tavsiflarini solishtirish</td></tr>
         </tbody>
       </table>
@@ -339,7 +338,7 @@ dl.qa dd{margin:6px 0 0;color:var(--ink-2);max-width:68ch}
   </section>
 
   <!-- ═══════════════ 02 ═══════════════ -->
-  <section class="ch" id="c2">
+  <section class="ch" id="c2" data-route="/dashboard">
     <h3><em>02</em>Kirish va ish ekrani</h3>
     <p class="lede">Interfeys haqida bilish kerak bo&lsquo;lgan minimum.</p>
 
@@ -351,8 +350,10 @@ dl.qa dd{margin:6px 0 0;color:var(--ink-2);max-width:68ch}
     <p>Parol kirish ekranidagi <span class="ui">Parolni unutdingizmi?</span> havolasi orqali tiklanadi: profilingizdagi email kerak bo&lsquo;ladi. Til va ko&lsquo;rinish yuqori o&lsquo;ngda almashtiriladi, o&lsquo;sha yerda kompaniya nomi ko&lsquo;rsatilgan avatar va <span class="ui">Chiqish</span> tugmasi bor. Ismingiz, familiyangiz va parolingizni avatar menyusidagi <span class="ui">Mening profilim</span> orqali o&lsquo;zgartiring: yangi parol uchun joriy parol kerak bo&lsquo;ladi.</p>
 
     <h4>Bitim kartochkasi</h4>
-    <p>Ro&lsquo;yxatdan istalgan bitimni oching. Ichkarida ikkita yorliq bor:</p>
+    <p>Ro&lsquo;yxatdan istalgan bitimni oching. Kartochka tepasidagi <span class="ui">Hujjatlar</span> tugmasi darhol sizning bosqichingizni ochadi. Ichkarida to&lsquo;rtta yorliq bor:</p>
     <ul>
+      <li><span class="ui">To&lsquo;lov jadvali</span> — summalar va muddatlar; kartochka shu yorliqda ochiladi.</li>
+      <li><span class="ui">To&lsquo;lovlar tarixi</span> — nima va qachon to&lsquo;langani.</li>
       <li><span class="ui">Bitim bosqichlari</span> — to&lsquo;rt bosqichdan iborat vertikal ro&lsquo;yxat. O&lsquo;z bosqichingizga o&lsquo;tish uchun <span class="ui">Hujjatlar</span> sarlavhasini bosing.</li>
       <li><span class="ui">Loglar</span> — bitim bo&lsquo;yicha o&lsquo;zgarishlarning to&lsquo;liq tarixi.</li>
     </ul>
@@ -360,10 +361,18 @@ dl.qa dd{margin:6px 0 0;color:var(--ink-2);max-width:68ch}
     <div class="note">
       <p><b>&laquo;Hujjatlar&raquo; bosqichi faqat to&lsquo;lov jadvali saqlangandan keyin ochiladi.</b> Agar bosqich sarlavhasi xato bilan belgilangan va ochilmasa — jadval hali kiritilmagan. Bu nosozlik emas: bitimni menejer yoki moliyachiga qaytaring.</p>
     </div>
+
+    <h4>Darslik doim yoningizda</h4>
+    <p>Bu darslik CRMning o&lsquo;zida ham bor — menyudagi <span class="path">Darslik</span> bo&lsquo;limi. U hammaga ochiq, unda barcha rollar va umumiy qidiruv bor.</p>
+    <ul>
+      <li><b>Yuqori paneldagi so&lsquo;roq belgisi</b> sahifa yonida u haqidagi bobni ochadi.</li>
+      <li>Matndagi bo&lsquo;lim nomini bossangiz, u ochiladi. Tugma yoki maydon nomini bossangiz, u sahifada yoritib ko&lsquo;rsatiladi.</li>
+      <li>Qadam raqami uni bajarilgan deb belgilaydi, <span class="ui">Bobni o&lsquo;tilgan deb belgilash</span> tugmasi — butun bobni. Belgilar shu brauzerda saqlanadi va faqat sizga ko&lsquo;rinadi.</li>
+    </ul>
   </section>
 
   <!-- ═══════════════ 03 ═══════════════ -->
-  <section class="ch" id="c3">
+  <section class="ch" id="c3" data-route="/deals/*">
     <h3><em>03</em>Bitimni qabul qilish</h3>
     <p class="lede">Chop etishdan oldingi besh daqiqalik tekshiruv qayta ishlashga ketadigan bir kunni tejaydi.</p>
 
@@ -382,7 +391,7 @@ dl.qa dd{margin:6px 0 0;color:var(--ink-2);max-width:68ch}
   </section>
 
   <!-- ═══════════════ 04 ═══════════════ -->
-  <section class="ch" id="c4">
+  <section class="ch" id="c4" data-route="/clients">
     <h3><em>04</em>Mijoz ma&lsquo;lumotlarini tekshirish</h3>
     <p class="lede">Tayyor shartnomadagi bo&lsquo;sh joy — deyarli har doim mijoz kartochkasidagi to&lsquo;ldirilmagan maydon.</p>
 
@@ -421,7 +430,7 @@ dl.qa dd{margin:6px 0 0;color:var(--ink-2);max-width:68ch}
   </section>
 
   <!-- ═══════════════ 05 ═══════════════ -->
-  <section class="ch" id="c5">
+  <section class="ch" id="c5" data-route="/deals/*">
     <h3><em>05</em>Shartnoma raqami va sanasi</h3>
     <p class="lede">Bu ikki maydonsiz hujjat yaratish mumkin emas.</p>
 
@@ -440,7 +449,7 @@ dl.qa dd{margin:6px 0 0;color:var(--ink-2);max-width:68ch}
   </section>
 
   <!-- ═══════════════ 06 ═══════════════ -->
-  <section class="ch" id="c6">
+  <section class="ch" id="c6" data-route="/deals/*">
     <h3><em>06</em>Shartnomani yaratish</h3>
     <p class="lede">Hujjat .docx shablondan ma&lsquo;lumotlar avtomatik qo&lsquo;yilgan holda yig&lsquo;iladi.</p>
 
@@ -474,7 +483,7 @@ dl.qa dd{margin:6px 0 0;color:var(--ink-2);max-width:68ch}
   </section>
 
   <!-- ═══════════════ 07 ═══════════════ -->
-  <section class="ch" id="c7">
+  <section class="ch" id="c7" data-route="/deals/*">
     <h3><em>07</em>Imzolash va skan</h3>
     <p class="lede">Yakuniy bosqich: imzolash faktini qayd etish. Bitim o&lsquo;zi yopiladi.</p>
 
@@ -503,7 +512,7 @@ dl.qa dd{margin:6px 0 0;color:var(--ink-2);max-width:68ch}
   </section>
 
   <!-- ═══════════════ 08 ═══════════════ -->
-  <section class="ch" id="c8">
+  <section class="ch" id="c8" data-route="/deals/* /bookings/*">
     <h3><em>08</em>Bekor qilish va shartnomani buzish</h3>
     <p class="lede">Hujjatlarga talabi turlicha bo&lsquo;lgan ikki xil holat.</p>
 
@@ -543,7 +552,7 @@ dl.qa dd{margin:6px 0 0;color:var(--ink-2);max-width:68ch}
   </section>
 
   <!-- ═══════════════ 09 ═══════════════ -->
-  <section class="ch" id="c9">
+  <section class="ch" id="c9" data-route="/deals">
     <h3><em>09</em>Rasmiylashtirish navbati</h3>
     <p class="lede">Aynan sizni kutayotgan bitimlarni qanday topish mumkin.</p>
 
@@ -553,9 +562,9 @@ dl.qa dd{margin:6px 0 0;color:var(--ink-2);max-width:68ch}
       <table>
         <thead><tr><th>Nimani qidirish</th><th>Qanday filtrlash</th><th>Bu nimani anglatadi</th></tr></thead>
         <tbody>
-          <tr><td>Rasmiylashtirishga tayyor</td><td><span class="ui">Jarayonda</span> holati, <span class="ui">Shartnoma raqami</span> bo&lsquo;sh</td><td>To&lsquo;lov jadvali bor, shartnoma hali berilmagan — asosiy navbatingiz</td></tr>
-          <tr><td>Imzoni kutmoqda</td><td><span class="ui">Jarayonda</span> holati, shartnoma raqami to&lsquo;ldirilgan</td><td>Shartnoma shakllangan, imzolar qayd etilmagan</td></tr>
-          <tr><td>Mijoz imzolagan, kompaniya yo&lsquo;q</td><td>Faqat <span class="ui">Mijoz imzolagan sana</span> to&lsquo;ldirilgan</td><td>Kompaniya tomonidan imzolanishini kutmoqda</td></tr>
+          <tr><td>Rasmiylashtirishga tayyor</td><td><span class="ui">Jarayonda</span> holati; ro&lsquo;yxatda ularning <span class="ui">Shartnoma raqami</span> ustuni bo&lsquo;sh</td><td>To&lsquo;lov jadvali bor, shartnoma hali berilmagan — asosiy navbatingiz</td></tr>
+          <tr><td>Imzoni kutmoqda</td><td><span class="ui">Jarayonda</span> holati, <span class="ui">Mijoz imzosi</span> — <span class="ui">Imzolanmagan</span></td><td>Shartnoma raqami to&lsquo;ldirilgan bo&lsquo;lsa — shartnoma shakllangan, imzolar qayd etilmagan</td></tr>
+          <tr><td>Mijoz imzolagan, kompaniya yo&lsquo;q</td><td><span class="ui">Jarayonda</span> holati, <span class="ui">Mijoz imzosi</span> — <span class="ui">Imzolangan</span></td><td>Kompaniya tomonidan imzolanishini kutmoqda</td></tr>
           <tr><td>Rasmiylashtirilgan</td><td><span class="ui">Muvaffaqiyatli yopilgan</span> holati</td><td>Ish yakunlangan</td></tr>
         </tbody>
       </table>
@@ -569,7 +578,7 @@ dl.qa dd{margin:6px 0 0;color:var(--ink-2);max-width:68ch}
   </section>
 
   <!-- ═══════════════ 10 ═══════════════ -->
-  <section class="ch" id="c10">
+  <section class="ch" id="c10" data-route="/deals/*">
     <h3><em>10</em>Loglar &mdash; dalil sifatida</h3>
     <p class="lede">Bitim kartochkasidagi &laquo;Loglar&raquo; yorlig&lsquo;i tahlil uchun muhim hamma narsani qayd etadi.</p>
 
@@ -592,11 +601,11 @@ dl.qa dd{margin:6px 0 0;color:var(--ink-2);max-width:68ch}
   </section>
 
   <!-- ═══════════════ 11 ═══════════════ -->
-  <section class="ch" id="c11">
+  <section class="ch" id="c11" data-route="/settings?tab=templates">
     <h3><em>11</em>Shablon teglari</h3>
     <p class="lede">Ma&lsquo;lumot uchun: shartnomaga aynan nima qo&lsquo;yiladi. Tekshirishda va administratorga vazifa qo&lsquo;yishda asqotadi.</p>
 
-    <p>Shablonlar sozlamalaridagi <span class="ui">Teglar bo&lsquo;yicha yordam</span> tugmasi metkalar va filtrlarning to&lsquo;liq ro&lsquo;yxatini ochadi:</p>
+    <p>Metkalar va filtrlarning to&lsquo;liq ro&lsquo;yxati — sozlamalarda shablonlar yonidagi <span class="ui">Belgilar bo&lsquo;yicha qo&lsquo;llanma</span> blokida. Asosiy metkalar:</p>
 
     <div class="scroll">
       <table>
@@ -642,7 +651,7 @@ dl.qa dd{margin:6px 0 0;color:var(--ink-2);max-width:68ch}
   </section>
 
   <!-- ═══════════════ 12 ═══════════════ -->
-  <section class="ch" id="c12">
+  <section class="ch" id="c12" data-route="/bookings">
     <h3><em>12</em>Holatlar ma&lsquo;lumotnomasi</h3>
 
     <h5>Bitim</h5>
@@ -655,7 +664,7 @@ dl.qa dd{margin:6px 0 0;color:var(--ink-2);max-width:68ch}
     <p><span class="chip g">Tanlov</span> <span class="chip b">Rezerv</span> <span class="chip y">Bron</span> <span class="chip p">Bitim jarayonda</span> <span class="chip r">Sotilgan</span></p>
 
     <h5>To&lsquo;lov</h5>
-    <p><span class="chip b">To&lsquo;lanishi kerak</span> <span class="chip g">To&lsquo;langan</span> <span class="chip r">Muddati o&lsquo;tgan</span> <span class="chip y">Qaytarilishi kerak</span> <span class="chip n">Qaytarilgan</span></p>
+    <p><span class="chip b">To&lsquo;lanishi kerak</span> <span class="chip g">To&lsquo;langan</span> <span class="chip r">Muddati o&lsquo;tgan</span> <span class="chip y">Qaytarilishi kerak</span> <span class="chip n">Qaytarilgan</span> <span class="chip n">Bekor qilingan</span></p>
 
     <h4>Sizning uchastkangizda holatlarni nima o&lsquo;zgartiradi</h4>
     <div class="scroll">

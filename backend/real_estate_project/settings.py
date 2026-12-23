@@ -68,6 +68,7 @@ INSTALLED_APPS = [
     'apps.sms.apps.SmsConfig',  # SMS через Eskiz и SMS Xabar
     'apps.onec.apps.OneCConfig',  # Обмен с 1С: договоры и графики туда, оплаты оттуда
     'apps.distribution.apps.DistributionConfig',  # Очередь заявок: группы, смены, передача дальше
+    'apps.handbook.apps.HandbookConfig',  # Учебник: инструкции, ГОСТ, техническая документация
     'rest_framework',
     'corsheaders',
     'rest_framework_simplejwt',
@@ -187,6 +188,10 @@ DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
 
 MEDIA_URL = '/media/'
 MEDIA_ROOT = BASE_DIR / 'media'
+
+# Каталог docs репозитория — его показывает раздел «Учебник». В контейнер он
+# подключается отдельно (docker-compose.yml): образ собирается из backend/
+HANDBOOK_DIR = config('HANDBOOK_DIR', default=str(BASE_DIR.parent / 'docs'))
 
 # Refresh-токен хранится в httpOnly-cookie (см. permissions/token_cookies.py).
 # secure=True требует HTTPS: если продакшен пока работает по http, cookie

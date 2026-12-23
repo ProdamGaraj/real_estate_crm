@@ -34,7 +34,8 @@ export type ResourceType =
   | 'PARTNER_API_KEY'
   | 'EXCHANGE_RATE'
   | 'DASHBOARD'
-  | 'SETTINGS';
+  | 'SETTINGS'
+  | 'DOCUMENTATION';
 
 /**
  * Базовые CRUD действия

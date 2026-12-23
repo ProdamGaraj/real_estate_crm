@@ -117,6 +117,7 @@ export default function RoleDetailPage() {
     EXCHANGE_RATE: t('pages.settings.permissions.resource_exchange_rate'),
     DASHBOARD: t('pages.settings.permissions.resource_dashboard'),
     SETTINGS: t('pages.settings.permissions.resource_settings'),
+    DOCUMENTATION: t('resources.DOCUMENTATION'),
   }), [t]);
 
   const { data: role, isLoading, isError, error } = useQuery({

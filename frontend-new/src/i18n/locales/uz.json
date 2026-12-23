@@ -98,6 +98,7 @@
     "reports": "Hisobotlar",
     "discounts": "Chegirmalar",
     "settings": "Sozlamalar",
+    "handbook": "Darslik",
     "logout": "Chiqish",
     "company_label": "Kompaniya:",
     "department_label": "Bo'lim:",
@@ -466,7 +467,7 @@
       "minutes": "Daqiqalar",
       "priority": "Muhimlik",
       "priority_low": "Past",
-      "priority_normal": "O'rta",
+      "priority_normal": "Oddiy",
       "priority_high": "Yuqori",
       "priority_urgent": "Shoshilinch",
       "tags": "Teglar",
@@ -1586,6 +1587,7 @@
     "COTTAGE": "Kottej"
   },
   "resources": {
+    "DOCUMENTATION": "Hujjatlar",
     "CLIENT": "Mijozlar",
     "APPLICATION": "Arizalar",
     "APPLICATION_STATUS": "Ariza holatlari",
@@ -2562,6 +2564,7 @@
     "payment_date_note": "To'langan sana bo'yicha faqat o'tkazilgan to'lovlar chiqadi: to'lanmaganlarida to'lov sanasi yo'q. To'lanmaganlarni to'lov muddati yoki yaratilgan sana bo'yicha qidiring."
   },
   "role_hints": {
+    "DOCUMENTATION": "«Darslik» bo'limidagi hujjatlar: GOST to'plami va texnik hujjatlar. Darsliklarni hamma ko'radi.",
     "matrix_note": "Bo'limni ko'radigan xodim yozuvlarni xodimlar bo'yicha saralashi mumkin (ro'yxat ustidagi «Ijrochilar» / «Menejerlar» tugmasi) — o'sha doirada: faqat o'ziniki, bo'lim yoki kompaniya. Ro'yxatni Excelga yuklash — alohida «Excelga yuklash» huquqi.",
     "DASHBOARD": "Ko'rish — rol doskalari bilan dashbord; doira — unda qaysi ma'lumotlar ko'rinishi. Kompaniya darajasida tahrirlash — rollar uchun doska shablonlari.",
     "REPORT": "Ko'rish — «Hisobotlar» bo'limi (hisobotlar, yuklab olish, reja-fakt) va «Umumiy jadval» yorliqlari; doira — hisobotlarda qaysi ma'lumotlar ko'rinishi.",
@@ -2697,5 +2700,74 @@
     "open_settings": "Taqsimotni sozlash",
     "own_company": "O'z kompaniyam",
     "saved": "Saqlandi"
+  },
+  "handbook": {
+    "help": "Shu sahifa bo'yicha yordam",
+    "tutorial": "Darslik",
+    "contents": "Mundarija",
+    "open_full": "«Darslik» bo'limida ochish",
+    "retry": "Takrorlash",
+    "load_error": "Yuklab bo'lmadi. Yana urinib ko'ring.",
+    "about_page": "Shu sahifa haqida:",
+    "about_page_elsewhere": "Shu sahifa haqida boshqa darsliklarda yozilgan:",
+    "panel_hint": "Bo'lim nomini bossangiz, u ochiladi. Tugma nomini bossangiz, u sahifada yoritib ko'rsatiladi. Qadam raqami uni bajarilgan deb belgilaydi.",
+    "step_done": "{{step}}-qadamni bajarilgan deb belgilash",
+    "steps_progress": "Bajarilgan qadamlar: {{total}} tadan {{done}} tasi",
+    "chapters_progress": "O'tilgan boblar: {{total}} tadan {{done}} tasi",
+    "previous": "Orqaga",
+    "next": "Keyingisi",
+    "mark_done": "Bobni o'tilgan deb belgilash",
+    "chapter_done": "Bob o'tilgan",
+    "closed_section": "«{{section}}» bo'limi sizga yopiq. Ruxsatni administrator beradi.",
+    "not_here": "«{{label}}» hozir sahifada ko'rinmayapti. Avval kartochka yoki oynani ochish kerak bo'lishi mumkin yoki sizda bu amal uchun huquq yo'q.",
+    "beside": "Sahifa yonida ochish",
+    "download_tutorial": "Darslikni yuklab olish",
+    "tab_tutorials": "Darsliklar",
+    "tab_documents": "Hujjatlar",
+    "search": "Barcha darsliklar bo'yicha qidirish",
+    "language": "Darslik tili",
+    "all_tutorials": "Barcha darsliklar",
+    "languages_note": "Darsliklar rus va o'zbek tillarida mavjud.",
+    "intro": "Darslik CRMda ishlashni rollar bo'yicha tushuntiradi. Bobni sahifa yonida ochish mumkin: darslik kerakli bo'limni o'zi ochadi va gap ketayotgan tugmani ko'rsatadi. Istalgan sahifada yuqori paneldagi so'roq belgisi shu sahifa haqidagi bobni ochadi.",
+    "for_you": "Siz uchun",
+    "nothing_found": "Hech narsa topilmadi. Boshqa so'zlar bilan urinib ko'ring.",
+    "found": "Topilgan boblar: {{count}}",
+    "no_documents": "Hujjatlar yo'q.",
+    "new_tab": "Yangi oynada ochish",
+    "download_as": "{{type}} yuklab olish ({{size}})",
+    "kilobytes": "{{size}} KB",
+    "megabytes": "{{size}} MB",
+    "word_only": "Bu Word hujjati: o'qish uchun uni yuklab oling.",
+    "groups": {
+      "gost": "GOST bo'yicha hujjatlar",
+      "tech": "Texnik hujjatlar",
+      "project": "Loyiha materiallari"
+    },
+    "tutorials": {
+      "manager": {
+        "title": "Menejer",
+        "about": "Mijozlar, arizalar, uchrashuvlar, vazifalar, obyekt tanlash, bron, bitim va to'lov jadvali."
+      },
+      "head": {
+        "title": "Bo'lim boshlig'i",
+        "about": "Voronka nazorati, rejalar va reja-fakt, bo'limning bitimlari, to'lovlari va vazifalari."
+      },
+      "docs": {
+        "title": "Rasmiylashtirish bo'limi",
+        "about": "Bitimni tekshirish, shartnoma va hujjatlar, imzolash, bekor qilish."
+      },
+      "finance": {
+        "title": "Moliyachi",
+        "about": "To'lov jadvali, to'lovlarni qabul qilish, kechikishlar, qaytarishlar, buxgalteriya bilan solishtirish."
+      },
+      "viewer": {
+        "title": "Kuzatuvchi",
+        "about": "Butun kompaniya ko'rsatkichlari, hech narsani o'zgartirish huquqisiz."
+      },
+      "admin": {
+        "title": "Administrator",
+        "about": "Kompaniyalar, foydalanuvchilar, rollar, obyektlar katalogi, ma'lumotnomalar, shablonlar va ulanishlar."
+      }
+    }
   }
 }

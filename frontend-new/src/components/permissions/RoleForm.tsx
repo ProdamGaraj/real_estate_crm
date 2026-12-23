@@ -150,6 +150,10 @@ export default function RoleForm({ role, onSuccess, onCancel }: RoleFormProps) {
         scope: computedScope,
         category: 'CUSTOM', // всегда пользовательская роль
         permission_ids: permissionIds,
+        // Роль без компаний действует во всей системе, и создать её может только
+        // системный администратор. Остальные заводят роль для своей компании —
+        // без этого сервер отвечал отказом, а выбрать компанию в форме негде
+        ...(!role && userCompanyId ? { company_ids: [userCompanyId] } : {}),
       };
 
       if (role) {

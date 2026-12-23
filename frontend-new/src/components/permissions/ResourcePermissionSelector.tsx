@@ -23,6 +23,7 @@ import {
   emptyCrudPermissions,
   emptyExtendedPermissions,
   RESOURCE_EXTRAS,
+  RESOURCE_VIEW_ONLY,
   applyCompanySelectAll,
   updateCompanyCrud,
   updateDepartmentCrud,
@@ -162,6 +163,7 @@ const ResourcePermissionSelector = React.memo(function ResourcePermissionSelecto
 
   const extras = RESOURCE_EXTRAS[resourceName] ?? NO_EXTRAS;
   const showExtended = extras.length > 0;
+  const viewOnly = RESOURCE_VIEW_ONLY.includes(resourceName);
   // Свои записи поиском и так видны: право имеет смысл от отдела и шире
   const ownExtras = useMemo(() => extras.filter((action) => action !== 'search'), [extras]);
   
@@ -386,6 +388,17 @@ const ResourcePermissionSelector = React.memo(function ResourcePermissionSelecto
     return availableCompanies.filter((c) => !addedIds.includes(c.id));
   }, [availableCompanies, permissions.companies]);
 
+  // Область у таких разделов ничего не меняет: одна галочка вместо трёх уровней.
+  // Роль могла получить право на любом уровне — снимаем со всех
+  const viewGranted = permissions.own.view || permissions.system.view || permissions.companies.some(
+    (company) => company.companyLevel.view || company.departments.some((dept) => dept.permissions.view));
+  const handleViewOnlyChange = (value: boolean) => onChange({
+    ...permissions,
+    own: { ...emptyCrudPermissions(), view: value },
+    system: emptyCrudPermissions(),
+    companies: [],
+  });
+
   return (
     <Accordion TransitionProps={{ timeout: 0 }} defaultExpanded={false}>
       <AccordionSummary expandIcon={<ExpandMoreIcon />}>
@@ -395,7 +408,12 @@ const ResourcePermissionSelector = React.memo(function ResourcePermissionSelecto
         </Box>
       </AccordionSummary>
       <AccordionDetails>
-        <Stack spacing={3}>
+        {viewOnly ? (
+          <FormControlLabel
+            control={<Checkbox size="small" checked={viewGranted} onChange={(e) => handleViewOnlyChange(e.target.checked)} />}
+            label={crudLabels.view}
+          />
+        ) : <Stack spacing={3}>
           {/* 1. МОИ */}
           <Box>
             <Typography variant="subtitle1" fontWeight="bold" gutterBottom>
@@ -573,7 +591,7 @@ const ResourcePermissionSelector = React.memo(function ResourcePermissionSelecto
               )}
             </Box>
           )}
-        </Stack>
+        </Stack>}
       </AccordionDetails>
     </Accordion>
   );

@@ -273,7 +273,7 @@ export default function DistributionManager() {
           <FormControl size="small" sx={{ minWidth: 220 }}>
             <InputLabel>{t('common.company')}</InputLabel>
             <Select label={t('common.company')} value={company ?? ''}
-              onChange={(event) => setCompany(event.target.value === '' ? null : Number(event.target.value))}>
+              onChange={(event) => setCompany(Number(event.target.value) || null)}>
               <MenuItem value=""><em>{t('distribution.own_company')}</em></MenuItem>
               {(companies ?? []).map((row) => <MenuItem key={row.id} value={row.id}>{row.name}</MenuItem>)}
             </Select>

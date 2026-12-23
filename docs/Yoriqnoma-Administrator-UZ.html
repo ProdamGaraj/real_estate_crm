@@ -307,7 +307,7 @@ dl.qa dd{margin:6px 0 0;color:var(--ink-2);max-width:68ch}
       </div>
     </div>
 
-    <p>Ishingizning deyarli barchasi <span class="path">Sozlamalar</span> bo&lsquo;limida jamlangan. U to&lsquo;qqiz yorliqqa bo&lsquo;lingan:</p>
+    <p>Ishingizning deyarli barchasi <span class="path">Sozlamalar</span> bo&lsquo;limida jamlangan. U yon menyudan ochiladi va yorliqlarga bo&lsquo;lingan:</p>
 
     <div class="scroll">
       <table>
@@ -319,12 +319,15 @@ dl.qa dd{margin:6px 0 0;color:var(--ink-2);max-width:68ch}
           <tr><td><span class="ui">Foydalanuvchilar</span></td><td>Xodimlarning hisoblari</td><td class="num">03</td></tr>
           <tr><td><span class="ui">Arizalar</span></td><td>Ariza holatlari, rad etish sabablari</td><td class="num">09</td></tr>
           <tr><td><span class="ui">Manbalar</span></td><td>Arizalar qayerdan keladi, reklama belgilari</td><td class="num">09</td></tr>
+          <tr><td><span class="ui">Taqsimlash</span></td><td>Arizalar navbati: guruhlar, shartlar, «ishga olish» muddati</td><td class="num">11</td></tr>
           <tr><td><span class="ui">Ko&lsquo;chmas mulk</span></td><td>Bino turlari</td><td class="num">09</td></tr>
-          <tr><td><span class="ui">Moliya</span></td><td>To&lsquo;lov turlari va to&lsquo;lov rejalari, oluvchi hisobvaraqlari</td><td class="num">09</td></tr>
+          <tr><td><span class="ui">Moliya</span></td><td>To&lsquo;lov turlari va to&lsquo;lov rejalari, oluvchi hisobvaraqlari, tashkilotlar</td><td class="num">09</td></tr>
           <tr><td><span class="ui">Valyutalar</span></td><td>Bitimlar valyutasi, qo&lsquo;llab-quvvatlanadigan valyutalar, kurslar</td><td class="num">09</td></tr>
+          <tr><td><span class="ui">Bronlar</span></td><td>Bron badali, uning hisobi, eng kam muddat</td><td class="num">09</td></tr>
           <tr><td><span class="ui">Shablonlar</span></td><td>Shartnoma yaratish uchun .docx fayllar</td><td class="num">10</td></tr>
           <tr><td><span class="ui">API-kalitlar</span></td><td>Hamkor va saytning ma&lsquo;lumotga kirishi</td><td class="num">11</td></tr>
           <tr><td><span class="ui">Meta reklamasi</span></td><td>Instagram va Facebook lidlari</td><td class="num">11</td></tr>
+          <tr><td><span class="ui">1C</span></td><td>1C bilan shartnoma va to&lsquo;lovlar almashinuvi</td><td class="num">11</td></tr>
           <tr><td><span class="ui">SMS</span></td><td>Eskiz va SMS Xabar provayderlari, SMS jurnali</td><td class="num">11</td></tr>
         </tbody>
       </table>
@@ -341,21 +344,29 @@ dl.qa dd{margin:6px 0 0;color:var(--ink-2);max-width:68ch}
 
     <div class="warn">
       <p><b>Nega bo&lsquo;lim kaliti alohida.</b> Ma&lsquo;lumotnomalarga huquqni sozlamalar bilan ishlamaydiganlarga ham berishga to&lsquo;g&lsquo;ri keladi: kompaniyalar ro&lsquo;yxati menejerga ariza shaklida, foydalanuvchilar ro&lsquo;yxati — uchrashuv ijrochisini tanlashda, to&lsquo;lov turlari va hisobvaraqlar — to&lsquo;lov jadvalida kerak. Agar bo&lsquo;lim shular bo&lsquo;yicha ochilsa, menejer &laquo;Sozlamalar&raquo;ga kirib, o&lsquo;ziga tegishli bo&lsquo;lmagan yorliqlarni ko&lsquo;rardi.</p>
-      <p>Shuning uchun <span class="ui">Sozlamalar</span> resursiga <span class="ui">Ko&lsquo;rish</span> huquqisiz bo&lsquo;lim butunlay yopiq — ma&lsquo;lumotnomalarga qanday huquq berilgan bo&lsquo;lmasin. Bo&lsquo;lim ichida esa yorliq xodim ma&lsquo;lumotnomani <b>yuritsa</b> (qo&lsquo;shish, tahrirlash yoki o&lsquo;chirish huquqi) yoki uni kompaniya darajasida va undan yuqorida ko&lsquo;rsa paydo bo&lsquo;ladi. <span class="ui">Faqat o&lsquo;ziniki</span> doirasidagi ko&lsquo;rish yorliqni ochmaydi: bu aynan shakl uchun berilgan huquq.</p>
+      <p>Shuning uchun <span class="ui">Sozlamalar</span> resursiga <span class="ui">Ko&lsquo;rish</span> huquqisiz bo&lsquo;lim butunlay yopiq — ma&lsquo;lumotnomalarga qanday huquq berilgan bo&lsquo;lmasin. Bo&lsquo;lim ichida esa yorliq xodim ma&lsquo;lumotnomani <b>yuritsa</b> (qo&lsquo;shish, tahrirlash yoki o&lsquo;chirish huquqi) yoki uni kompaniya darajasida va undan yuqorida ko&lsquo;rsa paydo bo&lsquo;ladi. <span class="ui">Faqat o&lsquo;z ma&lsquo;lumotlari</span> doirasidagi ko&lsquo;rish yorliqni ochmaydi: bu aynan shakl uchun berilgan huquq.</p>
     </div>
 
     <div class="note">
       <p><b>Kimga bo&lsquo;lim ochilganini ko&lsquo;rish mumkin.</b> <code>python manage.py show_access &lt;login&gt;</code> buyrug&lsquo;i hisob bayroqlarini, xodim rollarini va har bir ma&lsquo;lumotnoma bo&lsquo;yicha qanday huquq berilgani hamda u qaysi roldan kelganini chiqaradi. &laquo;Ortiqchasini ko&lsquo;ryapman&raquo; yoki &laquo;keraklisini ko&lsquo;rmayapman&raquo; shikoyatini shundan boshlash kerak.</p>
       <p>E&lsquo;tibor bering: profildagi <span class="ui">Tizim administratori</span> bayrog&lsquo;i huquq tekshiruvini butunlay chetlab o&lsquo;tadi. U qo&lsquo;yilgan bo&lsquo;lsa, xodim rollardan qat&lsquo;i nazar barcha yorliqlarni ko&lsquo;radi.</p>
     </div>
+
+    <h4>Darslik doim yoningizda</h4>
+    <p>Bu darslik CRMning o&lsquo;zida ham bor — menyudagi <span class="path">Darslik</span> bo&lsquo;limi. U hammaga ochiq, unda barcha rollar va umumiy qidiruv bor.</p>
+    <ul>
+      <li><b>Yuqori paneldagi so&lsquo;roq belgisi</b> sahifa yonida u haqidagi bobni ochadi.</li>
+      <li>Matndagi bo&lsquo;lim nomini bossangiz, u ochiladi. Tugma yoki maydon nomini bossangiz, u sahifada yoritib ko&lsquo;rsatiladi.</li>
+      <li>Qadam raqami uni bajarilgan deb belgilaydi, <span class="ui">Bobni o&lsquo;tilgan deb belgilash</span> tugmasi — butun bobni. Belgilar shu brauzerda saqlanadi va faqat sizga ko&lsquo;rinadi.</li>
+    </ul>
   </section>
 
   <!-- ═══════════════ 02 ═══════════════ -->
-  <section class="ch" id="c2">
+  <section class="ch" id="c2" data-route="/settings?tab=companies /settings?tab=departments">
     <h3><em>02</em>Kompaniya va bo&lsquo;limlar</h3>
     <p class="lede">Tashkiliy tuzilma barcha xodimlar uchun ma&lsquo;lumot ko&lsquo;rish chegarasini belgilaydi.</p>
 
-    <p>Tizimdagi ierarxiya: <span class="path">Tizim<i>&rsaquo;</i>Kompaniya<i>&rsaquo;</i>Bo&lsquo;lim<i>&rsaquo;</i>Xodim</span>. Kompaniyaga ham ish ma&lsquo;lumotlari (mijozlar, arizalar, uchrashuvlar, bitimlar, to&lsquo;lovlar, loyihalar, chegirmalar, shablonlar), ham ma&lsquo;lumotnomalar bog&lsquo;lanadi — shuning uchun turli kompaniya xodimlari bir-birining ma&lsquo;lumotini ko&lsquo;rmaydi va begona sozlamalarga ta&lsquo;sir qilmaydi.</p>
+    <p>Tizimdagi ierarxiya: <b>Tizim &rarr; Kompaniya &rarr; Bo&lsquo;lim &rarr; Xodim</b>. Kompaniyaga ham ish ma&lsquo;lumotlari (mijozlar, arizalar, uchrashuvlar, bitimlar, to&lsquo;lovlar, loyihalar, chegirmalar, shablonlar), ham ma&lsquo;lumotnomalar bog&lsquo;lanadi — shuning uchun turli kompaniya xodimlari bir-birining ma&lsquo;lumotini ko&lsquo;rmaydi va begona sozlamalarga ta&lsquo;sir qilmaydi.</p>
 
     <div class="note">
       <p><b>Bitta odam — turli kompaniyalarda turli kartochka.</b> Mijoz ikki kompaniyaga murojaat qilsa, har birida o&lsquo;z kartochkasi ochiladi: ular bog&lsquo;lanmagan va xodim faqat o&lsquo;zinikini ko&lsquo;radi. Shu sababli email va shartnoma raqami butun tizimda emas, <i>kompaniya doirasida</i> yagona bo&lsquo;ladi — qo&lsquo;shni kompaniya xuddi shu manzilli mijozni va xuddi shu raqamli shartnomani bemalol yaratadi.</p>
@@ -366,7 +377,7 @@ dl.qa dd{margin:6px 0 0;color:var(--ink-2);max-width:68ch}
       <li><p><span class="path">Sozlamalar<i>&rsaquo;</i>Kompaniyalar</span> ni oching va <span class="ui">Kompaniya yaratish</span> ni bosing.</p></li>
       <li><p><span class="ui">Kompaniya nomi</span> va <span class="ui">Kompaniya kodi</span> ni to&lsquo;ldiring — kod noyob, lotin harflarida, masalan <code>ALFA</code>.</p></li>
       <li><p>Kerak bo&lsquo;lsa <span class="ui">Tavsif</span> qo&lsquo;shing va <span class="ui">Faol</span> bayrog&lsquo;i yoqilganiga ishonch hosil qiling.</p></li>
-      <li><p><span class="ui">Saqlash</span> ni bosing.</p></li>
+      <li><p><span class="ui">Yaratish</span> ni bosing.</p></li>
     </ol>
 
     <div class="note">
@@ -379,7 +390,7 @@ dl.qa dd{margin:6px 0 0;color:var(--ink-2);max-width:68ch}
       <li><p><span class="ui">Bo&lsquo;lim yaratish</span> ni bosing.</p></li>
       <li><p><span class="ui">Bo&lsquo;lim nomi</span> ni kiriting.</p></li>
       <li><p><span class="ui">Yuqori bo&lsquo;lim</span> ni tanlang — yoki yuqori daraja uchun <span class="ui">Yo&lsquo;q (asosiy bo&lsquo;lim)</span> qoldiring.</p></li>
-      <li><p><span class="ui">Saqlash</span> ni bosing.</p></li>
+      <li><p><span class="ui">Yaratish</span> ni bosing.</p></li>
     </ol>
 
     <div class="tip">
@@ -390,7 +401,7 @@ dl.qa dd{margin:6px 0 0;color:var(--ink-2);max-width:68ch}
   </section>
 
   <!-- ═══════════════ 03 ═══════════════ -->
-  <section class="ch" id="c3">
+  <section class="ch" id="c3" data-route="/settings?tab=users">
     <h3><em>03</em>Foydalanuvchilar</h3>
     <p class="lede">Hisob — bu tizimga kirish va odamning tuzilmadagi o&lsquo;rni.</p>
 
@@ -437,7 +448,7 @@ dl.qa dd{margin:6px 0 0;color:var(--ink-2);max-width:68ch}
   </section>
 
   <!-- ═══════════════ 04 ═══════════════ -->
-  <section class="ch" id="c4">
+  <section class="ch" id="c4" data-route="/settings?tab=roles /permissions/roles">
     <h3><em>04</em>Rollar va kirish huquqlari</h3>
     <p class="lede">Sozlashning eng nozik qismi. Formulani bir marta tushunsangiz, keyin oson bo&lsquo;ladi.</p>
 
@@ -463,14 +474,16 @@ dl.qa dd{margin:6px 0 0;color:var(--ink-2);max-width:68ch}
           <tr><td><span class="ui">Yaratish</span></td><td>Yangi yozuvlar yaratish</td></tr>
           <tr><td><span class="ui">Tahrirlash</span></td><td>Mavjudlarini o&lsquo;zgartirish</td></tr>
           <tr><td><span class="ui">O&lsquo;chirish</span></td><td>Yozuvlarni o&lsquo;chirish</td></tr>
-          <tr><td>Eksport</td><td>Ma&lsquo;lumotni Excelga chiqarish</td></tr>
-          <tr><td>Import</td><td>Fayldan ma&lsquo;lumot yuklash</td></tr>
-          <tr><td>Tasdiqlash</td><td>Yozuvlarni kelishish</td></tr>
-          <tr><td>Tayinlash</td><td>Mas&lsquo;ullarni tayinlash</td></tr>
-          <tr><td>Jarayondagi vazifani tahrirlash</td><td>Ijrochi boshlagan vazifani o&lsquo;zgartirish</td></tr>
-          <tr><td>Bekor qilingan vazifani qaytarish</td><td>Vazifani qaytadan ishga qo&lsquo;yish</td></tr>
-          <tr><td>Majburiy tahrirlash</td><td>Tugallangan va bekor qilingan vazifalarni tahrirlash</td></tr>
-          <tr><td>Loglarni o&lsquo;chirish</td><td>O&lsquo;zgarishlar tarixidan yozuv olib tashlash</td></tr>
+          <tr><td><span class="ui">Eksport</span></td><td>Ma&lsquo;lumotni Excelga chiqarish</td></tr>
+          <tr><td><span class="ui">Import</span></td><td>Fayldan ma&lsquo;lumot yuklash</td></tr>
+          <tr><td><span class="ui">Tasdiqlash</span></td><td>Yozuvlarni kelishish</td></tr>
+          <tr><td><span class="ui">Tayinlash</span></td><td>Mas&lsquo;ullarni tayinlash</td></tr>
+          <tr><td><span class="ui">Jarayondagini tahrirlash</span></td><td>Ijrochi boshlagan vazifani o&lsquo;zgartirish</td></tr>
+          <tr><td><span class="ui">Qayta ochish</span></td><td>Vazifani qaytadan ishga qo&lsquo;yish</td></tr>
+          <tr><td><span class="ui">Majburiy tahrirlash</span></td><td>Tugallangan va bekor qilingan vazifalarni tahrirlash</td></tr>
+          <tr><td><span class="ui">Loglarni o&lsquo;chirish</span></td><td>O&lsquo;zgarishlar tarixidan yozuv olib tashlash</td></tr>
+          <tr><td><span class="ui">Bekor qilish</span></td><td>Bitimni bekor qilish va shartnomani buzish</td></tr>
+          <tr><td><span class="ui">Boshqalarning yozuvlari bo&lsquo;yicha qidirish</span></td><td>Hamkasblar arizalarini ochmasdan qidiruvda topish</td></tr>
         </tbody>
       </table>
     </div>
@@ -489,17 +502,15 @@ dl.qa dd{margin:6px 0 0;color:var(--ink-2);max-width:68ch}
     </div>
     <p><b>Katalog butun kompaniya uchun umumiy.</b> Loyihalar, binolar, obyektlar va planlarning kompaniyadagi barchasi xodimga ko&lsquo;rinadi, hatto ularga <span class="ui">Faqat o&lsquo;z ma&lsquo;lumotlari</span> yoki <span class="ui">Bo&lsquo;lim</span> doirasi berilgan bo&lsquo;lsa ham: sotuv umumiy ro&lsquo;yxatdan olib boriladi.</p>
 
-    <p>Resurslar barcha bo&lsquo;limlarni qamrab oladi: mijozlar, arizalar, ariza holatlari, uchrashuvlar, loyihalar, binolar, bino turlari, ko&lsquo;chmas mulk ob&lsquo;ektlari, planlar, chegirmalar, bitimlar, to&lsquo;lovlar, to&lsquo;lov turlari, oluvchi hisobvaraqlari, hujjat shablonlari, hisobotlar, sotuv rejalari, vazifalar, vazifa loglari, foydalanuvchilar, rollar, ruxsatlar, kompaniyalar, bo&lsquo;limlar, hamkor API-kalitlari, boshqaruv paneli va sozlamalar.</p>
+    <p>Resurslar barcha bo&lsquo;limlarni qamrab oladi: mijozlar, arizalar, ariza holatlari, uchrashuvlar, loyihalar, binolar, bino turlari, ko&lsquo;chmas mulk ob&lsquo;ektlari, planlar, chegirmalar, bronlar, bitimlar, to&lsquo;lovlar, to&lsquo;lov turlari, oluvchi hisobvaraqlari, hujjat shablonlari, hisobotlar, sotuv rejalari, vazifalar, vazifa loglari, qo&lsquo;ng&lsquo;iroqlar, suhbat yozuvlari, valyuta kurslari, hujjatlar, foydalanuvchilar, rollar, ruxsatlar, kompaniyalar, bo&lsquo;limlar, hamkor API-kalitlari, boshqaruv paneli va sozlamalar.</p>
 
     <h4>Rol yaratish</h4>
     <ol class="steps">
       <li><p><span class="path">Sozlamalar<i>&rsaquo;</i>Rollar</span> ni oching va <span class="ui">Rol yaratish</span> ni bosing.</p></li>
       <li><p><span class="ui">Rol nomi</span> va <span class="ui">Rol kodi</span> ni to&lsquo;ldiring — kod noyob, lotin harflarida, masalan <code>SALES_MANAGER</code>.</p></li>
-      <li><p><span class="ui">Kategoriya</span> ni tanlang — u faqat interfeysdagi guruhlashga ta&lsquo;sir qiladi: Ma&lsquo;muriy, Boshqaruv, Operatsion, Faqat ko&lsquo;rish, Maxsus.</p></li>
-      <li><p><span class="ui">Ta&lsquo;sir doirasi</span> ni tanlang: Butun tizim, Kompaniya, Bo&lsquo;lim yoki Faqat o&lsquo;z ma&lsquo;lumotlari. Bu kirish hajmining asosiy tugmasi.</p></li>
-      <li><p><span class="ui">Ruxsatlar matritsasi</span> blokida kerakli &laquo;amal &times; resurs&raquo; birikmalarini belgilang. <span class="ui">Ruxsatlar</span> hisoblagichi nechtasi belgilanganini ko&lsquo;rsatadi.</p></li>
-      <li><p><span class="ui">Kompaniyalar</span> maydonida kompaniyalarni ko&lsquo;rsating. Kompaniyasiz rol butun tizimda amal qiladi, shuning uchun uni faqat tizim administratori yarata oladi — qolganlar uchun maydon majburiy.</p></li>
-      <li><p><span class="ui">Faol rol</span> bayrog&lsquo;ini tekshiring va saqlang.</p></li>
+      <li><p><span class="ui">Faol rol</span> bayrog&lsquo;ini tekshiring: o&lsquo;chirilgan rol huquq bermaydi.</p></li>
+      <li><p><span class="ui">Ruxsatlar matritsasi</span> blokida kerakli bo&lsquo;limni oching va amallarni kerakli darajada belgilang: «Mening…» — faqat o&lsquo;z yozuvlari, <span class="ui">Kompaniya darajasida</span> — butun kompaniya, pastda — alohida bo&lsquo;limlar, <span class="ui">Butun tizim</span> — barcha kompaniyalar (bu darajani faqat tizim administratori ko&lsquo;radi). Kompaniya va uning bo&lsquo;limlari ko&lsquo;rinishi uchun <span class="ui">Kompaniya qo&lsquo;shish</span> yozuvi ostidagi kompaniya nomini bosing. Nechta ruxsat belgilangani blok sarlavhasi yonida yozilgan.</p></li>
+      <li><p><span class="ui">Yaratish</span> ni bosing. Rol doirasini tizim o&lsquo;zi aniqlaydi — belgilangan eng keng daraja bo&lsquo;yicha.</p></li>
     </ol>
 
     <div class="note">
@@ -544,6 +555,7 @@ dl.qa dd{margin:6px 0 0;color:var(--ink-2);max-width:68ch}
       <li><b><span class="ui">Bekor qilish</span></b> (bitimlar) — tahrirlashdan alohida: menejer shartnomani tahrirlaydi, rahbar bekor qiladi. Yangilanishda bu huquqni bitimlarni tahrirlay oladigan barcha rollar oldi.</li>
       <li><b>«Hisobotlar»</b> (ko&lsquo;rish) «Hisobotlar» bo&lsquo;limini — dashbord ma&rsquo;lumotlari bo&lsquo;yicha hisobotlar, «Yuklab olish» yorlig&lsquo;i, reja-fakt — va Arizalar, Uchrashuvlar, Bitimlar va Moliyadagi «Umumiy jadval» yorliqlarini ochadi. Bu huquqsiz «Umumiy jadval» yorliqlari yo&lsquo;q. Hisobotlarda faqat rolga ko&lsquo;rish ochiq bo&lsquo;limlar ko&lsquo;rinadi; «Hisobotlar» huquqi doirasi ma&rsquo;lumotlarning o&lsquo;zini ham cheklaydi.</li>
       <li><b>«Dashbord»</b>: ko&lsquo;rish — dashbord; kompaniya darajasida tahrirlash — rollar uchun doska shablonlari.</li>
+      <li><b><span class="ui">Hujjatlar</span></b> (ko&lsquo;rish) «Darslik» bo&lsquo;limida <span class="ui">Hujjatlar</span> yorlig&lsquo;ini ochadi: GOST to&lsquo;plami, texnik hujjatlar va tizimga qo&lsquo;yilgan talablar. Darsliklarni hamma ko&lsquo;radi. Amaldagi rollarda siz belgini qo&lsquo;ymaguningizcha bu huquq yo&lsquo;q; tizim administratori hujjatlarni doim ko&lsquo;radi. Yangi o&lsquo;rnatishda bu huquq namunaviy «Kompaniya administratori» rolida darhol bor.</li>
       <li>Bronlar ro&lsquo;yxati ustidagi hisoblagichlar uchun faqat «Bronlar: ko&lsquo;rish» huquqi kerak.</li>
       <li>Namunaviy rollar (<code>init_permissions</code>) endi «Qo&lsquo;ng&lsquo;iroqlar» va «Suhbat yozuvlari»ni o&lsquo;z ichiga oladi: bo&lsquo;lim rahbari — bo&lsquo;lim bo&lsquo;yicha, menejer — o&lsquo;zinikilar, kuzatuvchi — ko&lsquo;rish. Kompaniyaning o&lsquo;z rollarini buyruq o&lsquo;zgartirmaydi — qo&lsquo;ng&lsquo;iroqlar va bronlar huquqlari rol muharririda beriladi.</li>
     </ul>
@@ -562,19 +574,19 @@ dl.qa dd{margin:6px 0 0;color:var(--ink-2);max-width:68ch}
   </section>
 
   <!-- ═══════════════ 05 ═══════════════ -->
-  <section class="ch" id="c5">
+  <section class="ch" id="c5" data-route="/projects /settings?tab=realty">
     <h3><em>05</em>Loyiha va binolar</h3>
     <p class="lede">Ko&lsquo;chmas mulk katalogi: turar-joy majmuasi, uning korpuslari va mijozga ko&lsquo;rsatiladigan hamma narsa.</p>
 
     <h4>Loyiha yaratish</h4>
     <ol class="steps">
       <li><p><span class="path">Loyihalar</span> ni oching va <span class="ui">Loyiha yaratish</span> ni bosing.</p></li>
-      <li><p><span class="ui">Loyiha nomi</span> va <span class="ui">Manzil</span> ni to&lsquo;ldiring.</p></li>
-      <li><p><span class="ui">Tavsif</span> va <span class="ui">Rejalashtirilgan kadastr sanasi</span> ni qo&lsquo;shing.</p></li>
-      <li><p><span class="ui">Noyob savdo takliflari (USP)</span> blokini to&lsquo;ldiring — <span class="ui">USP 1</span>, <span class="ui">USP 2</span>, <span class="ui">USP 3</span>. Menejerlar bu iboralarni mijoz bilan suhbatda ishlatadi.</p></li>
-      <li><p><span class="ui">Yuridik ma&lsquo;lumotlar</span> va <span class="ui">Quruvchi rekvizitlari</span> ni kiriting — ular shartnomalarga qo&lsquo;yiladi.</p></li>
+      <li><p><span class="ui">Loyiha nomi</span> va <span class="ui">Manzil</span> ni, xohlasangiz <span class="ui">Tavsif</span> ni ham to&lsquo;ldiring. Tizim administratori kompaniyani ham tanlaydi.</p></li>
       <li><p><span class="ui">Prays valyutasi</span> ni tanlang — ob&lsquo;ektlar narxlari berilgan valyuta. Bitim tuzilganda narx bitim kunidagi kurs bo&lsquo;yicha kompaniyaning bitimlar valyutasiga qayta hisoblanadi. Prays valyutasini o&lsquo;zgartirish narxlarni qayta hisoblamaydi: uni prays bilan birga o&lsquo;zgartiring.</p></li>
-      <li><p>Saqlang, so&lsquo;ng <span class="ui">Galereya</span> yorlig&lsquo;ida <span class="ui">Rasm yuklash</span> orqali suratlarni yuklang.</p></li>
+      <li><p><span class="ui">Saqlash</span> ni bosing va yaratilgan loyihani oching: qolgani kartochkada, <span class="ui">Loyiha tafsilotlari</span> yorlig&lsquo;ida to&lsquo;ldiriladi.</p></li>
+      <li><p><span class="ui">Rejalashtirilgan kadastr sanasi</span> ni va <span class="ui">Noyob savdo takliflari (USP)</span> blokini to&lsquo;ldiring — <span class="ui">USP 1</span>, <span class="ui">USP 2</span>, <span class="ui">USP 3</span>. Menejerlar bu iboralarni mijoz bilan suhbatda ishlatadi.</p></li>
+      <li><p><span class="ui">Yuridik ma&lsquo;lumotlar</span> blokida <span class="ui">Quruvchi rekvizitlari</span> ni kiriting — ular shartnomalarga qo&lsquo;yiladi. <span class="ui">Saqlash</span> ni bosing.</p></li>
+      <li><p><span class="ui">Galereya</span> yorlig&lsquo;ida <span class="ui">Rasm yuklash</span> orqali suratlarni yuklang.</p></li>
     </ol>
 
     <h4>Loyihani boshqa kompaniyaga topshirish</h4>
@@ -586,9 +598,8 @@ dl.qa dd{margin:6px 0 0;color:var(--ink-2);max-width:68ch}
     <h4>Bino qo&lsquo;shish</h4>
     <ol class="steps">
       <li><p>Loyiha kartochkasida <span class="ui">Binolar</span> yorlig&lsquo;ini oching va <span class="ui">Bino qo&lsquo;shish</span> ni bosing.</p></li>
-      <li><p><span class="ui">Nomi/Raqami</span>, <span class="ui">Qavatlar soni</span>, <span class="ui">Ship balandligi (m)</span>, <span class="ui">Material</span> ni to&lsquo;ldiring.</p></li>
-      <li><p>Ma&lsquo;lumotnomadan <span class="ui">Bino turi</span> ni tanlang (09-bobga qarang) va <span class="ui">Sotuv boshlanish sanasi</span> ni ko&lsquo;rsating.</p></li>
-      <li><p>Saqlang. Bino kartochkasida yorliqlar paydo bo&lsquo;ladi: <span class="ui">Bino tafsilotlari</span>, <span class="ui">Ob&lsquo;ektlar</span>, <span class="ui">Planlar</span>, <span class="ui">Galereya</span>, <span class="ui">Loglar</span>.</p></li>
+      <li><p><span class="ui">Bino nomi/raqami</span> va <span class="ui">Qavatlar soni</span> ni to&lsquo;ldiring, ma&lsquo;lumotnomadan <span class="ui">Bino turi</span> ni tanlang (09-bobga qarang) va <span class="ui">Saqlash</span> ni bosing.</p></li>
+      <li><p>Bino kartochkasini oching: unda <span class="ui">Bino tafsilotlari</span>, <span class="ui">Ob&lsquo;ektlar</span>, <span class="ui">Planlar</span>, <span class="ui">Galereya</span>, <span class="ui">Loglar</span> yorliqlari bor. <span class="ui">Bino tafsilotlari</span> yorlig&lsquo;ida <span class="ui">Holat</span>, <span class="ui">Ship balandligi (m)</span>, <span class="ui">Material</span>, <span class="ui">Sotuv boshlanish sanasi</span> ni to&lsquo;ldiring va saqlang.</p></li>
     </ol>
 
     <div class="note">
@@ -597,7 +608,7 @@ dl.qa dd{margin:6px 0 0;color:var(--ink-2);max-width:68ch}
   </section>
 
   <!-- ═══════════════ 06 ═══════════════ -->
-  <section class="ch" id="c6">
+  <section class="ch" id="c6" data-route="/projects/*">
     <h3><em>06</em>Ob&lsquo;ektlarni yuklash</h3>
     <p class="lede">Kvartiralar Exceldan to&lsquo;plam holida yuklanadi — qo&lsquo;lda kiritilmaydi.</p>
     <p><span class="ui">Shablonni yuklab olish</span> va <span class="ui">Excel yuklash</span> tugmalari <span class="ui">Ko&lsquo;chmas mulk ob&lsquo;ektlari</span> resursiga <span class="ui">Yaratish</span> huquqi bo&lsquo;lganda ko&lsquo;rinadi. Yuklash orqali rezerv qo&lsquo;yish va bekor qilish uchun <span class="ui">Tahrirlash</span> huquqi ham kerak. Shunday qilib, yuklashni, masalan, praysni yangilaydigan loyiha rahbariga topshirish mumkin.</p>
@@ -606,7 +617,7 @@ dl.qa dd{margin:6px 0 0;color:var(--ink-2);max-width:68ch}
       <li><p>Bino kartochkasini oching, <span class="ui">Ob&lsquo;ektlar</span> yorlig&lsquo;i.</p></li>
       <li><p><span class="ui">Shablonni yuklab olish</span> ni bosing. Faylda ikkita varaq bor: ma&lsquo;lumot kiritiladigan varaq va <b>&laquo;Подсказки&raquo;</b> — ruxsat etilgan tur va holat kodlari.</p></li>
       <li><p>Birinchi varaqni to&lsquo;ldiring. Ustun nomlarini o&lsquo;zgartirib bo&lsquo;lmaydi.</p></li>
-      <li><p><span class="ui">Ob&lsquo;ektlarni yuklash</span> ni bosing va faylni tanlang.</p></li>
+      <li><p><span class="ui">Excel yuklash</span> ni bosing va faylni tanlang.</p></li>
       <li><p>Natijani tekshiring: tizim nechta yozuv yaratilgani, nechtasi yangilangani va qaysi qatorlar o&lsquo;tkazib yuborilganini xabar qiladi.</p></li>
     </ol>
 
@@ -678,7 +689,7 @@ python manage.py raise_prices --building 26 --percent 15 --apply</code></pre>
   </section>
 
   <!-- ═══════════════ 07 ═══════════════ -->
-  <section class="ch" id="c7">
+  <section class="ch" id="c7" data-route="/projects/*">
     <h3><em>07</em>Planlar va galereya</h3>
     <p class="lede">Plan rasmlari to&lsquo;plam holida yuklanadi — fayl nomi rasm qayerga tushishini belgilaydi.</p>
 
@@ -712,7 +723,7 @@ python manage.py raise_prices --building 26 --percent 15 --apply</code></pre>
   </section>
 
   <!-- ═══════════════ 08 ═══════════════ -->
-  <section class="ch" id="c8">
+  <section class="ch" id="c8" data-route="/discounts">
     <h3><em>08</em>Chegirmalar</h3>
     <p class="lede">Chegirma — bu qoida, menejerning qo&lsquo;lda beradigan yon berishi emas.</p>
 
@@ -737,7 +748,7 @@ python manage.py raise_prices --building 26 --percent 15 --apply</code></pre>
   </section>
 
   <!-- ═══════════════ 09 ═══════════════ -->
-  <section class="ch" id="c9">
+  <section class="ch" id="c9" data-route="/settings?tab=applications /settings?tab=lead-sources /settings?tab=finances /settings?tab=currencies /settings?tab=bookings">
     <h3><em>09</em>Ma&lsquo;lumotnomalar</h3>
     <p class="lede">Menejerlar qiymat tanlaydigan ro&lsquo;yxatlar. Bir marta sozlanadi, yillar davomida ishlaydi.</p>
 
@@ -758,7 +769,7 @@ python manage.py raise_prices --building 26 --percent 15 --apply</code></pre>
     </div>
 
     <p><b>Bosqich qoidalari.</b> Holat oynasida <span class="ui">Majburiy maydonlar</span> ni tanlang: ularsiz arizani bu bosqichga o&lsquo;tkazib bo&lsquo;lmaydi. <span class="ui">Qayta qo&lsquo;ng&lsquo;iroq vazifalarini qo&lsquo;yish</span> tugmasi ariza shu bosqichda turganda «Перезвонить» vazifalarini yoqadi (odatda bu «Недозвон»).</p>
-    <p><b>Ariza maydonlari variantlari.</b> Holatlar ostida menejer lid sifati, to&lsquo;lov, maydon, to&lsquo;lov turi, xarid muddati, manzil va mijoz turini tanlaydigan ro&lsquo;yxatlar bor. Arizalarda turgan variantni o&lsquo;chirib bo&lsquo;lmaydi — uni faolsizlantiring: tanlovdan chiqadi, eski arizalarda qoladi. Lid sifatida <span class="ui">Bunday lid sifatli</span> belgisi bor: <span class="ui">Konversiya</span> hisoboti shu bo&lsquo;yicha hisoblaydi.</p>
+    <p><b>Ariza maydonlari variantlari.</b> Holatlar ostida menejer lid sifati, to&lsquo;lov, maydon, to&lsquo;lov turi, xarid muddati, manzil va mijoz turini tanlaydigan ro&lsquo;yxatlar bor. Arizalarda turgan variantni o&lsquo;chirib bo&lsquo;lmaydi — uni faolsizlantiring: tanlovdan chiqadi, eski arizalarda qoladi. Lid sifatida <span class="ui">Bunday lid sifatli (&laquo;Konversiya&raquo; hisoboti)</span> belgisi bor: <span class="ui">Konversiya</span> hisoboti shu bo&lsquo;yicha hisoblaydi.</p>
     <p>Sotuv bo&lsquo;limi jadvali bo&lsquo;yicha bosqichlar, majburiy maydonlar va sabablar serverda bitta buyruq bilan, rollar boshqasi bilan sozlanadi. <code>--apply</code> kalitisiz ikkalasi ham faqat nima o&lsquo;zgarishini ko&lsquo;rsatadi:</p>
     <pre><code>python manage.py setup_sales_funnel --apply
 python manage.py setup_access_matrix --apply --create-missing</code></pre>
@@ -845,7 +856,7 @@ python manage.py setup_access_matrix --apply --create-missing</code></pre>
   </section>
 
   <!-- ═══════════════ 10 ═══════════════ -->
-  <section class="ch" id="c10">
+  <section class="ch" id="c10" data-route="/settings?tab=templates">
     <h3><em>10</em>Hujjat shablonlari</h3>
     <p class="lede">Shartnoma sizning .docx faylingizdan bitim ma&lsquo;lumotlari qo&lsquo;yilgan holda shakllanadi.</p>
 
@@ -855,7 +866,7 @@ python manage.py setup_access_matrix --apply --create-missing</code></pre>
       <li><p><span class="ui">Shablon nomi</span> ni kiriting va <span class="ui">Shablon fayli (.docx)</span> ni biriktiring. Tizim boshqa formatni qabul qilmaydi.</p></li>
       <li><p><span class="ui">Shablon turi</span> ni tanlang: <span class="ui">Bitim shartnomasi</span> yoki <span class="ui">Bron shartnomasi</span>. Shablon ro&lsquo;yxatlari aralashmaydi — bron kartochkasida faqat bron shartnomalari, bitim kartochkasida faqat bitim shartnomalari taklif qilinadi. Bron shartnomasining o&lsquo;z teglari bor: bron muddati (kun), bron sanalari, bron paytidagi narx va badal; bronda to&lsquo;lov jadvali yo&lsquo;q.</p></li>
       <li><p>Qo&lsquo;llanish doirasini belgilang: loyihalar, binolar va ko&lsquo;chmas mulk turlari. Doira bo&lsquo;sh bo&lsquo;lsa, shablon hamma joyda ochiq. Kamida bitta loyiha, bino yoki ko&lsquo;chmas mulk turi tanlangan zahoti shablon faqat mos bitim va bronlarda ko&lsquo;rinadi — masalan, <span class="ui">Kvartira</span> turi tanlangan shablon do&lsquo;kon yoki parkingda chiqmaydi.</p></li>
-      <li><p>Saqlang. <span class="ui">Teglar bo&lsquo;yicha yordam</span> tugmasi teglarning to&lsquo;liq ro&lsquo;yxatini ochadi.</p></li>
+      <li><p>Saqlang. Metkalarning to&lsquo;liq ro&lsquo;yxati — shu yorliqdagi <span class="ui">Belgilar bo&lsquo;yicha qo&lsquo;llanma</span> blokida.</p></li>
       <li><p>Ro&lsquo;yxatdagi <span class="ui">Kompaniya</span> ustunini tekshiring. Shablon faqat o&lsquo;z kompaniyasiga ochiq; <span class="ui">Barcha kompaniyalar uchun umumiy</span> degani — uni hamma ko&lsquo;radi. Shablon noto&lsquo;g&lsquo;ri kompaniyaga tushib qolsa, tizim administratori uni kerakli kompaniyaga ko&lsquo;chiradi — aks holda menejerlar uni ko&lsquo;rmaydi.</p></li>
     </ol>
 
@@ -921,19 +932,19 @@ python manage.py setup_access_matrix --apply --create-missing</code></pre>
   </section>
 
   <!-- ═══════════════ 11 ═══════════════ -->
-  <section class="ch" id="c11">
+  <section class="ch" id="c11" data-route="/settings?tab=api-keys /settings?tab=distribution /settings?tab=meta-leads /settings?tab=onec /settings?tab=sms /calls">
     <h3><em>11</em>Hamkor API-kalitlari</h3>
     <p class="lede">Sayt, Telegram-bot va hamkorlar uchun kirish — ularga hisob ochmasdan.</p>
 
     <ol class="steps">
       <li><p><span class="path">Sozlamalar<i>&rsaquo;</i>API-kalitlar</span> ni oching va <span class="ui">API-kalit yaratish</span> ni bosing.</p></li>
       <li><p><span class="ui">Hamkor nomi</span> ni to&lsquo;ldiring — masalan &laquo;Kompaniya sayti&raquo; yoki &laquo;Telegram Bot&raquo;.</p></li>
-      <li><p><span class="ui">Ruxsat etilgan amallar</span> blokida faqat zarurini belgilang: <span class="ui">Loyihalarni ko&lsquo;rish</span>, <span class="ui">Binolarni ko&lsquo;rish</span>, <span class="ui">Planlarni ko&lsquo;rish</span>, <span class="ui">Ariza yaratish</span>, <span class="ui">ATS&lsquo;dan qo&lsquo;ng&lsquo;iroqlarni yuklash</span>.</p></li>
-      <li><p><span class="ui">Kompaniyalarga kirish</span> maydonida kompaniyalarni tanlang. <b>Bo&lsquo;sh maydon hech kimning ma&lsquo;lumotiga kirish bermaydi</b> — hamkor bo&lsquo;sh javob oladi, shuning uchun kompaniyani aniq ko&lsquo;rsatish kerak. Kompaniya administratori hamkorga faqat o&lsquo;z kompaniyasi ma&lsquo;lumotlarini ochishi mumkin.</p></li>
-      <li><p><span class="ui">Ruxsat etilgan IP-manzillar</span> ni vergul bilan ko&lsquo;rsating. Bo&lsquo;sh — istalgan manzildan.</p></li>
-      <li><p><span class="ui">Daqiqadagi so&lsquo;rovlar</span> va <span class="ui">Kundagi so&lsquo;rovlar</span> chegaralarini belgilang — hamkorni aynan shular cheklaydi, tizimning umumiy chegarasi ochiq API ga taalluqli emas.</p></li>
+      <li><p><span class="ui">Ruxsat berilgan amallar</span> blokida faqat zarurini belgilang: <span class="ui">Loyihalarni ko&lsquo;rish</span>, <span class="ui">Binolarni ko&lsquo;rish</span>, <span class="ui">Planlarni ko&lsquo;rish</span>, <span class="ui">Ariza yaratish</span>, <span class="ui">ATS&lsquo;dan qo&lsquo;ng&lsquo;iroqlarni yuklash</span>.</p></li>
+      <li><p><span class="ui">Kompaniyalarga ruxsat</span> maydonida kompaniyalarni tanlang. <b>Bo&lsquo;sh maydon hech kimning ma&lsquo;lumotiga kirish bermaydi</b> — hamkor bo&lsquo;sh javob oladi, shuning uchun kompaniyani aniq ko&lsquo;rsatish kerak. Kompaniya administratori hamkorga faqat o&lsquo;z kompaniyasi ma&lsquo;lumotlarini ochishi mumkin.</p></li>
+      <li><p><span class="ui">Ruxsat berilgan IP-manzillar</span> ni vergul bilan ko&lsquo;rsating. Bo&lsquo;sh — istalgan manzildan.</p></li>
+      <li><p><span class="ui">Daqiqasiga so&lsquo;rovlar</span> va <span class="ui">Kuniga so&lsquo;rovlar</span> chegaralarini belgilang — hamkorni aynan shular cheklaydi, tizimning umumiy chegarasi ochiq API ga taalluqli emas.</p></li>
       <li><p><span class="ui">Amal qilish muddati (ixtiyoriy)</span> ni qo&lsquo;ying. Bo&lsquo;sh — muddatsiz.</p></li>
-      <li><p>Saqlang va <b>kalitni darhol nusxalang</b>.</p></li>
+      <li><p><span class="ui">Yaratish</span> ni bosing va <b>kalitni darhol nusxalang</b>.</p></li>
     </ol>
 
     <div class="warn">
@@ -952,7 +963,7 @@ python manage.py setup_access_matrix --apply --create-missing</code></pre>
       <li><p><span class="path">Sozlamalar<i>&rsaquo;</i>Meta reklamasi</span> ni oching va <span class="ui">Sahifani ulash</span> ni bosing.</p></li>
       <li><p>Sahifa ID raqami, ilovaning maxfiy kaliti va tokenni kiriting. Lidlar kimga tushishini kompaniyaning umumiy navbati hal qiladi — quyidagi «Arizalarni taqsimlash» ga qarang.</p></li>
       <li><p><span class="ui">Saqlash</span> ni bosing. CRM kalitlarni darhol tekshiradi. Meta rad etsa, sababi ulanish kartochkasida ko&lsquo;rinadi.</p></li>
-      <li><p><span class="ui">Manzil (Callback URL)</span> va <span class="ui">Tasdiqlash belgisi</span> ni Meta dasturchi kabinetining Webhooks &rarr; Page bo&lsquo;limiga nusxalang va <code>leadgen</code> maydoniga obuna bo&lsquo;ling.</p></li>
+      <li><p><span class="ui">Manzil (Callback URL)</span> va <span class="ui">Tasdiqlash belgisi (Verify token)</span> ni Meta dasturchi kabinetining Webhooks &rarr; Page bo&lsquo;limiga nusxalang va <code>leadgen</code> maydoniga obuna bo&lsquo;ling.</p></li>
       <li><p>Haqiqiy telefon raqami bilan sinov lidini yuboring. U <span class="path">Arizalar</span> bo&lsquo;limida paydo bo&lsquo;ladi, ulanish holati esa <span class="ui">Ishlayapti</span> ga o&lsquo;zgaradi.</p></li>
     </ol>
     <p>Arizada manba (Instagram yoki Facebook) va kampaniya nomi bo&lsquo;ladi, izohda esa e&lsquo;lon va forma javoblari turadi. Meta maydonni bildirmasa, faqat «Ijtimoiy tarmoqlar» turi qoladi. Har bir lid bilan nima bo&lsquo;lganini <span class="ui">Oxirgi lidlar</span> tugmasi ko&lsquo;rsatadi.</p>
@@ -975,12 +986,12 @@ python manage.py setup_access_matrix --apply --create-missing</code></pre>
     </div>
 
     <h4>Reklamadan kelgan lidlarni fayl bilan yuklash</h4>
-    <p>Lidlar API orqali emas, reklama kabinetidan yuklama ko&lsquo;rinishida kelsa, ular serverdagi buyruq bilan yuklanadi. Faylning har bir qatori mijoz kartochkasiga va <span class="ui">Yangi lid</span> ustunidagi arizaga aylanadi — operatorga doskani yuqoridan pastga qarab obzvon qilish qoladi.</p>
+    <p>Lidlar API orqali emas, reklama kabinetidan yuklama ko&lsquo;rinishida kelsa, ular serverdagi buyruq bilan yuklanadi. Faylning har bir qatori mijoz kartochkasiga va <span class="ui">Новый лид</span> ustunidagi arizaga aylanadi — operatorga doskani yuqoridan pastga qarab obzvon qilish qoladi.</p>
     <pre><code>python manage.py import_leads leads.xlsx --company 5
 python manage.py import_leads leads.xlsx --company 5 --limit 5 --apply
 python manage.py import_leads leads.xlsx --company 5 --apply</code></pre>
     <p>Birinchi buyruq hech narsani o&lsquo;zgartirmaydi va bo&lsquo;lajak yuklashning raqamlarini ko&lsquo;rsatadi, ikkinchisi sinov uchun dastlabki beshta qatorni oladi, uchinchisi faylni to&lsquo;liq yuklaydi. Ustunlar nomi bo&lsquo;yicha aniqlanadi: <code>Ism</code>, <code>Telefon</code>, <code>Formada yozilgani</code>, <code>Birinchi yozilgan vaqt</code>, <code>Necha marta yozilgan</code> — va ularning ruscha muqobillari.</p>
-    <p><span class="ui">Kim yaratgan</span> ustunida bunday arizalar <span class="ui">Система</span> deb imzolanadi. <span class="ui">Заявка с сайта</span> belgisi faqat manbasi «Internet» bo&lsquo;lgan arizalarda qoladi — yuklangan lid saytdan kelganday ko&lsquo;rinmasligi uchun. <code>--author &lt;login&gt;</code> kaliti uning o&lsquo;rniga xodim ismini qo&lsquo;yadi.</p>
+    <p><span class="ui">Mas&lsquo;ul xodim</span> ustunida bunday arizalar <span class="ui">Система</span> deb imzolanadi. <span class="ui">Заявка с сайта</span> belgisi faqat manbasi «Internet» bo&lsquo;lgan arizalarda qoladi — yuklangan lid saytdan kelganday ko&lsquo;rinmasligi uchun. <code>--author &lt;login&gt;</code> kaliti uning o&lsquo;rniga xodim ismini qo&lsquo;yadi.</p>
     <div class="tip">
       <p><b>Takroriy raqam yangi kartochka yaratmaydi.</b> Mijoz kompaniya ichida istalgan yozilishdagi telefon bo&lsquo;yicha qidiriladi: odam bazada bo&lsquo;lsa, faqat ariza yaratiladi, uning F.I.Sh. esa o&lsquo;zgarmaydi — reklama formasida odam bir so&lsquo;z yozadi, menejer aniqlagan ismni o&lsquo;chirib yuborish mumkin emas. Formadagi ism ariza izohlarida ko&lsquo;rinadi. Ayni faylni qayta yuklash hech narsani takrorlamaydi: izohlarda yuklash belgisi qoladi.</p>
     </div>
@@ -1013,7 +1024,7 @@ python manage.py import_leads leads.xlsx --company 5 --apply</code></pre>
   </section>
 
   <!-- ═══════════════ 12 ═══════════════ -->
-  <section class="ch" id="c12">
+  <section class="ch" id="c12" data-route="/reports">
     <h3><em>12</em>Sotuv rejalari</h3>
     <p class="lede">&laquo;Hisobotlar&raquo; bo&lsquo;limi orqali yuklanadi, lekin bu odatda administrator vazifasi.</p>
 
@@ -1030,7 +1041,7 @@ python manage.py import_leads leads.xlsx --company 5 --apply</code></pre>
   </section>
 
   <!-- ═══════════════ 13 ═══════════════ -->
-  <section class="ch" id="c13">
+  <section class="ch" id="c13" data-route="/settings">
     <h3><em>13</em>Yangi kompaniyani ishga tushirish</h3>
     <p class="lede">Noldan boshlash tartibi. Bandlar ketma-ket bajariladi — har biri oldingisiga tayanadi.</p>
 
@@ -1038,7 +1049,7 @@ python manage.py import_leads leads.xlsx --company 5 --apply</code></pre>
       <li><p><b>Kompaniya.</b> <span class="path">Sozlamalar<i>&rsaquo;</i>Kompaniyalar</span> &rarr; <span class="ui">Kompaniya yaratish</span>: nomi va kodi.</p></li>
       <li><p><b>Bo&lsquo;limlar.</b> Kerak bo&lsquo;lsa ierarxiya bilan bo&lsquo;linmalar tuzilmasini yarating.</p></li>
       <li><p><b>Rollar.</b> Asosiy rollarni tekshiring va yetishmasa o&lsquo;zingiznikini yarating. Har birining ta&lsquo;sir doirasini belgilang.</p></li>
-      <li><p><b>Moliya ma&lsquo;lumotnomalari.</b> Kamida bitta <span class="ui">To&lsquo;lov turi</span> va bitta <span class="ui">Hisob</span> yarating — usiz bitimlar to&lsquo;xtaydi.</p></li>
+      <li><p><b>Moliya ma&lsquo;lumotnomalari.</b> Kamida bitta to&lsquo;lov turi va bitta oluvchi hisobini yarating — usiz bitimlar to&lsquo;xtaydi.</p></li>
       <li><p><b>Valyutalar.</b> <span class="path">Sozlamalar<i>&rsaquo;</i>Valyutalar</span>: bitimlar valyutasi va qo&lsquo;llab-quvvatlanadigan valyutalar; bugungi kurslar yuklanganini tekshiring. Loyihalarda <span class="ui">Prays valyutasi</span> ni ko&lsquo;rsating.</p></li>
       <li><p><b>Ariza ma&lsquo;lumotnomalari.</b> Ariza holatlari, rad etish va maqsadsiz sabablari.</p></li>
       <li><p><b>Bino turlari.</b> Ishlatiladigan konstruksiya turlarini kiriting.</p></li>

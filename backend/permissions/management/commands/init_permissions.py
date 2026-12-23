@@ -78,7 +78,8 @@ class Command(BaseCommand):
         created_count = 0
         
         for resource in resources:
-            for action in [*actions, *Permission.EXTRA_ACTIONS.get(resource, ())]:
+            base = ['VIEW'] if resource in Permission.VIEW_ONLY else actions
+            for action in [*base, *Permission.EXTRA_ACTIONS.get(resource, ())]:
                 for scope in scopes:
                     code = f"{action}_{resource}_{scope}"
                     

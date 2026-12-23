@@ -37,6 +37,7 @@ const TaskDetailPage = lazy(() => import('./pages/TaskDetailPage'));
 const FinancesPage = lazy(() => import('./pages/FinancesPage'));
 const PaymentDetailPage = lazy(() => import('./pages/PaymentDetailPage'));
 const ReportsPage = lazy(() => import('./pages/ReportsPage'));
+const HandbookPage = lazy(() => import('./pages/HandbookPage'));
 // Permissions pages
 const CompanyDetailPage = lazy(() => import('./pages/permissions/CompanyDetailPage'));
 const RoleDetailPage = lazy(() => import('./pages/permissions/RoleDetailPage'));
@@ -198,6 +199,11 @@ const router = createBrowserRouter([
                 <ReportsPage />
               </PermissionRoute>
             )
+          },
+          {
+            // Учебники открыты всем; документы внутри — по праву «Документация»
+            path: 'handbook',
+            element: <HandbookPage />,
           },
           {
             path: 'settings',
