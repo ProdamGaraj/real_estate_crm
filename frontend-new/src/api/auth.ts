@@ -1,4 +1,5 @@
 import apiClient from './axios';
+import { setAccessToken } from './tokenStore';
 import type { UserAccount } from './permissions';
 import type { Role } from '../utils/permissions';
 
@@ -74,8 +75,24 @@ export const fetchCurrentUser = async (): Promise<AuthUserProfile> => {
  *
  * Refresh-токен не передаётся: браузер сам отправляет httpOnly-cookie,
  * а сервер возвращает только новый access.
+ *
+ * Обновление одно на всё приложение, кто бы его ни вызвал — восстановление
+ * сессии или перехватчик после 401. При ротации первый ответ обесценивает
+ * прежний refresh-токен: второй параллельный запрос получил бы отказ,
+ * и пользователя выбросило бы на страницу входа.
  */
-export const refreshAccessToken = async (): Promise<{ access: string }> => {
-  const response = await apiClient.post('/token/refresh/', {});
-  return response.data;
+let refreshPromise: Promise<{ access: string }> | null = null;
+
+export const refreshAccessToken = (): Promise<{ access: string }> => {
+  if (!refreshPromise) {
+    refreshPromise = apiClient.post('/token/refresh/', {})
+      .then((response) => {
+        setAccessToken(response.data.access);
+        return response.data;
+      })
+      .finally(() => {
+        refreshPromise = null;
+      });
+  }
+  return refreshPromise;
 };

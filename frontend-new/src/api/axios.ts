@@ -1,6 +1,6 @@
 import axios from 'axios';
 import { refreshAccessToken } from './auth';
-import { clearAccessToken, getAccessToken, setAccessToken } from './tokenStore';
+import { clearAccessToken, getAccessToken } from './tokenStore';
 
 // Используем переменную окружения или относительный путь для работы через nginx
 const API_BASE_URL = import.meta.env.VITE_API_URL || '/api';
@@ -63,30 +63,6 @@ const isPublicEndpoint = (url: string | undefined): boolean => {
   return PUBLIC_ENDPOINTS.some(endpoint => url.includes(endpoint));
 };
 
-/**
- * Обновление токена выполняется в одном экземпляре на всё приложение.
- *
- * Страница отправляет несколько запросов одновременно, и без этой блокировки
- * каждый начинал собственное обновление. При включённой ротации refresh-токена
- * первый ответ обесценивал токен для остальных, и пользователя выбрасывало
- * на страницу входа.
- */
-let refreshPromise: Promise<{ access: string }> | null = null;
-
-const refreshTokensOnce = () => {
-  if (!refreshPromise) {
-    refreshPromise = refreshAccessToken()
-      .then((response) => {
-        setAccessToken(response.access);
-        return response;
-      })
-      .finally(() => {
-        refreshPromise = null;
-      });
-  }
-  return refreshPromise;
-};
-
 // Перехватчик ЗАПРОСОВ (добавляет токен в заголовок и проактивно обновляет его)
 apiClient.interceptors.request.use(
   async (config) => {
@@ -105,7 +81,7 @@ apiClient.interceptors.request.use(
     // Проверяем, нужно ли обновить токен заранее
     if (accessToken && isTokenExpiringSoon(accessToken)) {
       try {
-        const response = await refreshTokensOnce();
+        const response = await refreshAccessToken();
         config.headers.Authorization = `Bearer ${response.access}`;
         return config;
       } catch (error) {
@@ -148,7 +124,7 @@ apiClient.interceptors.response.use(
 
       try {
         // Параллельные 401 переиспользуют один и тот же запрос обновления
-        const response = await refreshTokensOnce();
+        const response = await refreshAccessToken();
 
         // Обновляем заголовок в оригинальном запросе
         originalRequest.headers.Authorization = `Bearer ${response.access}`;
