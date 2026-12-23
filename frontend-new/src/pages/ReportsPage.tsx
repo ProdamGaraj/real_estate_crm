@@ -8,6 +8,9 @@ import ReportBuilder from '../components/reports/ReportBuilder';
 import ListExports from '../components/reports/ListExports';
 import ConversionReport from '../components/reports/ConversionReport';
 import CallStatsReport from '../components/reports/CallStatsReport';
+import PaymentsReport from '../components/reports/PaymentsReport';
+import { useAuthStore } from '../store/authStore';
+import { hasPermission } from '../utils/permissions';
 import { useIsMobile } from '../hooks/useMobile';
 
 interface TabPanelProps {
@@ -31,9 +34,11 @@ function TabPanel({ children, active, isMobile = false }: TabPanelProps) {
 // Сначала — конверсия и звонки (их просил заказчик), затем отчёты на данных
 // дашборда и выгрузки списков; план-факт — следом. Вкладка — в адресе (?tab=),
 // чтобы на отчёт можно было дать ссылку
-const TABS = [
+const TABS: { id: string; labelKey: string; resource?: 'PAYMENT' }[] = [
   { id: 'conversion', labelKey: 'conversion.tab' },
   { id: 'calls', labelKey: 'conversion.calls_tab' },
+  // Список платежей — только тем, кто видит платежи
+  { id: 'payments', labelKey: 'payments_report.tab', resource: 'PAYMENT' },
   { id: 'builder', labelKey: 'report_builder.tab' },
   { id: 'exports', labelKey: 'list_exports.tab' },
   { id: 'projects', labelKey: 'pages.reports.project_report' },
@@ -44,13 +49,15 @@ export default function ReportsPage() {
     const { t } = useTranslation();
     const isMobile = useIsMobile();
     const [searchParams, setSearchParams] = useSearchParams();
-    const initial = TABS.findIndex((tab) => tab.id === searchParams.get('tab'));
+    const { user } = useAuthStore();
+    const tabs = TABS.filter((tab) => !tab.resource || hasPermission(user, 'VIEW', tab.resource));
+    const initial = tabs.findIndex((tab) => tab.id === searchParams.get('tab'));
     const [tabValue, setTabValue] = useState(initial >= 0 ? initial : 0);
-    const active = TABS[tabValue].id;
+    const active = tabs[Math.min(tabValue, tabs.length - 1)].id;
 
     const change = (value: number) => {
         setTabValue(value);
-        setSearchParams({ tab: TABS[value].id }, { replace: true });
+        setSearchParams({ tab: tabs[value].id }, { replace: true });
     };
 
     return (
@@ -64,12 +71,13 @@ export default function ReportsPage() {
                         variant="scrollable"
                         allowScrollButtonsMobile
                     >
-                        {TABS.map((tab) => <Tab key={tab.id} label={t(tab.labelKey)} />)}
+                        {tabs.map((tab) => <Tab key={tab.id} label={t(tab.labelKey)} />)}
                     </Tabs>
                 </Box>
                 <Box sx={{ p: isMobile ? 1 : 2 }}>
                     <TabPanel active={active === 'conversion'} isMobile={isMobile}><ConversionReport /></TabPanel>
                     <TabPanel active={active === 'calls'} isMobile={isMobile}><CallStatsReport /></TabPanel>
+                    <TabPanel active={active === 'payments'} isMobile={isMobile}><PaymentsReport /></TabPanel>
                     <TabPanel active={active === 'builder'} isMobile={isMobile}><ReportBuilder /></TabPanel>
                     <TabPanel active={active === 'exports'} isMobile={isMobile}><ListExports /></TabPanel>
                     <TabPanel active={active === 'projects'} isMobile={isMobile}><ProjectReport /></TabPanel>

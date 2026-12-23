@@ -306,7 +306,7 @@ class PaymentRowSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = Payment
-        fields = ['id', 'client', 'deal', 'amount', 'currency', 'due_date',
+        fields = ['id', 'client', 'deal', 'amount', 'currency', 'due_date', 'payment_date', 'created_at',
                   'status', 'payment_type', 'created_by', 'responsible_employee']
 
     def get_client(self, obj):

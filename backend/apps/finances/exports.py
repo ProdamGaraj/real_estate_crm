@@ -105,7 +105,7 @@ PAYMENTS_EXPORT = TableExport(
         Column('responsible', RESPONSIBLE, lambda p, ctx: employee_name(p.responsible_employee)),
         Column('created_by', tr('Кем создан', 'Created by', 'Kim yaratgan'),
                lambda p, ctx: employee_name(p.created_by), default=False),
-        Column('created_at', tr('Создан', 'Created', 'Yaratilgan'), lambda p, ctx: p.created_at, default=False),
+        Column('created_at', tr('Создан', 'Created', 'Yaratilgan'), lambda p, ctx: p.created_at),
     ],
     summaries=[
         summary('by_status', tr('По статусам', 'By status', "Holatlar bo'yicha"),

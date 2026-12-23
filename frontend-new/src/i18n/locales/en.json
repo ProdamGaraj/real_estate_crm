@@ -2488,6 +2488,22 @@
     "units": "Building units (price list)",
     "units_hint": "pick a project and a building"
   },
+  "payments_report": {
+    "tab": "Payments",
+    "hint": "All contract and booking payments you have access to. Choose which date the period applies to; Excel exports the whole selection, not just the visible page.",
+    "date_kind": "Date type",
+    "by_payment": "By payment date",
+    "by_created": "By creation date",
+    "by_due": "By due date",
+    "paid_state": "Payment",
+    "paid": "Paid",
+    "unpaid": "Unpaid",
+    "paid_on": "Paid on",
+    "created": "Created",
+    "due": "Due",
+    "responsible": "Responsible",
+    "payment_date_note": "Filtering by payment date shows only paid payments: unpaid ones have no payment date. Find unpaid payments by due date or creation date."
+  },
   "role_hints": {
     "matrix_note": "Anyone who sees a section can filter its records by employee (the \"Assignees\" / \"Managers\" button above the list) within the same scope: own, department or company. Exporting a list to Excel is a separate right, \"Excel export\".",
     "DASHBOARD": "View — the dashboard with the boards of the role; the scope sets which data it shows. Edit at company level — board templates for roles.",

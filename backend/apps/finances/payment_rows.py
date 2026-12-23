@@ -17,13 +17,17 @@
 
 from decimal import Decimal
 
+from rest_framework.fields import DateTimeField
+
 # Сумма отдаётся строкой с двумя знаками — как DecimalField в DRF
 # (COERCE_DECIMAL_TO_STRING включён по умолчанию)
 CENTS = Decimal('0.01')
+# Время — тем же полем, что у сериализатора: ISO с часовым поясом компании
+_DATETIME = DateTimeField()
 
 # Колонки, которых достаточно строке списка
 ROW_FIELDS = (
-    'id', 'amount', 'currency', 'due_date', 'status',
+    'id', 'amount', 'currency', 'due_date', 'payment_date', 'created_at', 'status',
     'client_id', 'client__full_name',
     'deal_id', 'deal__status',
     'payment_type__name',
@@ -65,6 +69,8 @@ def format_payment_row(row):
         # не видно (её сгладил бы JSON-кодировщик), но ответ не должен
         # зависеть от того, чем его потом отрисуют
         'due_date': row['due_date'].isoformat() if row['due_date'] is not None else None,
+        'payment_date': row['payment_date'].isoformat() if row['payment_date'] is not None else None,
+        'created_at': _DATETIME.to_representation(row['created_at']) if row['created_at'] else None,
         'status': row['status'],
         'payment_type': row['payment_type__name'],
         'created_by': _employee(row, 'created_by'),

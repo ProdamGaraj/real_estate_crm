@@ -138,6 +138,11 @@ export interface PaymentFilters {
     /** Фактическая оплата — для отчёта о поступлениях */
     payment_date_after?: string;
     payment_date_before?: string;
+    /** День создания строки графика (по местному времени) — для отчёта «Платежи» */
+    created_at_after?: string;
+    created_at_before?: string;
+    /** «Оплаченные» — проведённые; «неоплаченные» — к оплате и просроченные */
+    paid?: 'paid' | 'unpaid';
     /** Клиент (имя или телефон) или номер договора */
     search?: string;
     project?: number | '';
@@ -146,6 +151,8 @@ export interface PaymentFilters {
     method?: '' | (typeof PAYMENT_METHODS)[number];
     amount_min?: number | '';
     amount_max?: number | '';
+    /** Тип платежа: один или несколько id через запятую */
+    payment_type?: number | string;
 }
 
 export interface FinanceSummaryFilters {
@@ -238,6 +245,10 @@ export interface PaymentListRow {
   amount: string;
   currency: string;
   due_date: string;
+  /** Дата фактической оплаты; у неоплаченных — null */
+  payment_date: string | null;
+  /** Когда строка графика заведена, ISO со временем */
+  created_at: string;
   status: Payment['status'];
   payment_type: string | null;
   created_by: string | null;

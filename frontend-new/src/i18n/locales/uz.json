@@ -2516,6 +2516,22 @@
     "units": "Bino obyektlari (prays)",
     "units_hint": "loyiha va binoni tanlang"
   },
+  "payments_report": {
+    "tab": "To'lovlar",
+    "hint": "Sizga ko'rinadigan shartnoma va bron bo'yicha barcha to'lovlar. Davr qaysi sana bo'yicha tanlanishini belgilang; «Excel» faqat ko'rinib turgan sahifani emas, butun tanlovni yuklaydi.",
+    "date_kind": "Sana turi",
+    "by_payment": "To'langan sana bo'yicha",
+    "by_created": "Yaratilgan sana bo'yicha",
+    "by_due": "To'lov muddati bo'yicha",
+    "paid_state": "To'lov",
+    "paid": "To'langan",
+    "unpaid": "To'lanmagan",
+    "paid_on": "To'langan",
+    "created": "Yaratilgan",
+    "due": "Muddat",
+    "responsible": "Mas'ul",
+    "payment_date_note": "To'langan sana bo'yicha faqat o'tkazilgan to'lovlar chiqadi: to'lanmaganlarida to'lov sanasi yo'q. To'lanmaganlarni to'lov muddati yoki yaratilgan sana bo'yicha qidiring."
+  },
   "role_hints": {
     "matrix_note": "Bo'limni ko'radigan xodim yozuvlarni xodimlar bo'yicha saralashi mumkin (ro'yxat ustidagi «Ijrochilar» / «Menejerlar» tugmasi) — o'sha doirada: faqat o'ziniki, bo'lim yoki kompaniya. Ro'yxatni Excelga yuklash — alohida «Excelga yuklash» huquqi.",
     "DASHBOARD": "Ko'rish — rol doskalari bilan dashbord; doira — unda qaysi ma'lumotlar ko'rinishi. Kompaniya darajasida tahrirlash — rollar uchun doska shablonlari.",

@@ -238,7 +238,7 @@ class PaymentListView(PeopleOptionsMixin, ExcelExportMixin, generics.ListAPIView
     # По каким столбцам разрешено сортировать. Имена совпадают с полями
     # таблицы на экране, кроме клиента и типа платежа — у них сортировка
     # по названию, а не по идентификатору
-    ordering_fields = ['id', 'amount', 'due_date', 'status', 'payment_date',
+    ordering_fields = ['id', 'amount', 'due_date', 'status', 'payment_date', 'created_at',
                        'client__full_name', 'payment_type__name', 'deal_id']
     # Порядок по умолчанию — как в модели, но с id вторым ключом: без него
     # платежи с одной датой могли повторяться и пропадать между страницами
