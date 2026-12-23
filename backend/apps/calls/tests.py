@@ -450,19 +450,8 @@ WAV_BYTES = b'RIFF\x24\x08\x00\x00WAVEfmt ' + b'\x00' * 2048
     MEDIA_ROOT=MEDIA_FOR_TESTS,
     CACHES={'default': {'BACKEND': 'django.core.cache.backends.locmem.LocMemCache'}},
 )
-class PbxUploadTests(TestCase):
-    """
-    Приём звонков с офисной АТС.
-
-    Закрепляет то, что нельзя сломать незаметно: АТС повторяет отправку,
-    пока не получит ответ, — значит повтор не должен плодить звонки; ключ
-    привязан к компании — значит звонок не должен уйти сотруднику или
-    клиенту другой компании; запись — свидетельство разговора, и под её
-    видом нельзя положить в хранилище произвольный файл.
-    """
-
-    URL = '/api/calls/pbx/'
-    HEARTBEAT_URL = '/api/calls/pbx/heartbeat/'
+class PbxTestCase(TestCase):
+    """Компания с АТС: ключ, менеджер и его линия."""
 
     def setUp(self):
         from permissions.models import PartnerAPIKey
@@ -488,6 +477,21 @@ class PbxUploadTests(TestCase):
         key.companies.add(self.company)
         self.key = key
         self.api_key = key.issued_key
+
+
+class PbxUploadTests(PbxTestCase):
+    """
+    Приём звонков с офисной АТС.
+
+    Закрепляет то, что нельзя сломать незаметно: АТС повторяет отправку,
+    пока не получит ответ, — значит повтор не должен плодить звонки; ключ
+    привязан к компании — значит звонок не должен уйти сотруднику или
+    клиенту другой компании; запись — свидетельство разговора, и под её
+    видом нельзя положить в хранилище произвольный файл.
+    """
+
+    URL = '/api/calls/pbx/'
+    HEARTBEAT_URL = '/api/calls/pbx/heartbeat/'
 
     # ─────────────────────────── помощники ───────────────────────────
 
@@ -729,3 +733,176 @@ class PbxUploadTests(TestCase):
         out = io.StringIO()
         call_command('check_call_sources', stdout=out)
         self.assertNotIn('АТС', out.getvalue())
+
+
+class PbxLiveCallTests(PbxTestCase):
+    """Окно входящего звонка: событие АТС → то, что видит сотрудник."""
+
+    EVENTS_URL = '/api/calls/pbx/events/'
+    LIVE_URL = '/api/calls/live/'
+
+    def setUp(self):
+        super().setUp()
+        from django.core.cache import cache
+        cache.clear()
+        permission, _ = Permission.objects.get_or_create(
+            action='VIEW', resource='CALL', scope='OWN')
+        role = Role.objects.create(name='Оператор', code='PBX_OPERATOR')
+        role.permissions.add(permission)
+        self.manager.profile.roles.add(role)
+
+    def _events(self, *events, key=None):
+        payload = {'events': [
+            {'event': event, 'call_id': call_id, 'line': line, 'client_phone': '998901234567'}
+            for event, call_id, line in events]}
+        return APIClient().post(self.EVENTS_URL, payload, format='json', secure=True,
+                                HTTP_X_API_KEY=key or self.api_key)
+
+    def _live(self, user=None):
+        client = APIClient()
+        client.force_authenticate(user or self.manager)
+        response = client.get(self.LIVE_URL)
+        self.assertEqual(response.status_code, 200, response.content)
+        return response.json()
+
+    def test_ringing_shows_client_card(self):
+        from apps.crm.models import Client, ClientPhoneNumber
+        client = Client.objects.create(full_name='Свой Клиент', company=self.company)
+        ClientPhoneNumber.objects.create(client=client, phone_number='+998901234567')
+        foreign = Client.objects.create(full_name='Чужой Клиент', company=self.other_company)
+        ClientPhoneNumber.objects.create(client=foreign, phone_number='+998901234567')
+
+        self.assertEqual(self._events(('ringing', '1.0', 'a18')).json()['shown'], 1)
+        live = self._live()
+        self.assertTrue(live['participant'])
+        self.assertEqual(live['call']['state'], 'ringing')
+        self.assertEqual(live['call']['client_phone'], '+998901234567')
+        self.assertEqual(live['call']['clients'], [{'id': client.pk, 'full_name': 'Свой Клиент'}])
+
+    def test_window_closes_when_someone_else_answered(self):
+        self._events(('ringing', '1.0', 'a18'), ('ended', '1.0', 'a18'))
+        self.assertIsNone(self._live()['call'])
+
+    def test_end_of_previous_call_keeps_current(self):
+        self._events(('ringing', '1.0', 'a18'), ('ringing', '2.0', 'a18'), ('ended', '1.0', 'a18'))
+        self.assertEqual(self._live()['call']['call_id'], '2.0')
+
+    def test_second_line_does_not_replace_conversation(self):
+        self._events(('answered', '1.0', 'a18'), ('ringing', '2.0', 'a18'))
+        self.assertEqual(self._live()['call']['call_id'], '1.0')
+
+    def test_others_do_not_see_the_call(self):
+        self._events(('ringing', '1.0', 'a18'))
+        other = User.objects.create_user('pbx_other', password='pass-for-tests')
+        profile, _ = UserProfile.objects.get_or_create(user=other)
+        profile.company = self.company
+        profile.save()
+        profile.roles.add(self.manager.profile.roles.first())
+        self.assertEqual(self._live(other), {'participant': False, 'call': None})
+
+    def test_unknown_line_is_not_an_error(self):
+        response = self._events(('ringing', '1.0', '999'))
+        self.assertEqual((response.status_code, response.json()['shown']), (200, 0))
+
+    def test_events_require_calls_key(self):
+        from permissions.models import PartnerAPIKey
+        key = PartnerAPIKey(name='Сайт', allowed_scopes=['VIEW_PROJECTS'])
+        key.save()
+        key.companies.add(self.company)
+        self.assertEqual(self._events(('ringing', '1.0', 'a18'), key=key.issued_key).status_code, 403)
+
+
+class PbxOverviewTests(PbxTestCase):
+    """Вкладка «Телефония»: АТС называет свои номера, в CRM выбирают, чей какой."""
+
+    OVERVIEW_URL = '/api/tracking-numbers/pbx/'
+    ASSIGN_URL = '/api/tracking-numbers/assign/'
+
+    def setUp(self):
+        super().setUp()
+        from django.core.cache import cache
+        cache.clear()
+        self.head = self._employee('pbx_head', self.company, 'VIEW', 'EDIT')
+        self.client_api = APIClient()
+        self.client_api.force_authenticate(self.head)
+
+    def _employee(self, username, company, *actions):
+        user = User.objects.create_user(username, password='pass-for-tests')
+        profile, _ = UserProfile.objects.get_or_create(user=user)
+        profile.company = company
+        profile.save()
+        role = Role.objects.create(name=username, code=username.upper())
+        for action in actions:
+            role.permissions.add(Permission.objects.get_or_create(
+                action=action, resource='SETTINGS', scope='COMPANY')[0])
+        profile.roles.set([role])
+        # Заново из базы: сигнал уже закэшировал у user профиль без компании
+        return User.objects.get(pk=user.pk)
+
+    def _heartbeat(self, **payload):
+        response = APIClient().post(
+            '/api/calls/pbx/heartbeat/', payload, format='json', secure=True,
+            HTTP_X_API_KEY=self.api_key)
+        self.assertEqual(response.status_code, 200, response.content)
+
+    def _overview(self):
+        response = self.client_api.get(self.OVERVIEW_URL)
+        self.assertEqual(response.status_code, 200, response.content)
+        return response.json()
+
+    def _assign(self, extension, user, client=None):
+        return (client or self.client_api).post(
+            self.ASSIGN_URL, {'extension': extension, 'user': user}, format='json')
+
+    def test_waiting_for_first_signal(self):
+        connection = self._overview()['connections'][0]
+        self.assertEqual((connection['online'], connection['last_seen']), (False, None))
+
+    def test_pbx_brings_its_extensions(self):
+        self._heartbeat(lines=[{'line': 'skyline', 'connected': True}],
+                        extensions=[{'number': '102', 'name': 'Aziz'}, {'number': '101', 'name': 'Dilnoza'}])
+        overview = self._overview()
+        self.assertTrue(overview['connections'][0]['online'])
+        self.assertEqual(overview['connections'][0]['lines'][0]['line'], 'skyline')
+        rows = [(row['extension'], row['name'], row['on_pbx'], row['user']) for row in overview['extensions']]
+        self.assertEqual(rows, [('101', 'Dilnoza', True, None), ('102', 'Aziz', True, None),
+                                ('a18', '', False, self.manager.pk)])
+        self.assertEqual({row['id'] for row in overview['employees']}, {self.manager.pk, self.head.pk})
+
+    def test_extensions_survive_heartbeat_without_them(self):
+        self._heartbeat(extensions=[{'number': '101', 'name': 'Dilnoza'}])
+        self._heartbeat(lines=[])
+        self.assertIn('101', [row['extension'] for row in self._overview()['extensions']])
+
+    def test_assigned_extension_gets_calls(self):
+        self.assertEqual(self._assign('101', self.manager.pk).status_code, 200)
+        number = TrackingNumber.objects.get(external_id='101')
+        self.assertEqual((number.company, number.user, number.source),
+                         (self.company, self.manager, TrackingNumber.Source.PBX))
+        APIClient().post('/api/calls/pbx/', {
+            'call_id': '1.5', 'direction': 'in', 'status': 'answered', 'client_phone': '998901234567',
+            'line': '101', 'line_number': '781130000', 'started_at': '2026-12-23T15:00:00+05:00',
+            'duration_sec': 20, 'talk_sec': 10,
+        }, format='multipart', secure=True, HTTP_X_API_KEY=self.api_key)
+        self.assertEqual(Call.objects.get().user, self.manager)
+
+    def test_reassigning_keeps_one_number(self):
+        self._assign('101', self.manager.pk)
+        self._assign('101', self.head.pk)
+        self._assign('101', None)
+        self.assertEqual(list(TrackingNumber.objects.filter(external_id='101').values_list('user')), [(None,)])
+
+    def test_employee_of_another_company_is_refused(self):
+        stranger = self._employee('pbx_stranger', self.other_company)
+        self.assertEqual(self._assign('101', stranger.pk).status_code, 400)
+
+    def test_company_parameter_is_for_system_admin_only(self):
+        self.assertEqual(
+            len(self.client_api.get(self.OVERVIEW_URL, {'company': self.other_company.pk})
+                .json()['connections']), 1)
+
+    def test_settings_permission_is_required(self):
+        operator = APIClient()
+        operator.force_authenticate(self._employee('pbx_operator', self.company))
+        self.assertEqual(operator.get(self.OVERVIEW_URL).status_code, 403)
+        self.assertEqual(self._assign('101', None, client=operator).status_code, 403)

@@ -47,6 +47,9 @@ DEFAULTS = {
     'ASTERISK': '/usr/sbin/asterisk',
     # Имя линии оператора в pjsip.conf. Пусто — АТС с телефонами по Bluetooth
     'TRUNK': '',
+    # freepbx — звонки берёт из FreePBX скрипт freepbx/crm_freepbx.py.
+    # Пусто — их кладёт в очередь наш диалплан
+    'SOURCE': '',
 }
 
 USER_AGENT = 'crm-pbx/1.0'
@@ -57,6 +60,9 @@ SETTLE_SEC = 10
 # Запись короче — пустая: звонок не состоялся, в файле только заголовок
 MIN_RECORDING_BYTES = 1024
 REQUEST_TIMEOUT = 120
+
+# Поля звонка, нужные только самой АТС: в CRM не отправляются
+LOCAL_FIELDS = ('recording_file', 'keep_recording')
 
 # Что Asterisk пишет в DIALSTATUS → состояние звонка в CRM
 DIAL_STATUSES = {
@@ -201,7 +207,7 @@ def encode_multipart(fields, file_field=None):
     return b''.join(chunks), f'multipart/form-data; boundary={boundary}'
 
 
-def post(config, path, body, content_type):
+def post(config, path, body, content_type, timeout=REQUEST_TIMEOUT):
     """POST в CRM. Возвращает (код ответа, текст ответа); сетевую ошибку — StopRun."""
     url = config['CRM_URL'].rstrip('/') + path
     request = urllib.request.Request(url, data=body, method='POST', headers={
@@ -211,7 +217,7 @@ def post(config, path, body, content_type):
     })
     context = ssl.create_default_context() if url.startswith('https') else None
     try:
-        with urllib.request.urlopen(request, timeout=REQUEST_TIMEOUT, context=context) as response:
+        with urllib.request.urlopen(request, timeout=timeout, context=context) as response:
             return response.status, response.read().decode('utf-8', 'replace')
     except urllib.error.HTTPError as error:
         with error:
@@ -262,7 +268,7 @@ def send_call(config, path):
         record = json.load(handle)
 
     audio = prepare_audio(config, record)
-    fields = {key: value for key, value in record.items() if key != 'recording_file'}
+    fields = {key: value for key, value in record.items() if key not in LOCAL_FIELDS}
     file_field = None
     if audio:
         filename, content_type, audio_path = audio
@@ -296,7 +302,12 @@ def archive(config, path, outcome):
     wav_name = record.get('recording_file')
     wav = os.path.join(config['MONITOR_DIR'], wav_name) if wav_name else None
 
-    if os.path.isfile(mp3):
+    if record.get('keep_recording'):
+        # Запись принадлежит FreePBX: её показывает и удаляет по сроку он сам.
+        # Убираем только сжатую копию, а при отказе CRM оставляем её для разбора
+        if os.path.isfile(mp3) and outcome == 'sent':
+            os.remove(mp3)
+    elif os.path.isfile(mp3):
         shutil.move(mp3, os.path.join(target_dir, f'{call_id}.mp3'))
         if wav and os.path.isfile(wav):
             os.remove(wav)
@@ -344,6 +355,10 @@ def read_lines(config):
     подключены по Bluetooth: ``ID  Address  Group  Adapter  Connected  State  SMS``.
     """
     try:
+        if config['SOURCE'] == 'freepbx' and not config['TRUNK']:
+            # Имя линии не указано: проверяем только, что Asterisk жив
+            ask_asterisk(config, 'core show uptime')
+            return [], ''
         if config['TRUNK']:
             registrations = ask_asterisk(config, 'pjsip show registrations')
             contacts = ask_asterisk(config, 'pjsip show contacts')
@@ -376,6 +391,10 @@ def interpret_trunk(trunk, registrations, contacts):
         found = re.match(rf'\s*Contact:\s+{re.escape(trunk)}/\S+\s+\S+\s+(\w+)', row)
         if found:
             state = found.group(1)
+            if state == 'NonQual':
+                # Проверка связи выключена или ещё не прошла: о линии ничего не
+                # известно. Сказать «не на связи» — значит поднять ложную тревогу.
+                return [], ''
             return [{'line': trunk, 'connected': state == 'Avail', 'state': state}], ''
     return [], f'линия оператора {trunk} не настроена: проверьте pjsip.conf'
 
@@ -407,18 +426,23 @@ def parse_lines(output):
     return lines
 
 
-def heartbeat(config, queued, force=False):
-    """Раз в HEARTBEAT_SEC: «АТС на связи» и состояние линий."""
+def heartbeat(config, queued, force=False, extra_error='', extra=None):
+    """
+    Раз в HEARTBEAT_SEC: «АТС на связи» и состояние линий.
+
+    Возвращает причину, если CRM сигнал не приняла, иначе пустую строку.
+    """
     marker = os.path.join(config['SPOOL_DIR'], 'last-heartbeat')
     interval = _int(config['HEARTBEAT_SEC']) or 300
     try:
         if not force and time.time() - os.path.getmtime(marker) < interval:
-            return
+            return ''
     except OSError:
         pass
 
     lines, error = read_lines(config)
-    payload = {'lines': lines, 'queued': queued}
+    error = '; '.join(filter(None, (extra_error, error)))[:200]
+    payload = {'lines': lines, 'queued': queued, **(extra or {})}
     if error:
         payload['error'] = error
     body = json.dumps(payload, ensure_ascii=False).encode('utf-8')
@@ -426,12 +450,15 @@ def heartbeat(config, queued, force=False):
         code, text = post(config, '/api/calls/pbx/heartbeat/', body, 'application/json')
     except StopRun as stop:
         log(str(stop))
-        return
+        return str(stop)
     if code == 200:
         with open(marker, 'w', encoding='utf-8') as handle:
             handle.write(datetime.now(timezone.utc).isoformat())
     else:
-        log(f'Состояние линий не принято ({code}): {text[:200]}')
+        problem = f'Состояние линий не принято ({code}): {text[:200]}'
+        log(problem)
+        return problem
+    return ''
 
 
 def cleanup(config):

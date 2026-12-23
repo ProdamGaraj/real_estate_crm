@@ -36,6 +36,7 @@ import { useAuthStore } from '../store/authStore';
 import MyProfileDialog from '../components/permissions/MyProfileDialog';
 import HelpButton from '../components/handbook/HelpButton';
 import HelpPanel from '../components/handbook/HelpPanel';
+import LiveCallWindow from '../components/calls/LiveCallWindow';
 import { canOpenNavItem, NAV_GROUPS, navItems } from './navItems';
 import type { NavItem } from './navItems';
 import LanguageSwitcher from '../components/LanguageSwitcher';
@@ -415,6 +416,9 @@ export default function RootLayout() {
       </Box>
 
       <HelpPanel />
+
+      {/* Входящий звонок — поверх любого раздела */}
+      <LiveCallWindow />
 
       {/* Bottom Navigation для mobile */}
       {isMobile && (

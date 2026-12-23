@@ -14,10 +14,13 @@ API раздела «Звонки».
 видеть звонки и право слушать разговоры выдаются независимо.
 """
 
+import re
+
 from django.db.models import Count, Q, Sum
 from django_filters.rest_framework import DjangoFilterBackend
 from rest_framework import status, viewsets
 from rest_framework.decorators import action
+from rest_framework.exceptions import ValidationError
 from rest_framework.filters import OrderingFilter
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
@@ -27,10 +30,13 @@ from permissions.reference_scope import CompanyScopedReferenceMixin
 
 from apps.table_export import ExcelExportMixin
 from apps.people_filter import PeopleOptionsMixin
+from apps.crm.phones import normalize_phone
 
 from .exports import CALLS_EXPORT
 from .filters import CallFilter
+from .live import current_call
 from .models import Call, CallRecording, CallResult, TrackingNumber
+from .overview import company_for_pbx, pbx_overview
 from .permissions import (
     CallPermission,
     CallRecordingPermission,
@@ -56,6 +62,7 @@ class CallViewSet(PeopleOptionsMixin, ExcelExportMixin, viewsets.ModelViewSet):
     ``PATCH /api/calls/{id}/``           результат и комментарий
     ``GET  /api/calls/{id}/recording/``  ссылка на запись
     ``GET  /api/calls/stats/``           сводка за период
+    ``GET  /api/calls/live/``            звонок, который идёт сейчас
     ``POST /api/calls/``                 звонок, заведённый вручную
     ``GET  /api/calls/?export=excel``    выгрузка с выбором столбцов и сводных листов
     """
@@ -152,6 +159,13 @@ class CallViewSet(PeopleOptionsMixin, ExcelExportMixin, viewsets.ModelViewSet):
             'content_type': recording.content_type,
         })
 
+    # Окно звонка спрашивает раз в несколько секунд весь рабочий день —
+    # общий лимит запросов сотрудника оно расходовать не должно
+    @action(detail=False, methods=['get'], throttle_classes=[], filter_backends=[])
+    def live(self, request):
+        """Звонок, который сейчас идёт у самого сотрудника (``live.py``)."""
+        return Response(current_call(request.user))
+
     @action(detail=False, methods=['get'])
     def stats(self, request):
         """
@@ -244,3 +258,51 @@ class TrackingNumberViewSet(CompanyScopedReferenceMixin, viewsets.ModelViewSet):
             instance.save(update_fields=['is_active'])
             return
         instance.delete()
+
+    @action(detail=False, methods=['get'], filter_backends=[])
+    def pbx(self, request):
+        """
+        Подключена ли АТС и какие у неё внутренние номера.
+
+        ``?company=`` — для системного администратора; остальные видят свою.
+        """
+        company = company_for_pbx(request)
+        return Response(
+            pbx_overview(company) if company
+            else {'connections': [], 'extensions': [], 'employees': []})
+
+    @action(detail=False, methods=['post'])
+    def assign(self, request):
+        """
+        ``{"extension": "101", "user": 5}`` — закрепить внутренний номер.
+
+        Пустой ``user`` снимает номер с сотрудника. Прошлые звонки остаются
+        за тем, кто разговаривал. Новые — за новым владельцем.
+        """
+        company = company_for_pbx(request)
+        if company is None:
+            raise ValidationError({'company': 'Укажите компанию.'})
+        extension = str(request.data.get('extension') or '').strip()
+        if not re.fullmatch(r'\d{2,10}', extension):
+            raise ValidationError({'extension': 'Внутренний номер — от 2 до 10 цифр.'})
+
+        number = (
+            TrackingNumber.objects
+            .filter(company=company)
+            .filter(Q(external_id=extension) | Q(number=normalize_phone(extension)))
+            .order_by('-is_active', 'pk').first()
+        ) or TrackingNumber(company=company, number=extension)
+        serializer = TrackingNumberSerializer(
+            number, data={'user': request.data.get('user')}, partial=True,
+            context=self.get_serializer_context())
+        serializer.is_valid(raise_exception=True)
+        user = serializer.validated_data['user']
+        if user is not None and getattr(getattr(user, 'profile', None), 'company_id', None) != company.pk:
+            raise ValidationError({'user': 'Сотрудник работает в другой компании.'})
+
+        number.user = user
+        number.external_id = extension
+        number.source = TrackingNumber.Source.PBX
+        number.is_active = True
+        number.save()
+        return Response(TrackingNumberSerializer(number, context=self.get_serializer_context()).data)

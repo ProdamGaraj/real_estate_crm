@@ -13,11 +13,15 @@ import { extractApiError } from '../../utils/apiError';
 
 interface ClientFormProps {
   onSuccess: () => void;
+  /** Номер звонящего: карточку заводят прямо из окна звонка */
+  initialPhone?: string;
 }
 
-export default function ClientForm({ onSuccess }: ClientFormProps) {
+export default function ClientForm({ onSuccess, initialPhone = '' }: ClientFormProps) {
   const { t } = useTranslation();
-  const { register, handleSubmit, getValues, formState: { errors } } = useForm<ClientPayload>();
+  const { register, handleSubmit, getValues, formState: { errors } } = useForm<ClientPayload>({
+    defaultValues: { phone_number: initialPhone },
+  });
   // Клиент, на которого похож вводимый: пока предупреждение не подтверждено,
   // вторая карточка на того же человека не создаётся
   const [duplicate, setDuplicate] = useState<{ message: string; clients: DuplicateClientHint[] } | null>(null);

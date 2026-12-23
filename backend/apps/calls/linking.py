@@ -58,11 +58,17 @@ def find_client(client_phone, company=None):
     ``company`` сужает поиск клиентами одной компании: звонок с её АТС не
     должен открывать карточку клиента другой компании.
     """
+    clients = find_clients(client_phone, company=company)
+    return clients[0] if len(clients) == 1 else None
+
+
+def find_clients(client_phone, company=None, limit=2):
+    """Клиенты с этим номером, не больше ``limit``."""
     from apps.crm.models import Client, ClientPhoneNumber
 
     variants = phone_search_variants(client_phone)
     if not variants:
-        return None
+        return []
 
     condition = Q()
     for variant in variants:
@@ -72,7 +78,5 @@ def find_client(client_phone, company=None):
     if company is not None:
         phones = phones.filter(client__company=company)
 
-    client_ids = list(phones.values_list('client_id', flat=True).distinct()[:2])
-    if len(client_ids) != 1:
-        return None
-    return Client.objects.filter(pk=client_ids[0]).first()
+    client_ids = list(phones.order_by('client_id').values_list('client_id', flat=True).distinct()[:limit])
+    return list(Client.objects.filter(pk__in=client_ids).order_by('pk'))

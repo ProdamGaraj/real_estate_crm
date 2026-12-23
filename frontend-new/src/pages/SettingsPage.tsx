@@ -21,6 +21,7 @@ import PartnerAPIKeyManager from '../components/settings/PartnerAPIKeyManager';
 import MetaLeadsManager from '../components/settings/MetaLeadsManager';
 import OneCManager from '../components/settings/OneCManager';
 import SmsGatewaysManager from '../components/settings/SmsGatewaysManager';
+import TelephonyManager from '../components/settings/TelephonyManager';
 import LeadSourcesManager from '../components/settings/LeadSourcesManager';
 import DistributionManager from '../components/settings/DistributionManager';
 import CurrencySettingsManager from '../components/settings/CurrencySettingsManager';
@@ -215,6 +216,11 @@ export default function SettingsPage() {
         {/* Вкладка «1С»: договоры туда, оплаты оттуда */}
         <TabPanel active={activeTabId === 'onec'}>
           <OneCManager />
+        </TabPanel>
+
+        {/* Вкладка «Телефония»: подключение АТС, чей внутренний номер */}
+        <TabPanel active={activeTabId === 'telephony'}>
+          <TelephonyManager />
         </TabPanel>
 
         {/* Вкладка «SMS»: Eskiz и SMS Xabar, основной и запасной */}

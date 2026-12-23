@@ -38,6 +38,7 @@ class CallPermission(permissions.BasePermission):
         'retrieve': 'VIEW',
         'stats': 'VIEW',
         'by_client': 'VIEW',
+        'live': 'VIEW',
         'recording': 'VIEW',
         'create': 'ADD',
         'update': 'EDIT',
@@ -103,11 +104,16 @@ class CallSettingsPermission(permissions.BasePermission):
         'update': 'EDIT',
         'partial_update': 'EDIT',
         'destroy': 'DELETE',
+        'assign': 'EDIT',
     }
 
     def has_permission(self, request, view):
         if not request.user or not request.user.is_authenticated:
             return False
+        # Состояние АТС — только тем, кто ведёт настройки: список номеров
+        # нужен каждому менеджеру, а подключение — нет
+        if view.action == 'pbx':
+            return can_user_perform_action(request.user, 'VIEW', 'SETTINGS')
         action = self.ACTION_MAP.get(view.action)
         if action is None:
             return False

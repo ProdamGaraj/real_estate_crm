@@ -41,6 +41,7 @@ from apps.crm.phones import normalize_phone
 from permissions.permissions import HasPartnerUploadCallsScope
 from real_estate_project.uploads import INLINE_TYPES, file_extension
 
+from . import live
 from .linking import find_client, find_tracking_number
 from .models import Call, CallRecording, CallSyncState
 
@@ -141,8 +142,17 @@ class PbxLineSerializer(serializers.Serializer):
     state = serializers.CharField(max_length=32, required=False, allow_blank=True)
 
 
+class PbxExtensionSerializer(serializers.Serializer):
+    number = serializers.RegexField(r'^\d{2,10}$')
+    name = serializers.CharField(max_length=100, required=False, allow_blank=True, default='')
+
+
 class PbxHeartbeatSerializer(serializers.Serializer):
     lines = PbxLineSerializer(many=True, required=False)
+    extensions = PbxExtensionSerializer(
+        many=True, required=False, max_length=500,
+        help_text='Внутренние номера, заведённые на АТС',
+    )
     queued = serializers.IntegerField(
         min_value=0, required=False, default=0,
         help_text='Сколько звонков ждут отправки на стороне АТС',
@@ -150,6 +160,21 @@ class PbxHeartbeatSerializer(serializers.Serializer):
     # Поломка, которую АТС видит сама: например, Asterisk не отвечает и
     # состояние линий узнать неоткуда
     error = serializers.CharField(max_length=200, required=False, allow_blank=True)
+
+
+class PbxEventSerializer(serializers.Serializer):
+    """Что происходит со звонком у одного сотрудника."""
+
+    event = serializers.ChoiceField(choices=[live.RINGING, live.ANSWERED, live.ENDED])
+    call_id = serializers.RegexField(r'^[A-Za-z0-9._:-]{1,64}$')
+    line = serializers.CharField(max_length=64, help_text='Внутренний номер сотрудника')
+    client_phone = serializers.CharField(max_length=32, allow_blank=True)
+
+
+class PbxEventsSerializer(serializers.Serializer):
+    # Очередь звонит всем сразу, поэтому события приходят пачкой: иначе один
+    # входящий на восьмерых тратил бы четверть минутного лимита ключа
+    events = PbxEventSerializer(many=True, allow_empty=False, max_length=200)
 
 
 class _PbxView(APIView):
@@ -165,7 +190,7 @@ class _PbxView(APIView):
         """Компания, которой принадлежит АТС: первая по порядку у ключа."""
         return request.partner_api_key.companies.order_by('id').first()
 
-    def touch_state(self, request, error=None):
+    def touch_state(self, request, error=None, details=None):
         """
         Отметка «АТС была на связи».
 
@@ -179,6 +204,9 @@ class _PbxView(APIView):
         if error is not None:
             state.last_error = error
             fields.append('last_error')
+        if details is not None:
+            state.details = {**state.details, **details}
+            fields.append('details')
         state.save(update_fields=fields)
 
 
@@ -312,5 +340,48 @@ class PbxHeartbeatView(_PbxView):
         if data['queued'] > 20:
             problems.append(f'не отправлено звонков: {data["queued"]}')
 
-        self.touch_state(request, error='; '.join(problems))
+        details = {'lines': data.get('lines', []), 'queued': data['queued']}
+        # Список номеров АТС шлёт не всегда: старая версия скрипта или база
+        # FreePBX не ответила. Прежний тогда не затираем
+        if 'extensions' in data:
+            details['extensions'] = data['extensions']
+        self.touch_state(request, error='; '.join(problems), details=details)
         return Response({'status': 'ok'})
+
+
+class PbxEventView(_PbxView):
+    """
+    ``POST /api/calls/pbx/events/`` — что происходит со звонком сейчас.
+
+    Тело — JSON: ``{"events": [{"event": "ringing", "call_id": "…",
+    "line": "101", "client_phone": "998901234567"}]}``. События применяются
+    по порядку. Линия без сотрудника — не ошибка: рабочий номер могли ещё
+    не завести.
+    """
+
+    parser_classes = [JSONParser]
+
+    def post(self, request):
+        company = self.company(request)
+        if company is None:
+            return Response(
+                {'detail': 'API-ключ не привязан ни к одной компании — звонки принять некуда.'},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+        serializer = PbxEventsSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+
+        lines = {}
+        shown = 0
+        for item in serializer.validated_data['events']:
+            line = item['line']
+            if line not in lines:
+                lines[line] = find_tracking_number('', line, companies=[company])
+            tracking = lines[line]
+            if tracking is None or tracking.user_id is None:
+                continue
+            live.register_event(
+                item['event'], item['call_id'], normalize_phone(item['client_phone']),
+                tracking.user_id, company.pk)
+            shown += 1
+        return Response({'status': 'ok', 'shown': shown})

@@ -209,6 +209,65 @@ export const getTrackingNumbers = async (): Promise<TrackingNumber[]> => {
   return response.data;
 };
 
+/** Звонок, который идёт у сотрудника прямо сейчас (сообщает АТС) */
+export interface LiveCall {
+  call_id: string;
+  state: 'ringing' | 'answered';
+  client_phone: string;
+  since: string;
+  /** Карточки с этим номером: пусто — номер незнаком */
+  clients: { id: number; full_name: string }[];
+}
+
+export interface LiveCallState {
+  /** Есть ли у сотрудника внутренний номер АТС */
+  participant: boolean;
+  call: LiveCall | null;
+}
+
+export const getLiveCall = async (): Promise<LiveCallState> => {
+  const response = await apiClient.get('/calls/live/');
+  return response.data;
+};
+
+export interface PbxConnection {
+  /** id ключа API, с которым АТС присылает звонки */
+  id: number;
+  name: string;
+  is_active: boolean;
+  online: boolean;
+  last_seen: string | null;
+  error: string;
+  lines: { line: string; connected: boolean }[];
+  queued: number;
+}
+
+export interface PbxOverview {
+  connections: PbxConnection[];
+  extensions: {
+    extension: string;
+    /** Имя, под которым номер заведён на АТС */
+    name: string;
+    on_pbx: boolean;
+    user: number | null;
+    last_call: string | null;
+  }[];
+  employees: { id: number; name: string }[];
+}
+
+/** Состояние АТС и внутренние номера. `company` — только для системного администратора */
+export const getPbxOverview = async (company: number | null): Promise<PbxOverview> => {
+  const response = await apiClient.get('/tracking-numbers/pbx/', { params: clean({ company }) });
+  return response.data;
+};
+
+/** Закрепить внутренний номер за сотрудником; `user: null` — снять */
+export const assignExtension = async (
+  payload: { extension: string; user: number | null; company: number | null }
+): Promise<void> => {
+  await apiClient.post('/tracking-numbers/assign/', clean({ company: payload.company, extension: payload.extension, user: payload.user }));
+};
+
 /** Длительность в виде «3:07» — секунды в таблице читаются плохо */
 export const formatDuration = (seconds: number): string => {
   const total = Math.max(0, Math.round(seconds || 0));

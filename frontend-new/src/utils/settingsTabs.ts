@@ -58,6 +58,7 @@ export const SETTINGS_TABS: SettingsTabConfig[] = [
   { id: 'meta-leads', labelKey: 'pages.settings.meta_leads_tab', resources: ['PARTNER_API_KEY'] },
   { id: 'onec', labelKey: 'onec.tab', resources: ['PARTNER_API_KEY'] },
   // SMS-провайдеры — настройка компании: ключи, отправитель, кто основной
+  { id: 'telephony', labelKey: 'telephony.tab', resources: ['SETTINGS'] },
   { id: 'sms', labelKey: 'pages.settings.sms_tab', resources: ['SETTINGS'] },
 ];
 

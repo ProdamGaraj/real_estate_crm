@@ -1,0 +1,10 @@
+[Unit]
+Description=Отправка звонков FreePBX в CRM раз в минуту
+
+[Timer]
+OnBootSec=2min
+OnUnitInactiveSec=1min
+AccuracySec=5s
+
+[Install]
+WantedBy=timers.target

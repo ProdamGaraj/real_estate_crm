@@ -774,16 +774,16 @@ python manage.py import_leads leads.xlsx --company 5 --apply</code></pre>
       <p><b>Takroriy raqam yangi kartochka yaratmaydi.</b> Mijoz kompaniya ichida istalgan yozilishdagi telefon bo&lsquo;yicha qidiriladi: odam bazada bo&lsquo;lsa, faqat ariza yaratiladi, uning F.I.Sh. esa o&lsquo;zgarmaydi — reklama formasida odam bir so&lsquo;z yozadi, menejer aniqlagan ismni o&lsquo;chirib yuborish mumkin emas. Formadagi ism ariza izohlarida ko&lsquo;rinadi. Ayni faylni qayta yuklash hech narsani takrorlamaydi: izohlarda yuklash belgisi qoladi.</p>
     </div>
 
-    <h4>Ofisdagi ATS</h4>
-    <p>Menejerlar ofisdagi ATS orqali qo&lsquo;ng&lsquo;iroq qilsa, u har bir suhbatni yozuvi bilan birga CRM ga o&lsquo;zi yuboradi va suhbat <span class="path">Qo&lsquo;ng&lsquo;iroqlar</span> bo&lsquo;limida paydo bo&lsquo;ladi. ATS uchun alohida kalit kerak.</p>
+    <h4>Telefoniya: ATSni ulash</h4>
+    <p>ATS har bir suhbatni yozuvi bilan CRMga o&lsquo;zi yuboradi, kiruvchi qo&lsquo;ng&lsquo;iroqda esa xodimga mijoz kartasi bilan oyna ochadi. U <span class="path">Sozlamalar<i>&rsaquo;</i>Telefoniya</span> bo&lsquo;limida ulanadi.</p>
     <ol class="steps">
-      <li><p>Tushunarli nomli kalit yarating, masalan &laquo;Ofis ATS&raquo;. <span class="ui">Ruxsat etilgan amallar</span> blokida faqat <span class="ui">ATS&lsquo;dan qo&lsquo;ng&lsquo;iroqlarni yuklash</span> ni belgilang, <span class="ui">Kompaniyalarga kirish</span> maydonida bitta kompaniyani — ofis tegishli bo&lsquo;lgan kompaniyani tanlang. Bu ATSdan kelgan barcha qo&lsquo;ng&lsquo;iroqlar shu kompaniyaga tushadi.</p></li>
-      <li><p>Ofisning doimiy tashqi IP-manzili bo&lsquo;lsa, uni <span class="ui">Ruxsat etilgan IP-manzillar</span> ga yozing.</p></li>
-      <li><p>Kalitni ATSni sozlayotgan xodimga bering: u ATSning sozlamalar fayliga yoziladi. O&lsquo;rnatish tartibi tizim manba kodining <code>pbx</code> papkasida yozilgan.</p></li>
+      <li><p><span class="ui">ATSni ulash</span> ni bosing va kalitni nusxalang: u bir marta ko&lsquo;rsatiladi. Kalit ATS serveriga CRM skriptini o&lsquo;rnatadigan kishiga kerak; o&lsquo;rnatish tartibi tizim manba kodining <code>pbx/freepbx</code> papkasida yozilgan. Bu ATSdan kelgan barcha qo&lsquo;ng&lsquo;iroqlar tanlangan kompaniyaga tushadi.</p></li>
+      <li><p>O&lsquo;rnatilgach, ATS yonida <span class="ui">Aloqada</span> belgisi, pastda esa uning <span class="ui">Ichki raqamlar</span> ro&lsquo;yxati paydo bo&lsquo;ladi.</p></li>
+      <li><p><span class="ui">Xodim</span> ustunida raqam kimniki ekanini tanlang. Tanlov darhol saqlanadi. Xodimsiz raqamdan qo&lsquo;ng&lsquo;iroqlar keladi, lekin hech kimga yozilmaydi va kiruvchi qo&lsquo;ng&lsquo;iroq oynasi ochilmaydi.</p></li>
     </ol>
-    <p>Qo&lsquo;ng&lsquo;iroq kimniki ekanini CRM ish raqami bo&lsquo;yicha aniqlaydi: SIM-karta raqami, xodim va ATSdagi liniya nomi. Ish raqamlari uchun alohida ekran hozircha yo&lsquo;q — ularni tizim administratori serverda kiritadi.</p>
+    <p>Xodim almashsa, yangisini tanlang: avvalgi qo&lsquo;ng&lsquo;iroqlar oldingi xodimda qoladi. Kalitning o&lsquo;zi <span class="path">Sozlamalar<i>&rsaquo;</i>API-kalitlar</span> bo&lsquo;limida ko&lsquo;rinadi: u yerda uni o&lsquo;chirib qo&lsquo;yish mumkin.</p>
     <div class="warn">
-      <p><b>CRM ATS aloqada ekanini kuzatadi.</b> ATS har besh daqiqada unga qaysi telefonlar ulanganini bildiradi. U yarim soatdan ko&lsquo;proq jim tursa yoki telefon uzilib qolsa, har soatlik tekshiruvda server jurnaliga ogohlantirish yoziladi. Internet uzilgani uchun yuborilmagan qo&lsquo;ng&lsquo;iroq yo&lsquo;qolmaydi: ATS uni o&lsquo;zi qayta yuboradi.</p>
+      <p><b>CRM ATS aloqada ekanini kuzatadi.</b> ATS har besh daqiqada signal beradi; nosozlik sababi shu bo&lsquo;limda ko&lsquo;rinadi. U yarim soatdan ko&lsquo;proq jim tursa yoki liniya uzilsa, har soatlik tekshiruvda server jurnaliga ogohlantirish yoziladi. Internet uzilgani uchun yuborilmagan qo&lsquo;ng&lsquo;iroq yo&lsquo;qolmaydi: ATS uni o&lsquo;zi qayta yuboradi.</p>
     </div>
 
     <h4>SMS: Eskiz va SMS Xabar</h4>

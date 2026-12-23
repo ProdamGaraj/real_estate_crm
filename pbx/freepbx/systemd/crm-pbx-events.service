@@ -1,0 +1,14 @@
+[Unit]
+Description=События о входящих звонках из FreePBX в CRM
+After=network-online.target freepbx.service
+Wants=network-online.target
+
+[Service]
+User=asterisk
+Group=asterisk
+ExecStart=/usr/local/bin/crm-pbx events
+Restart=always
+RestartSec=15
+
+[Install]
+WantedBy=multi-user.target

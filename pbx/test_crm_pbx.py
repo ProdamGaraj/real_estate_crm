@@ -296,6 +296,11 @@ class TrunkStateTests(unittest.TestCase):
                 'skyline', 'No objects found.', CONTACTS.format(state=state))
             self.assertEqual(lines[0]['connected'], connected)
 
+    def test_unchecked_line_is_unknown_not_offline(self):
+        answer = crm_pbx.interpret_trunk(
+            'skyline', 'No objects found.', CONTACTS.format(state='NonQual'))
+        self.assertEqual(answer, ([], ''))
+
     def test_missing_line_is_an_error(self):
         lines, error = crm_pbx.interpret_trunk('other', REGISTRATIONS.format(state='Registered'), '')
         self.assertEqual(lines, [])

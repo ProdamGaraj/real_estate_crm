@@ -1,0 +1,11 @@
+[Unit]
+Description=Отправка звонков FreePBX в CRM
+After=network-online.target asterisk.service mariadb.service freepbx.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=asterisk
+Group=asterisk
+ExecStart=/usr/local/bin/crm-pbx run
+Nice=10

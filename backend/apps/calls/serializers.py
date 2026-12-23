@@ -13,6 +13,7 @@ from rest_framework import serializers
 
 from apps.common import EmployeeNameField
 from apps.crm.phones import normalize_phone
+from permissions.reference_scope import is_admin
 from real_estate_project.media_access import build_media_url
 
 from .models import Call, CallRecording, CallResult, TrackingNumber
@@ -47,6 +48,16 @@ class TrackingNumberSerializer(serializers.ModelSerializer):
         if not normalized or not any(ch.isdigit() for ch in normalized):
             raise serializers.ValidationError('Укажите номер телефона.')
         return normalized
+
+    def validate_user(self, value):
+        """Номер отдают своему сотруднику: иначе звонки ушли бы в чужую компанию."""
+        user = getattr(self.context.get('request'), 'user', None)
+        if value is None or user is None or is_admin(user):
+            return value
+        own = getattr(getattr(user, 'profile', None), 'company_id', None)
+        if getattr(getattr(value, 'profile', None), 'company_id', None) != own:
+            raise serializers.ValidationError('Сотрудник работает в другой компании.')
+        return value
 
 
 class CallRecordingSerializer(serializers.ModelSerializer):

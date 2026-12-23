@@ -428,6 +428,9 @@ class CallSyncState(models.Model):
     last_external_id = models.CharField(max_length=100, blank=True, verbose_name="Последний идентификатор")
     last_run_at = models.DateTimeField(null=True, blank=True, verbose_name="Последний запуск")
     last_error = models.TextField(blank=True, verbose_name="Последняя ошибка")
+    # Что АТС рассказала о себе: линии оператора и внутренние номера. Из этого
+    # списка в настройках выбирают, какой номер чей, — вручную их не вводят
+    details = models.JSONField(default=dict, blank=True, verbose_name="Сведения от АТС")
 
     class Meta:
         verbose_name = "Состояние загрузки звонков"
