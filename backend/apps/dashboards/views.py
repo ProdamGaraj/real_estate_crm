@@ -28,12 +28,12 @@ from permissions.models import Role
 from permissions.permissions import DashboardPermission, ReportPermission
 
 from .catalog import DATASETS, SECTIONS
-from .conversion import ConversionError, build_items, build_report
+from .conversion import ConversionError, build_items, build_report, clean_thresholds, load_thresholds
 from .conversion import excel_response as conversion_excel
 from .config import clean_board, clean_boards, clean_title, clean_widget, list_query, metric_query
 from .engine import PERIODS, dataset_available, make_context, run, text
 from .lists import LISTS, list_available, run_list
-from .models import DashboardLayout, DashboardTemplate
+from .models import ConversionSettings, DashboardLayout, DashboardTemplate
 from .presets import PRESETS, board_for_user, default_boards, is_admin, preset_board, widget_available
 from .reports import ReportError, available_datasets, build_table, excel_response, quick_reports
 
@@ -45,6 +45,15 @@ def can_manage_templates(user) -> bool:
     if profile is None:
         return False
     return any(profile.has_permission_for_action('EDIT', 'DASHBOARD', scope) for scope in ('SYSTEM', 'COMPANY'))
+
+
+def can_edit_conversion(user) -> bool:
+    """Пороги общие на компанию — нужно право «Отчёты: редактирование» её уровня."""
+    if is_admin(user):
+        return True
+    profile = getattr(user, 'profile', None)
+    return profile is not None and any(
+        profile.has_permission_for_action('EDIT', 'REPORT', scope) for scope in ('SYSTEM', 'COMPANY'))
 
 
 def user_company_id(user):
@@ -324,7 +333,7 @@ class ReportTableView(APIView):
 
 class ConversionReportView(APIView):
     """
-    ``GET /api/reports/conversion/?period=…&from=…&to=…&people=3,7,none`` —
+    ``GET /api/reports/conversion/?period=…&from=…&to=…&people=3,7,none&compare=prev|year`` —
     отчёты «Конверсия» и «Звонки по сотрудникам» (одни данные, два вида).
     С ``export=excel&kind=conversion|calls`` — тот же отчёт файлом.
     """
@@ -337,7 +346,27 @@ class ConversionReportView(APIView):
         if request.query_params.get('export') == 'excel':
             kind = 'calls' if request.query_params.get('kind') == 'calls' else 'conversion'
             return conversion_excel(report, kind, lang)
+        report['can_edit_thresholds'] = can_edit_conversion(request.user)
         return Response(report)
+
+
+class ConversionSettingsView(APIView):
+    """``PUT /api/reports/conversion/settings/`` — пороги цветов конверсий компании."""
+    permission_classes = [IsAuthenticated]
+
+    def put(self, request):
+        if not can_edit_conversion(request.user):
+            return Response(status=status.HTTP_403_FORBIDDEN)
+        try:
+            thresholds = clean_thresholds(request.data.get('thresholds'))
+        except ConversionError as error:
+            return Response({'error': str(error)}, status=status.HTTP_400_BAD_REQUEST)
+        company_id = user_company_id(request.user)
+        ConversionSettings.objects.update_or_create(
+            # Доли закрытых для сотрудника разделов он не видит — их пороги не трогаем
+            company_id=company_id, defaults={'thresholds': {**load_thresholds(company_id), **thresholds}, 'updated_by': request.user},
+        )
+        return Response({'thresholds': load_thresholds(company_id)})
 
 
 class ConversionItemsView(APIView):

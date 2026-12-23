@@ -1,8 +1,8 @@
 from django.urls import path
 
 from .views import (
-    CatalogView, ConversionItemsView, ConversionReportView, LayoutView, PresetBoardView, ReportCatalogView,
-    ReportTableView, TemplateDetailView, TemplateListView, WidgetDataView,
+    CatalogView, ConversionItemsView, ConversionReportView, ConversionSettingsView, LayoutView, PresetBoardView,
+    ReportCatalogView, ReportTableView, TemplateDetailView, TemplateListView, WidgetDataView,
 )
 
 urlpatterns = [
@@ -17,4 +17,5 @@ urlpatterns = [
     path('reports/table/', ReportTableView.as_view(), name='report-table'),
     path('reports/conversion/', ConversionReportView.as_view(), name='report-conversion'),
     path('reports/conversion/items/', ConversionItemsView.as_view(), name='report-conversion-items'),
+    path('reports/conversion/settings/', ConversionSettingsView.as_view(), name='report-conversion-settings'),
 ]

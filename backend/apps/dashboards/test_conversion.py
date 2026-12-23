@@ -13,7 +13,7 @@
 """
 
 import io
-from datetime import datetime, time, timedelta
+from datetime import date, datetime, time, timedelta
 from decimal import Decimal
 
 from django.contrib.auth import get_user_model
@@ -27,6 +27,7 @@ from apps.calls.models import Call
 from apps.crm.models import Application, ApplicationStatus, Client, LeadOption, Meeting
 from apps.deals.models import Deal
 from apps.realty.models import Building, Project, Property
+from apps.dashboards.conversion import compare_range
 from permissions.models import Company, Department, Permission, Role, UserProfile
 
 User = get_user_model()
@@ -127,13 +128,15 @@ class ConversionReportTests(TestCase):
         self.assertEqual((values['leads'], values['qualified'], values['junk'], values['unprocessed']), (4, 1, 1, 2))
         self.assertEqual((values['calls'], values['incoming'], values['outgoing']), (3, 1, 2))
         self.assertEqual((values['contact'], values['missed'], values['people']), (2, 1, 1))
+        self.assertEqual((values['dialed'], values['dialed_contact']), (2, 2))
         self.assertEqual((values['talk_sec'], values['talk_minutes'], values['avg_talk_sec']), (180, 3, 90))
         self.assertEqual((values['visits'], values['repeat_visits'], values['sales']), (2, 1, 1))
 
     def test_ratios(self):
         ratios = self.row(self.report(), self.head)['ratios']
         self.assertEqual(ratios['qualified_share'], 25.0)
-        self.assertAlmostEqual(ratios['contact_share'], 66.7, places=1)
+        # Дозвон: оба исходящих Анны приняты, входящий без ответа не в счёт
+        self.assertEqual(ratios['contact_share'], 100.0)
         self.assertEqual(ratios['visit_from_lead'], 50.0)
         self.assertEqual(ratios['sale_from_visit'], 50.0)
         self.assertEqual(ratios['sale_from_lead'], 25.0)
@@ -148,6 +151,89 @@ class ConversionReportTests(TestCase):
         self.assertEqual(data['rows'][-1]['user'], None)
         self.assertEqual(data['rows'][-1]['name'], 'Ответственный не назначен')
         self.assertEqual(self.row(data, None)['values']['unprocessed'], 1)
+
+    def test_conversion_counts_outgoing_calls_only(self):
+        self.call(self.head, 'in', 'answered', '+998901112233', 60)
+        self.call(self.head, 'out', 'no_answer', '+998901112233', 0)
+        data = self.report()
+        values = self.row(data, self.head)['values']
+        self.assertEqual((values['dialed'], values['dialed_contact'], values['calls'], values['contact']), (3, 2, 5, 3))
+        # Время разговора — по всем звонкам, список за числом совпадает с числом
+        self.assertEqual(values['talk_minutes'], 4)
+        self.assertEqual(self.items('dialed', self.head)['total'], 3)
+        self.assertEqual(self.items('dialed_contact', self.head)['total'], 2)
+        self.assertIn('dialed', data['conversion_columns'])
+        self.assertNotIn('calls', data['conversion_columns'])
+
+    # ─────────────────────────── сравнение ───────────────────────────
+
+    def test_compare_with_previous_period(self):
+        ago = timezone.now() - timedelta(days=2)
+        Application.objects.filter(pk=self.unassigned.pk).update(created_at=ago)
+        former = self.employee('cnv_former', 'Дина', ALL)
+        gone = self.lead(former, 'NEW')
+        Application.objects.filter(pk=gone.pk).update(created_at=ago)
+        self.assertIsNone(self.report()['compare'])
+        data = self.report(compare='prev')
+        self.assertEqual(data['compare']['to'], (self.today - timedelta(days=2)).isoformat())
+        self.assertEqual((data['totals']['leads'], data['compare']['values']['leads']), (5, 2))
+        # Дина была только в прошлом отрезке, но в таблице есть
+        dina = self.row(data, former)
+        self.assertEqual((dina['values']['leads'], dina['previous']['values']['leads']), (0, 1))
+        self.assertEqual(sum(r['previous']['values']['leads'] for r in data['rows']), 2)
+        chosen = self.report(compare='prev', people=str(former.pk))
+        self.assertEqual(chosen['compare']['values']['leads'], 1)
+
+    def test_compare_range(self):
+        month = (date(2026, 12, 1), date(2026, 12, 31))
+        today = date(2026, 12, 23)
+        self.assertEqual(compare_range('prev', *month, today), (date(2026, 11, 1), date(2026, 11, 23)))
+        self.assertEqual(compare_range('year', *month, today), (date(2025, 12, 1), date(2025, 12, 23)))
+        # Завершённый период — целиком; короткий февраль не вылезает в март
+        self.assertEqual(compare_range('prev', *month, date(2027, 1, 5)), (date(2026, 11, 1), date(2026, 11, 30)))
+        self.assertEqual(compare_range('prev', date(2027, 3, 1), date(2027, 3, 31), date(2027, 3, 30)),
+                         (date(2027, 2, 1), date(2027, 2, 28)))
+        self.assertEqual(compare_range('year', date(2028, 2, 1), date(2028, 2, 29), date(2028, 3, 5)),
+                         (date(2027, 2, 1), date(2027, 2, 28)))
+        self.assertIsNone(compare_range('prev', None, None, today))
+        self.assertIsNone(compare_range('none', *month, today))
+
+    # ─────────────────────────── пороги цветов ───────────────────────────
+
+    def test_thresholds(self):
+        def shown(user):
+            self.api.force_authenticate(user)
+            data = self.report()
+            return next(r['thresholds'] for r in data['ratios'] if r['key'] == 'sale_from_lead'), data
+
+        url = URL + 'settings/'
+        payload = {'thresholds': {'sale_from_lead': {'warn': 2, 'good': 6.5}}}
+        self.assertEqual(shown(self.head)[0], {'warn': 1, 'good': 3})
+        self.assertTrue(shown(self.head)[1]['can_edit_thresholds'])
+        self.assertEqual(self.api.put(url, payload, format='json').status_code, 200)
+        self.assertEqual(shown(self.head)[0], {'warn': 2.0, 'good': 6.5})
+        # Остальные пороги при частичном сохранении остаются
+        self.api.put(url, {'thresholds': {'contact_share': {'warn': 10, 'good': 20}}}, format='json')
+        self.assertEqual(shown(self.head)[0], {'warn': 2.0, 'good': 6.5})
+        for bad in ({}, {'nope': {'warn': 1, 'good': 2}}, {'sale_from_lead': {'warn': 9, 'good': 2}},
+                    {'sale_from_lead': {'warn': 'nan', 'good': 'nan'}}, {'sale_from_lead': {'warn': 1}}):
+            self.assertEqual(self.api.put(url, {'thresholds': bad}, format='json').status_code, 400, bad)
+
+        # Только просмотр отчётов — пороги видны, но не меняются
+        viewer = self.employee('cnv_viewer', 'Ева', ALL)
+        role = viewer.profile.roles.first()
+        role.permissions.add(*Permission.objects.filter(resource='REPORT', action='VIEW', scope='COMPANY'))
+        viewer = User.objects.get(pk=viewer.pk)
+        value, data = shown(viewer)
+        self.assertEqual(value, {'warn': 2.0, 'good': 6.5})
+        self.assertFalse(data['can_edit_thresholds'])
+        self.assertEqual(self.api.put(url, payload, format='json').status_code, 403)
+
+        # Чужая компания своих порогов не получает
+        other = self.employee('cnv_other', 'Зоя', ALL + ['REPORT'])
+        other.profile.company = Company.objects.create(name='Бета', code='CNV_B')
+        other.profile.save()
+        self.assertEqual(shown(User.objects.get(pk=other.pk))[0], {'warn': 1, 'good': 3})
 
     def test_people_filter(self):
         data = self.report(people=str(self.second.pk))
@@ -267,3 +353,10 @@ class ConversionReportTests(TestCase):
         header = [cell.value for cell in sheet[1]]
         self.assertIn('Продажа из лида, %', header)
         self.assertEqual(sheet.cell(row=sheet.max_row, column=1).value, 'Итого')
+        self.assertEqual(len(header), len(set(header)))
+
+        compared = self.api.get(URL, {**query, 'kind': 'conversion', 'compare': 'prev'})
+        book = load_workbook(io.BytesIO(compared.content))
+        header = [cell.value for cell in book.worksheets[0][1]]
+        self.assertEqual(header[1:3], ['Лид', 'Лид — было'])
+        self.assertIn('Сравнение с периодом', [row[0] for row in book.worksheets[1].iter_rows(values_only=True)])

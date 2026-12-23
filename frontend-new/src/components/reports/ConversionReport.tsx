@@ -8,33 +8,58 @@
 
 import { useState } from 'react';
 import {
-  Alert, Box, Chip, CircularProgress, LinearProgress, Paper, Table, TableBody, TableCell, TableContainer,
+  Alert, Box, Button, Chip, CircularProgress, LinearProgress, Paper, Table, TableBody, TableCell, TableContainer,
   TableHead, TableRow, Tooltip, Typography,
 } from '@mui/material';
+import { Settings as SettingsIcon } from '@mui/icons-material';
 import { alpha, useTheme } from '@mui/material/styles';
 import { useTranslation } from 'react-i18next';
 
-import type { ConversionReport as Report, ConversionRow } from '../../api/conversion';
+import type { ConversionReport as Report, ConversionRow, ConversionThreshold } from '../../api/conversion';
 import {
   ConversionToolbar, ItemsDialog, NumberLink, useConversionReport, type ItemsRequest,
 } from './conversionShared';
+import ConversionThresholdsDialog from './ConversionThresholdsDialog';
 
-// Показатели таблицы и плиток; «входящие/исходящие/без разговора/собеседники» — в отчёте о звонках
-const TABLE_KEYS = ['leads', 'qualified', 'junk', 'unprocessed', 'calls', 'contact', 'visits', 'repeat_visits',
-  'sales', 'talk_minutes'];
-// Время разговора открывает список состоявшихся звонков
-const DRILL_METRIC: Record<string, string> = { talk_minutes: 'contact' };
+// Рост этих показателей — не успех, а наоборот
+const LESS_IS_BETTER = new Set(['junk', 'unprocessed']);
 const TILE_COLORS: Record<string, string> = {
-  leads: '#7c6ae0', qualified: '#3b7ddd', junk: '#8a8a8a', unprocessed: '#d64545', calls: '#4a8fc7',
-  contact: '#00897b', visits: '#d97706', repeat_visits: '#a0522d', sales: '#2e7d32', talk_minutes: '#8e24aa',
+  leads: '#7c6ae0', qualified: '#3b7ddd', junk: '#8a8a8a', unprocessed: '#d64545', dialed: '#4a8fc7',
+  dialed_contact: '#00897b', visits: '#d97706', repeat_visits: '#a0522d', sales: '#2e7d32', talk_minutes: '#8e24aa',
 };
 
-function ratioColor(value: number | null | undefined): 'success' | 'warning' | 'info' | 'default' {
-  if (value === null || value === undefined) return 'default';
+type RatioColor = 'success' | 'warning' | 'error' | 'info' | 'default';
+
+function ratioColor(value: number | null | undefined, thresholds: ConversionThreshold): RatioColor {
+  // Ноль — серым, как в MemorCRM: чаще всего считать ещё нечего
+  if (!value) return 'default';
   // Больше 100% — числитель пришёл не только из знаменателя (сделка без заявки
   // или встречи в CRM): это не успех, а повод разобраться
   if (value > 100) return 'info';
-  return value >= 50 ? 'success' : 'warning';
+  if (value >= thresholds.good) return 'success';
+  return value >= thresholds.warn ? 'warning' : 'error';
+}
+
+/** Насколько изменилось против прошлого отрезка; у долей — в процентных пунктах */
+function Delta({ now, before, metric, points }: {
+  now: number | null | undefined; before: number | null | undefined; metric?: string; points?: boolean;
+}) {
+  const { t, i18n } = useTranslation();
+  if (now === null || now === undefined || before === null || before === undefined) return null;
+  const diff = Math.round((now - before) * 10) / 10;
+  const good = metric && LESS_IS_BETTER.has(metric) ? diff < 0 : diff > 0;
+  const number = (value: number) => value.toLocaleString(i18n.language, { maximumFractionDigits: 1 });
+  const unit = points ? ` ${t('conversion.points')}` : '';
+  return (
+    <Tooltip title={t('conversion.was', { value: `${number(before)}${points ? '%' : ''}` })}>
+      <Typography component="span" variant="caption" sx={{
+        display: 'block', lineHeight: 1.4, fontWeight: 500, whiteSpace: 'nowrap',
+        color: diff === 0 ? 'text.disabled' : good ? 'success.main' : 'error.main',
+      }}>
+        {diff === 0 ? '=' : `${diff > 0 ? '+' : '−'}${number(Math.abs(diff))}${unit}`}
+      </Typography>
+    </Tooltip>
+  );
 }
 
 const percent = (value: number | null | undefined, lang: string) =>
@@ -43,15 +68,16 @@ const percent = (value: number | null | undefined, lang: string) =>
 export default function ConversionReport() {
   const { t, i18n } = useTranslation();
   const theme = useTheme();
-  const report = useConversionReport();
+  const report = useConversionReport('conversion');
   const [items, setItems] = useState<ItemsRequest | null>(null);
+  const [settingsOpen, setSettingsOpen] = useState(false);
   const data = report.data as Report | undefined;
 
-  const metrics = (data?.metrics ?? []).filter((m) => TABLE_KEYS.includes(m.key));
+  const metrics = (data?.conversion_columns ?? []).flatMap((key) => data?.metrics.filter((m) => m.key === key) ?? []);
   const title = (key: string) => data?.metrics.find((m) => m.key === key)?.title ?? key;
   const open = (key: string, row?: ConversionRow) => setItems({
-    metric: DRILL_METRIC[key] || key,
-    title: title(DRILL_METRIC[key] || key),
+    metric: key,
+    title: title(key),
     user: row ? row.user : undefined,
     person: row?.name,
   });
@@ -59,7 +85,12 @@ export default function ConversionReport() {
   return (
     <Box>
       <ConversionToolbar report={data} params={report.params} setParams={report.setParams}
-        people={report.people} setPeople={report.setPeople} kind="conversion" />
+        people={report.people} setPeople={report.setPeople} kind="conversion"
+        actions={data?.can_edit_thresholds && data.ratios.length > 0 && (
+          <Button size="small" variant="outlined" startIcon={<SettingsIcon />} onClick={() => setSettingsOpen(true)}>
+            {t('conversion.settings')}
+          </Button>
+        )} />
 
       {report.isError && <Alert severity="error" sx={{ mb: 2 }}>{t('common.error')}</Alert>}
       {!data && report.ready && <Box sx={{ display: 'flex', justifyContent: 'center', p: 4 }}><CircularProgress /></Box>}
@@ -85,6 +116,7 @@ export default function ConversionReport() {
                       {value.toLocaleString(i18n.language)}
                     </Typography>
                     <Typography variant="body2" sx={{ color }}>{metric.title}</Typography>
+                    {data.compare && <Delta now={value} before={data.compare.values[metric.key]} metric={metric.key} />}
                   </Paper>
                 </Tooltip>
               );
@@ -96,7 +128,7 @@ export default function ConversionReport() {
             <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(200px, 1fr))', gap: 1.5, mb: 3 }}>
               {data.ratios.map((ratio) => {
                 const value = data.total_ratios[ratio.key];
-                const color = ratioColor(value);
+                const color = ratioColor(value, ratio.thresholds);
                 return (
                   <Tooltip key={ratio.key} title={(value ?? 0) > 100 ? t('conversion.over_100') : ''}>
                   <Paper variant="outlined" sx={{ p: 2 }}>
@@ -108,6 +140,7 @@ export default function ConversionReport() {
                     }}>
                       {percent(value, i18n.language)}
                     </Typography>
+                    {data.compare && <Delta now={value} before={data.compare.ratios[ratio.key]} points />}
                     <LinearProgress
                       variant="determinate" value={Math.min(100, value ?? 0)}
                       color={color === 'default' ? 'inherit' : color} sx={{ height: 6, borderRadius: 3 }}
@@ -153,14 +186,16 @@ export default function ConversionReport() {
                       {metrics.map((m) => (
                         <TableCell key={m.key} align="right">
                           <NumberLink value={row.values[m.key] ?? 0} onClick={() => open(m.key, row)} />
+                          {row.previous && <Delta now={row.values[m.key] ?? 0} before={row.previous.values[m.key]} metric={m.key} />}
                         </TableCell>
                       ))}
                       {data.ratios.map((r) => (
                         <TableCell key={r.key} align="right">
                           <Tooltip title={(row.ratios[r.key] ?? 0) > 100 ? t('conversion.over_100') : ''}>
-                            <Chip size="small" variant="outlined" color={ratioColor(row.ratios[r.key])}
+                            <Chip size="small" variant="outlined" color={ratioColor(row.ratios[r.key], r.thresholds)}
                               label={percent(row.ratios[r.key], i18n.language)} />
                           </Tooltip>
+                          {row.previous && <Delta now={row.ratios[r.key]} before={row.previous.ratios[r.key]} points />}
                         </TableCell>
                       ))}
                     </TableRow>
@@ -172,10 +207,14 @@ export default function ConversionReport() {
                     {metrics.map((m) => (
                       <TableCell key={m.key} align="right">
                         <NumberLink bold value={data.totals[m.key] ?? 0} onClick={() => open(m.key)} />
+                        {data.compare && <Delta now={data.totals[m.key] ?? 0} before={data.compare.values[m.key]} metric={m.key} />}
                       </TableCell>
                     ))}
                     {data.ratios.map((r) => (
-                      <TableCell key={r.key} align="right">{percent(data.total_ratios[r.key], i18n.language)}</TableCell>
+                      <TableCell key={r.key} align="right">
+                        {percent(data.total_ratios[r.key], i18n.language)}
+                        {data.compare && <Delta now={data.total_ratios[r.key]} before={data.compare.ratios[r.key]} points />}
+                      </TableCell>
                     ))}
                   </TableRow>
                 </TableBody>
@@ -185,6 +224,7 @@ export default function ConversionReport() {
         </Box>
       )}
 
+      {settingsOpen && data && <ConversionThresholdsDialog ratios={data.ratios} onClose={() => setSettingsOpen(false)} />}
       {items && <ItemsDialog request={items} params={report.params} onClose={() => setItems(null)} />}
     </Box>
   );

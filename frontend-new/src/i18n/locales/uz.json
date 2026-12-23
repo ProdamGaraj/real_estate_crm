@@ -2475,7 +2475,7 @@
     "calls_tab": "Xodimlar qo'ng'iroqlari",
     "managers": "Menejerlar",
     "by_managers": "Menejerlar kesimida",
-    "by_managers_hint": "Lid — ariza mas'uliga, sotuv — bitim muallifiga, qo'ng'iroqlar — qo'ng'iroqdagi xodimga, tashrif — uchrashuv ijrochisiga tegishli. Raqamni bosing — ro'yxat ochiladi.",
+    "by_managers_hint": "Lid — ariza mas'uliga, sotuv — bitim muallifiga, qo'ng'iroqlar (chiquvchi) — qo'ng'iroqdagi xodimga, tashrif — uchrashuv ijrochisiga tegishli. Raqamni bosing — ro'yxat ochiladi.",
     "manager": "Menejer",
     "total": "Jami",
     "no_data": "Bu davr uchun ma'lumot yo'q",
@@ -2488,7 +2488,18 @@
     "col_person": "Xodim",
     "col_details": "Tafsilotlar",
     "col_duration": "Suhbat",
-    "over_100": "100% dan ko'p: ba'zi bitim yoki tashriflar bu davrda CRMdagi arizasiz paydo bo'lgan — masalan, to'g'ridan-to'g'ri rasmiylashtirilgan yoki fayldan yuklangan."
+    "over_100": "100% dan ko'p: ba'zi bitim yoki tashriflar bu davrda CRMdagi arizasiz paydo bo'lgan — masalan, to'g'ridan-to'g'ri rasmiylashtirilgan yoki fayldan yuklangan.",
+    "compare": "Solishtirish",
+    "compared_with": "{{from}} – {{to}} bilan solishtirilgan",
+    "was": "Oldin: {{value}}",
+    "points": "f.p.",
+    "settings": "Sozlamalar",
+    "settings_title": "Konversiya ranglari",
+    "settings_hint": "Konversiya yashil chegaradan boshlab yashil, sariq chegaradan boshlab sariq, undan past bo'lsa qizil ko'rsatiladi. Chegaralar butun kompaniya uchun umumiy.",
+    "from_warn": "Sariq, % dan",
+    "from_good": "Yashil, % dan",
+    "settings_invalid": "Chegaralar 0 dan 100 gacha, sariq yashildan katta bo'lmasin",
+    "settings_reset": "Boshlang'ich qiymatlar"
   },
   "calls_report": {
     "title": "Xodimlar kesimida qo'ng'iroqlar",

@@ -66,3 +66,30 @@ class DashboardTemplate(models.Model):
 
     def __str__(self):
         return self.name
+
+
+class ConversionSettings(models.Model):
+    """
+    Пороги цветов отчёта «Конверсия» у компании.
+
+    ``{доля: {'warn': 5, 'good': 10}}``; чего здесь нет — по начальным
+    порогам из ``conversion.py``. Без компании — настройка системного
+    администратора, который ни к одной компании не привязан.
+    """
+    company = models.OneToOneField(
+        'permissions.Company', on_delete=models.CASCADE, null=True, blank=True,
+        related_name='conversion_settings', verbose_name="Компания",
+    )
+    thresholds = models.JSONField(default=dict, blank=True, verbose_name="Пороги")
+    updated_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True,
+        related_name='+', verbose_name="Кем изменено",
+    )
+    updated_at = models.DateTimeField(auto_now=True, verbose_name="Изменено")
+
+    class Meta:
+        verbose_name = "Настройки отчёта «Конверсия»"
+        verbose_name_plural = "Настройки отчёта «Конверсия»"
+
+    def __str__(self):
+        return f"Конверсия: {self.company or 'без компании'}"

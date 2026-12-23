@@ -33,22 +33,31 @@ const STORAGE_KEY = 'crm.reports.conversion';
 function readParams(): ConversionParams {
   try {
     const saved = JSON.parse(sessionStorage.getItem(STORAGE_KEY) || 'null');
-    if (saved && typeof saved.period === 'string') return { period: saved.period, from: saved.from, to: saved.to };
+    if (saved && typeof saved.period === 'string') {
+      return { period: saved.period, from: saved.from, to: saved.to, compare: saved.compare };
+    }
   } catch { /* испорченная запись — начинаем с месяца */ }
   return { period: 'month' };
 }
 
-/** Период и сотрудники отчёта; запрос — только когда свой период задан полностью */
-export function useConversionReport() {
+/**
+ * Период и сотрудники отчёта; запрос — только когда свой период задан полностью.
+ * Сравнивает только «Конверсия»: звонкам второй расчёт не нужен.
+ */
+export function useConversionReport(kind: 'conversion' | 'calls') {
   const { i18n } = useTranslation();
   const [params, setParams] = useState<ConversionParams>(readParams);
   const [people, setPeople] = useState<string[]>([]);
 
   useEffect(() => {
-    sessionStorage.setItem(STORAGE_KEY, JSON.stringify({ period: params.period, from: params.from, to: params.to }));
+    sessionStorage.setItem(STORAGE_KEY, JSON.stringify({
+      period: params.period, from: params.from, to: params.to, compare: params.compare,
+    }));
   }, [params]);
 
-  const full: ConversionParams = { ...params, people: people.join(',') || undefined };
+  const full: ConversionParams = {
+    ...params, people: people.join(',') || undefined, compare: kind === 'conversion' ? params.compare : undefined,
+  };
   const ready = params.period !== 'custom' || Boolean(params.from && params.to);
   const query = useQuery({
     queryKey: ['conversionReport', full, i18n.language],
@@ -57,19 +66,23 @@ export function useConversionReport() {
     placeholderData: (previous) => previous,
   });
   const changePeople = useCallback((value: string[]) => setPeople(value), []);
-  return { params: full, setParams, people, setPeople: changePeople, ready, ...query };
+  const changeParams = useCallback(
+    (patch: Partial<ConversionParams>) => setParams((current) => ({ ...current, ...patch })), []);
+  return { params: full, setParams: changeParams, people, setPeople: changePeople, ready, ...query };
 }
 
 interface ToolbarProps {
   report: ConversionReport | undefined;
   params: ConversionParams;
-  setParams: (params: ConversionParams) => void;
+  setParams: (patch: Partial<ConversionParams>) => void;
   people: string[];
   setPeople: (value: string[]) => void;
   kind: 'conversion' | 'calls';
+  /** Кнопки рядом с выгрузкой */
+  actions?: React.ReactNode;
 }
 
-export function ConversionToolbar({ report, params, setParams, people, setPeople, kind }: ToolbarProps) {
+export function ConversionToolbar({ report, params, setParams, people, setPeople, kind, actions }: ToolbarProps) {
   const { t, i18n } = useTranslation();
   const [downloading, setDownloading] = useState(false);
   const range = report?.period;
@@ -89,7 +102,7 @@ export function ConversionToolbar({ report, params, setParams, people, setPeople
         <FormControl size="small" sx={{ minWidth: 190 }}>
           <InputLabel>{t('report_builder.period')}</InputLabel>
           <Select label={t('report_builder.period')} value={params.period}
-            onChange={(event) => setParams({ ...params, period: String(event.target.value) })}>
+            onChange={(event) => setParams({ period: String(event.target.value) })}>
             {(report?.periods ?? [{ key: params.period, title: '…' }]).map((p) => (
               <MenuItem key={p.key} value={p.key}>{p.title}</MenuItem>
             ))}
@@ -99,17 +112,31 @@ export function ConversionToolbar({ report, params, setParams, people, setPeople
           <>
             <Box sx={{ width: 170 }}>
               <LocalizedDateField label={t('report_builder.from')} value={params.from || null}
-                onChange={(value) => setParams({ ...params, from: value })} />
+                onChange={(value) => setParams({ from: value })} />
             </Box>
             <Box sx={{ width: 170 }}>
               <LocalizedDateField label={t('report_builder.to')} value={params.to || null}
-                onChange={(value) => setParams({ ...params, to: value })} />
+                onChange={(value) => setParams({ to: value })} />
             </Box>
           </>
+        )}
+        {kind === 'conversion' && (
+          <FormControl size="small" sx={{ minWidth: 210 }}>
+            <InputLabel>{t('conversion.compare')}</InputLabel>
+            {/* «За всё время» сравнивать не с чем */}
+            <Select label={t('conversion.compare')} disabled={params.period === 'all'}
+              value={(params.period !== 'all' && params.compare) || 'none'}
+              onChange={(event) => setParams({ compare: String(event.target.value) })}>
+              {(report?.compare_options ?? [{ key: params.compare || 'none', title: '…' }]).map((option) => (
+                <MenuItem key={option.key} value={option.key}>{option.title}</MenuItem>
+              ))}
+            </Select>
+          </FormControl>
         )}
         <PeopleFilter label={t('conversion.managers')} options={report?.people ?? []} value={people}
           onChange={setPeople} storageKey="reports.conversion" />
         <Box sx={{ flexGrow: 1 }} />
+        {actions}
         <Button size="small" variant="outlined" startIcon={downloading ? <CircularProgress size={16} /> : <DownloadIcon />}
           onClick={download} disabled={!report || downloading}>
           Excel
@@ -118,6 +145,9 @@ export function ConversionToolbar({ report, params, setParams, people, setPeople
       {range && (range.from || range.to) && (
         <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
           {formatDate(range.from, i18n.language) || '…'} – {formatDate(range.to, i18n.language) || '…'}
+          {report?.compare && ` · ${t('conversion.compared_with', {
+            from: formatDate(report.compare.from, i18n.language), to: formatDate(report.compare.to, i18n.language),
+          })}`}
         </Typography>
       )}
     </Box>

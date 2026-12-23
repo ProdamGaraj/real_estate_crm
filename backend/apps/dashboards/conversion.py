@@ -13,8 +13,11 @@
   указано. Заявки, которым его не указали, хотя они уже ушли дальше первых
   этапов (в том числе заведённые до появления поля), относятся по этапу:
   закрытые неудачей — к некачественным, остальные — к качественным.
-* Звонок, Контакт установлен (разговор состоялся), Собеседников (разных
-  номеров, с кем был разговор), Время разговора — у сотрудника звонка.
+* Звонок и Контакт установлен в «Конверсии» — только исходящие звонки и
+  состоявшиеся из них: так считает MemorCRM, и доля показывает дозвон.
+  Время разговора — по всем звонкам, как и там.
+* В «Звонках сотрудников» — все звонки, состоявшиеся разговоры и
+  собеседники (разные номера, с кем был разговор). Всё — у сотрудника звонка.
 * Визит — состоявшаяся встреча у исполнителя, по фактической дате, а если
   её нет — по плановой. Повторный визит — у клиента уже была состоявшаяся
   встреча раньше.
@@ -23,7 +26,11 @@
 
 Конверсии — отношения этих чисел за один и тот же период, как в MemorCRM:
 «Визит ÷ Лид» сравнивает визиты месяца с лидами месяца, а не прослеживает
-каждый лид до визита.
+каждый лид до визита. Цвет доли — по порогам компании (``ConversionSettings``).
+
+Сравнение (``compare=prev|year``) — с таким же отрезком раньше. Если период
+ещё идёт, берутся те же прошедшие дни: 1–23 декабря против 1–23 ноября, а не
+против всего ноября.
 
 Права — те же, что у отчётов: раздел «Отчёты» и просмотр раздела данных;
 показатели раздела без права просмотра не считаются и не показываются.
@@ -47,7 +54,8 @@ from apps.crm.models import Application, LeadOption, Meeting
 from apps.table_export import TOTAL, tr, write_sheet
 
 from . import catalog
-from .engine import PERIODS, dataset_available, period_range, ratio, scoped_queryset, text
+from .engine import PERIODS, dataset_available, period_range, previous_range, ratio, scoped_queryset, text
+from .models import ConversionSettings
 
 # Этапы, на которых качество лида ещё не выясняли, и неудачные
 EARLY = (funnel.NEW, funnel.QUALIFICATION, funnel.NO_ANSWER)
@@ -74,17 +82,23 @@ METRICS = [
     Metric('qualified', tr('Качественный лид', 'Qualified leads', 'Sifatli lid'), 'leads'),
     Metric('junk', tr('Некачественный лид', 'Unqualified leads', 'Sifatsiz lid'), 'leads'),
     Metric('unprocessed', tr('Необработанный лид', 'Unprocessed leads', 'Ishlov berilmagan lid'), 'leads'),
-    Metric('calls', tr('Звонок', 'Calls', "Qo'ng'iroq"), 'calls'),
+    Metric('dialed', tr('Звонок', 'Calls', "Qo'ng'iroq"), 'calls',
+           tr('Исходящие звонки', 'Outgoing calls', "Chiquvchi qo'ng'iroqlar")),
+    Metric('dialed_contact', tr('Контакт установлен', 'Contact made', "Aloqa o'rnatildi"), 'calls',
+           tr('Исходящие звонки, на которые ответили', 'Outgoing calls that were answered',
+              "Javob berilgan chiquvchi qo'ng'iroqlar")),
+    Metric('calls', tr('Всего звонков', 'Total calls', "Jami qo'ng'iroqlar"), 'calls'),
     Metric('incoming', tr('Входящие', 'Incoming', 'Kiruvchi'), 'calls'),
     Metric('outgoing', tr('Исходящие', 'Outgoing', 'Chiquvchi'), 'calls'),
-    Metric('contact', tr('Контакт установлен', 'Contact made', "Aloqa o'rnatildi"), 'calls',
-           tr('Разговор состоялся', 'The call was answered', "Suhbat bo'lib o'tdi")),
+    Metric('contact', tr('Разговор состоялся', 'Answered', "Suhbat bo'lib o'tdi"), 'calls',
+           tr('Входящие и исходящие', 'Incoming and outgoing', 'Kiruvchi va chiquvchi')),
     Metric('missed', tr('Без разговора', 'Not answered', 'Suhbatsiz'), 'calls',
            tr('Не дозвонились или пропустили', 'No answer or missed', "Javob berilmagan yoki o'tkazib yuborilgan")),
     Metric('people', tr('Собеседников', 'People talked to', 'Suhbatdoshlar'), 'calls',
            tr('Разных номеров, с кем был разговор', 'Distinct numbers with an answered call',
               "Suhbat bo'lgan turli raqamlar")),
-    Metric('talk_minutes', tr('Время разговора (мин)', 'Talk time (min)', 'Suhbat vaqti (daq)'), 'calls'),
+    Metric('talk_minutes', tr('Время разговора (мин)', 'Talk time (min)', 'Suhbat vaqti (daq)'), 'calls',
+           tr('Входящие и исходящие', 'Incoming and outgoing', 'Kiruvchi va chiquvchi')),
     Metric('visits', tr('Визит', 'Visits', 'Tashrif'), 'visits',
            tr('Состоявшиеся встречи', 'Meetings held', "Bo'lib o'tgan uchrashuvlar")),
     Metric('repeat_visits', tr('Повторный визит', 'Repeat visits', 'Takroriy tashrif'), 'visits',
@@ -94,14 +108,34 @@ METRICS = [
 ]
 METRIC_BY_KEY = {metric.key: metric for metric in METRICS}
 
+# Что показывает «Конверсия» — на экране и в Excel, в этом порядке
+CONVERSION_COLUMNS = ['leads', 'qualified', 'junk', 'unprocessed', 'dialed', 'dialed_contact', 'visits',
+                      'repeat_visits', 'sales', 'talk_minutes']
+
 # Конверсии: числитель ÷ знаменатель
 RATIOS = [
     ('qualified_share', tr('Качественный лид', 'Qualified leads', 'Sifatli lid'), 'qualified', 'leads'),
-    ('contact_share', tr('Контакт установлен', 'Contact made', "Aloqa o'rnatildi"), 'contact', 'calls'),
+    ('contact_share', tr('Контакт установлен', 'Contact made', "Aloqa o'rnatildi"), 'dialed_contact', 'dialed'),
     ('visit_from_lead', tr('Визит из лида', 'Visit from lead', 'Liddan tashrif'), 'visits', 'leads'),
     ('sale_from_visit', tr('Продажа из визита', 'Sale from visit', 'Tashrifdan sotuv'), 'sales', 'visits'),
     ('sale_from_lead', tr('Продажа из лида', 'Sale from lead', 'Liddan sotuv'), 'sales', 'leads'),
 ]
+
+# Доля от «good» — зелёная, от «warn» — жёлтая, ниже — красная. Начальные
+# значения подобраны по цветам на экранах MemorCRM; компания меняет их в отчёте
+DEFAULT_THRESHOLDS = {
+    'qualified_share': {'warn': 25, 'good': 50},
+    'contact_share': {'warn': 25, 'good': 50},
+    'visit_from_lead': {'warn': 5, 'good': 10},
+    'sale_from_visit': {'warn': 15, 'good': 30},
+    'sale_from_lead': {'warn': 1, 'good': 3},
+}
+
+COMPARE = {
+    'none': tr('Не сравнивать', 'No comparison', 'Solishtirmaslik'),
+    'prev': tr('С предыдущим периодом', 'Previous period', 'Oldingi davr bilan'),
+    'year': tr('С прошлым годом', 'Same period last year', "O'tgan yil bilan"),
+}
 
 SOURCES = {
     'leads': (catalog.LEADS, 'created_by'),
@@ -113,6 +147,33 @@ SOURCES = {
 
 class ConversionError(ValueError):
     pass
+
+
+# ---------------------------------------------------------------------------
+# Пороги цветов
+# ---------------------------------------------------------------------------
+
+def load_thresholds(company_id) -> dict:
+    """Пороги компании; чего она не меняла — начальные."""
+    saved = ConversionSettings.objects.filter(company_id=company_id).values_list('thresholds', flat=True).first() or {}
+    return {key: saved.get(key) or default for key, default in DEFAULT_THRESHOLDS.items()}
+
+
+def clean_thresholds(raw) -> dict:
+    """Проверяет присланные пороги; ошибка — ``ConversionError``."""
+    if not isinstance(raw, dict) or not raw or set(raw) - set(DEFAULT_THRESHOLDS):
+        raise ConversionError('invalid_thresholds')
+    result = {}
+    for key, pair in raw.items():
+        try:
+            warn, good = (round(float(pair[name]), 1) for name in ('warn', 'good'))
+        except (TypeError, KeyError, ValueError, OverflowError):
+            raise ConversionError('invalid_thresholds') from None
+        # Сравнение отсекает и NaN
+        if not 0 <= warn <= good <= 100:
+            raise ConversionError('invalid_thresholds')
+        result[key] = {'warn': warn, 'good': good}
+    return result
 
 
 # ---------------------------------------------------------------------------
@@ -187,6 +248,8 @@ METRIC_WHERE = {
     'junk': Q(lead_quality__is_qualified=False) | (NOT_RATED & Q(status__in=FAILED)),
     'unprocessed': NOT_RATED & Q(status__in=EARLY),
     'calls': Q(),
+    'dialed': Q(direction=Call.Direction.OUT),
+    'dialed_contact': Q(direction=Call.Direction.OUT) & ANSWERED,
     'incoming': Q(direction=Call.Direction.IN),
     'outgoing': Q(direction=Call.Direction.OUT),
     'contact': ANSWERED,
@@ -210,6 +273,8 @@ def _aggregates(source):
     if source == 'calls':
         return {
             'calls': Count('pk'),
+            'dialed': Count('pk', filter=METRIC_WHERE['dialed']),
+            'dialed_contact': Count('pk', filter=METRIC_WHERE['dialed_contact']),
             'incoming': Count('pk', filter=METRIC_WHERE['incoming']),
             'outgoing': Count('pk', filter=METRIC_WHERE['outgoing']),
             'contact': Count('pk', filter=ANSWERED),
@@ -275,17 +340,32 @@ def _finish(values):
     return values
 
 
-def build_report(ctx, params) -> dict:
-    lang = ctx['lang']
-    period = params.get('period') or 'month'
-    if period not in PERIODS:
-        period = 'month'
-    start, end = period_range(period, ctx['today'], params.get('from'), params.get('to'))
-    ids, with_none = parse_people(params.get('people'))
+def _year_ago(day):
+    try:
+        return day.replace(year=day.year - 1)
+    except ValueError:  # 29 февраля
+        return day.replace(year=day.year - 1, day=28)
 
-    available = {}
-    per_owner: dict = {}
-    totals: dict = {}
+
+def compare_range(mode, start, end, today):
+    """С каким отрезком сравнивать; None — не с чем (период без границ)."""
+    if mode not in ('prev', 'year') or not start or not end:
+        return None
+    if mode == 'prev':
+        before_start, before_end = previous_range(start, end)
+    else:
+        before_start, before_end = _year_ago(start), _year_ago(end)
+    if start <= today < end:
+        if mode == 'prev':
+            before_end = min(before_end, before_start + (today - start))
+        else:
+            before_end = _year_ago(today)
+    return before_start, before_end
+
+
+def _collect(ctx, start, end, ids, with_none):
+    """Числа одного отрезка: доступные источники, по сотрудникам, итог."""
+    available, per_owner, totals = {}, {}, {}
     for source, (_dataset, owner) in SOURCES.items():
         qs = source_queryset(source, ctx, start, end)
         available[source] = qs is not None
@@ -300,6 +380,25 @@ def build_report(ctx, params) -> dict:
         # Итог отдельным запросом: «собеседников» нельзя сложить по строкам —
         # один номер мог говорить с двумя менеджерами
         totals.update(qs.filter(_owner_filter(owner, ids, with_none)).aggregate(**aggregates))
+    return available, per_owner, totals
+
+
+def build_report(ctx, params) -> dict:
+    lang = ctx['lang']
+    period = params.get('period') or 'month'
+    if period not in PERIODS:
+        period = 'month'
+    start, end = period_range(period, ctx['today'], params.get('from'), params.get('to'))
+    ids, with_none = parse_people(params.get('people'))
+
+    available, per_owner, totals = _collect(ctx, start, end, ids, with_none)
+    before = compare_range(params.get('compare'), start, end, ctx['today'])
+    before_owner, before_totals = {}, {}
+    if before:
+        _available, before_owner, before_totals = _collect(ctx, *before, ids, with_none)
+        # Кто работал только в прошлом отрезке, тоже нужен: иначе строки не сойдутся с итогом
+        for person in before_owner:
+            per_owner.setdefault(person, {})
 
     metric_keys = [m.key for m in METRICS if available[m.source]]
 
@@ -309,6 +408,10 @@ def build_report(ctx, params) -> dict:
         if available['calls']:
             values.setdefault('talk_sec', 0)
         return _finish(values)
+
+    def previous(values):
+        values = complete(dict(values))
+        return {'values': values, 'ratios': _ratios(values)}
 
     names = {user.pk: employee_name(user) for user in get_user_model().objects.filter(
         pk__in=[pk for pk in per_owner if pk is not None])}
@@ -332,18 +435,24 @@ def build_report(ctx, params) -> dict:
         if not chosen(person):
             continue
         values = complete(dict(values))
-        rows.append({'user': person, 'name': name(person), 'values': values, 'ratios': _ratios(values)})
+        rows.append({'user': person, 'name': name(person), 'values': values, 'ratios': _ratios(values),
+                     'previous': previous(before_owner.get(person, {})) if before else None})
     # Сначала у кого больше лидов, затем звонков; «без ответственного» — в конце
     rows.sort(key=lambda r: (r['user'] is None, -(r['values'].get('leads') or 0),
                              -(r['values'].get('calls') or 0), r['name'] or ''))
     totals = complete(totals)
     hints = lead_hints(ctx) if available['leads'] else {}
+    thresholds = load_thresholds(ctx.get('company_id'))
 
     return {
         'period': {'key': period, 'from': start.isoformat() if start else None,
                    'to': end.isoformat() if end else None},
         'periods': [{'key': k, 'title': text(v, lang)} for k, v in PERIODS.items()
                     if k not in ('next_30', 'next_6m')],
+        'compare': {'key': params.get('compare'), 'from': before[0].isoformat(), 'to': before[1].isoformat(),
+                    **previous(before_totals)} if before else None,
+        'compare_options': [{'key': k, 'title': text(v, lang)} for k, v in COMPARE.items()],
+        'conversion_columns': [k for k in CONVERSION_COLUMNS if available[METRIC_BY_KEY[k].source]],
         'sources': available,
         'metrics': [
             {'key': m.key, 'title': text(m.title, lang), 'source': m.source,
@@ -352,7 +461,8 @@ def build_report(ctx, params) -> dict:
         ],
         'ratios': [
             {'key': key, 'title': text(title, lang), 'numerator': num, 'denominator': den,
-             'formula': f'{text(METRIC_BY_KEY[num].title, lang)} ÷ {text(METRIC_BY_KEY[den].title, lang)}'}
+             'formula': f'{text(METRIC_BY_KEY[num].title, lang)} ÷ {text(METRIC_BY_KEY[den].title, lang)}',
+             'thresholds': thresholds[key], 'default_thresholds': DEFAULT_THRESHOLDS[key]}
             for key, title, num, den in RATIOS
             if available[METRIC_BY_KEY[num].source] and available[METRIC_BY_KEY[den].source]
         ],
@@ -480,6 +590,8 @@ EMPLOYEE = tr('Сотрудник', 'Employee', 'Xodim')
 AVG_TALK = tr('Средний разговор', 'Average talk', "O'rtacha suhbat")
 TALK_TIME = tr('Время разговора', 'Talk time', 'Suhbat vaqti')
 PERIOD = tr('Период', 'Period', 'Davr')
+COMPARED_WITH = tr('Сравнение с периодом', 'Compared with', 'Solishtirilgan davr')
+WAS = tr('было', 'before', 'oldin')
 SHEET_PARAMS = tr('Параметры', 'Parameters', 'Parametrlar')
 TITLES = {
     'conversion': tr('Конверсия', 'Conversion', 'Konversiya'),
@@ -506,21 +618,32 @@ def excel_response(report: dict, kind: str, lang: str) -> HttpResponse:
         rows = [r for r in report['rows'] if r['values'].get('calls')]
         rows.sort(key=lambda r: -(r['values'].get('calls') or 0))
     else:
-        keys = [m['key'] for m in report['metrics']]
-        ratio_cols = report['ratios']
-        header = [text(EMPLOYEE, lang)] + [titles[k] for k in keys] + [f"{r['title']}, %" for r in ratio_cols]
+        keys = report['conversion_columns']
+        # Столбец — (название, где лежит, ключ); при сравнении рядом с каждым — «было»
+        columns = [(titles[k], 'values', k) for k in keys]
+        columns += [(f"{r['title']}, %", 'ratios', r['key']) for r in report['ratios']]
+        header = [text(EMPLOYEE, lang)]
+        for title, _part, _key in columns:
+            header.append(title)
+            if report['compare']:
+                header.append(f'{title} — {text(WAS, lang)}')
 
-        def line(label, values, ratios=None):
-            ratios = ratios if ratios is not None else {}
-            return [label] + [values.get(k) for k in keys] + [ratios.get(r['key']) for r in ratio_cols]
+        def line(label, now, before):
+            cells = [label]
+            for _title, part, key in columns:
+                cells.append(now[part].get(key))
+                if before:
+                    cells.append(before[part].get(key))
+            return cells
         rows = report['rows']
 
     if kind == 'calls':
         body = [line(r['name'], r['values']) for r in rows]
         body.append(line(text(TOTAL, lang), report['totals']))
     else:
-        body = [line(r['name'], r['values'], r['ratios']) for r in rows]
-        body.append(line(text(TOTAL, lang), report['totals'], report['total_ratios']))
+        body = [line(r['name'], r, r['previous']) for r in rows]
+        body.append(line(text(TOTAL, lang), {'values': report['totals'], 'ratios': report['total_ratios']},
+                         report['compare']))
     frame = pd.DataFrame(body, columns=header)
 
     period = report['period']
@@ -531,7 +654,9 @@ def excel_response(report: dict, kind: str, lang: str) -> HttpResponse:
         [text(TITLES[kind], lang), ''],
         [text(PERIOD, lang), f"{fmt(period['from'])} — {fmt(period['to'])}" if period['from'] or period['to']
          else text(PERIODS['all'], lang)],
-        *[[m['title'], m['hint']] for m in report['metrics'] if m['hint']],
+        *([[text(COMPARED_WITH, lang), f"{fmt(report['compare']['from'])} — {fmt(report['compare']['to'])}"]]
+          if kind == 'conversion' and report['compare'] else []),
+        *[[m['title'], m['hint']] for m in report['metrics'] if m['hint'] and m['key'] in keys],
     ], columns=['', ' '])
 
     response = HttpResponse(content_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')

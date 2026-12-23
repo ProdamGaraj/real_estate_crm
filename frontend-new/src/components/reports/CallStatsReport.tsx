@@ -33,7 +33,7 @@ function Stat({ label, children }: { label: string; children: React.ReactNode })
 export default function CallStatsReport() {
   const { t, i18n } = useTranslation();
   const theme = useTheme();
-  const report = useConversionReport();
+  const report = useConversionReport('calls');
   const [items, setItems] = useState<ItemsRequest | null>(null);
   const data = report.data as ConversionReport | undefined;
 

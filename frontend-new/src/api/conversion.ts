@@ -8,6 +8,8 @@ export interface ConversionParams {
   to?: string | null;
   /** id сотрудников через запятую; «none» — записи без ответственного */
   people?: string;
+  /** none | prev | year — с каким отрезком сравнивать */
+  compare?: string;
 }
 
 export type ConversionSource = 'leads' | 'calls' | 'visits' | 'sales';
@@ -19,7 +21,15 @@ export interface ConversionMetric {
   hint: string;
 }
 
+/** От good — зелёный, от warn — жёлтый, ниже — красный */
+export interface ConversionThreshold {
+  warn: number;
+  good: number;
+}
+
 export interface ConversionRatio {
+  thresholds: ConversionThreshold;
+  default_thresholds: ConversionThreshold;
   key: string;
   title: string;
   formula: string;
@@ -30,7 +40,13 @@ export interface ConversionRatio {
 /** Числа показателей; у звонков ещё talk_sec и avg_talk_sec */
 export type ConversionValues = Record<string, number>;
 
+export interface ConversionPrevious {
+  values: ConversionValues;
+  ratios: Record<string, number | null>;
+}
+
 export interface ConversionRow {
+  previous: ConversionPrevious | null;
   user: number | null;
   name: string;
   values: ConversionValues;
@@ -40,6 +56,12 @@ export interface ConversionRow {
 export interface ConversionReport {
   period: { key: string; from: string | null; to: string | null };
   periods: { key: string; title: string }[];
+  /** Прошлый отрезок и его итоги; null — сравнение выключено или не с чем */
+  compare: (ConversionPrevious & { key: string; from: string; to: string }) | null;
+  compare_options: { key: string; title: string }[];
+  /** Показатели вкладки «Конверсия» по порядку */
+  conversion_columns: string[];
+  can_edit_thresholds: boolean;
   sources: Record<ConversionSource, boolean>;
   metrics: ConversionMetric[];
   ratios: ConversionRatio[];
@@ -76,6 +98,7 @@ const clean = (params: ConversionParams) => {
     if (params.to) result.to = params.to;
   }
   if (params.people) result.people = params.people;
+  if (params.compare && params.compare !== 'none') result.compare = params.compare;
   return result;
 };
 
@@ -91,6 +114,9 @@ export const getConversionItems = async (
   else if (user !== undefined) extra.user = String(user);
   return (await apiClient.get('/reports/conversion/items/', { params: { ...clean(params), ...extra, lang } })).data;
 };
+
+export const saveConversionThresholds = async (thresholds: Record<string, ConversionThreshold>) =>
+  (await apiClient.put('/reports/conversion/settings/', { thresholds })).data;
 
 export const downloadConversion = async (params: ConversionParams, kind: 'conversion' | 'calls', lang: string) => {
   const response = await apiClient.get('/reports/conversion/', {

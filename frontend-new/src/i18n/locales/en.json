@@ -2447,7 +2447,7 @@
     "calls_tab": "Calls by employee",
     "managers": "Managers",
     "by_managers": "By manager",
-    "by_managers_hint": "Leads belong to the responsible person, sales to the deal author, calls to the employee on the call, visits to the meeting executor. Click a number to open the list.",
+    "by_managers_hint": "Leads belong to the responsible person, sales to the deal author, calls (outgoing) to the employee on the call, visits to the meeting executor. Click a number to open the list.",
     "manager": "Manager",
     "total": "Total",
     "no_data": "No data for this period",
@@ -2460,7 +2460,18 @@
     "col_person": "Employee",
     "col_details": "Details",
     "col_duration": "Talk",
-    "over_100": "Over 100%: some deals or visits appeared without a CRM lead in this period — for example, created directly or imported from a file."
+    "over_100": "Over 100%: some deals or visits appeared without a CRM lead in this period — for example, created directly or imported from a file.",
+    "compare": "Compare",
+    "compared_with": "compared with {{from}} – {{to}}",
+    "was": "Before: {{value}}",
+    "points": "pp",
+    "settings": "Settings",
+    "settings_title": "Conversion colours",
+    "settings_hint": "A conversion is green from the green threshold, yellow from the yellow one and red below it. Thresholds are shared by the whole company.",
+    "from_warn": "Yellow from, %",
+    "from_good": "Green from, %",
+    "settings_invalid": "Thresholds are 0 to 100, yellow not above green",
+    "settings_reset": "Default values"
   },
   "calls_report": {
     "title": "Calls by employee",
